@@ -272,14 +272,45 @@ func (s *Service) OwnerView(node, owner string, inputs []MemberInput) (View, err
 	})
 	return view, err
 }
+
+// AgentViewTiming describes one ledger transaction without any record data.
+type AgentViewTiming struct {
+	Database, Begin, Body, Finish, Write time.Duration
+	Entered                              bool
+}
+
 func (s *Service) AgentView(node, token string, inputs []MemberInput, after uint64) (View, error) {
+	return s.agentView(node, token, inputs, after, nil)
+}
+
+func (s *Service) AgentViewWithTiming(node, token string, inputs []MemberInput, after uint64) (View, AgentViewTiming, error) {
+	var timing AgentViewTiming
+	view, err := s.agentView(node, token, inputs, after, &timing)
+	return view, timing, err
+}
+
+func (s *Service) agentView(node, token string, inputs []MemberInput, after uint64, timing *AgentViewTiming) (View, error) {
+	var started, updateStarted, entered, left time.Time
+	var observedTx *bolt.Tx
+	if timing != nil {
+		started = time.Now()
+	}
 	db, err := s.database()
+	if timing != nil {
+		updateStarted = time.Now()
+		timing.Database = updateStarted.Sub(started)
+	}
 	if err != nil {
 		return View{}, err
 	}
 	var view View
 	var admitted error
 	err = db.Update(func(tx *bolt.Tx) error {
+		if timing != nil {
+			observedTx = tx
+			entered = time.Now()
+			defer func() { left = time.Now() }()
+		}
 		now := s.Now()
 		if err := initialize(tx, node, now); err != nil {
 			return err
@@ -303,6 +334,18 @@ func (s *Service) AgentView(node, token string, inputs []MemberInput, after uint
 		view, err = buildView(tx, member.Ref.Owner, &member, after, now)
 		return err
 	})
+	if timing != nil {
+		finished := time.Now()
+		timing.Begin = finished.Sub(updateStarted)
+		if observedTx != nil {
+			timing.Entered = true
+			timing.Begin = entered.Sub(updateStarted)
+			timing.Body = left.Sub(entered)
+			timing.Finish = finished.Sub(left)
+			stats := observedTx.Stats()
+			timing.Write = stats.GetWriteTime()
+		}
+	}
 	if err != nil {
 		return view, err
 	}

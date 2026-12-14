@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"math"
@@ -234,9 +235,18 @@ func run() (resultErr error) {
 		return err
 	}
 	defer defaults.Close()
-	store, err := storage.OpenFS(*home, defaults.FS())
+	store, ownership, err := storage.OpenServerFS(*home, defaults.FS())
 	if err != nil {
 		return err
+	}
+	defer ownership.Close()
+	if os.Getenv("WEBMUX_LOG_TO_HOME") == "1" {
+		logFile, err := os.OpenFile(filepath.Join(store.Home, "logs", "webmux.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		if err != nil {
+			return fmt.Errorf("open WebMux service log: %w", err)
+		}
+		defer logFile.Close()
+		slog.SetDefault(slog.New(slog.NewTextHandler(io.MultiWriter(os.Stderr, logFile), nil)))
 	}
 	if manualEnabled {
 		manual, err = manualcontrol.Begin(store.Home)

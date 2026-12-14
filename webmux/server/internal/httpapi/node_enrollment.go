@@ -214,12 +214,36 @@ func (s *Server) reconcileNodePeer(ctx context.Context, peer serverPeer, candida
 		_ = connection.Close()
 		return false
 	}
+	// A link-local service announcement may arrive on an interface whose
+	// host has no usable link-local route. Query that link for the same
+	// hostname and prove each bounded alternate with the original pin.
+	nodeDiscovery := s.nodeDirectorySnapshot()
+	address, parseErr := netip.ParseAddr(peer.DiscoveredAddress)
+	target, urlErr := url.Parse(peer.URL)
+	if nodeDiscovery.policy.Browse && parseErr == nil && urlErr == nil && address.Is6() && address.IsLinkLocalUnicast() && address.Zone() != "" {
+		fallback, finishFallback := context.WithTimeout(ctx, 2*time.Second)
+		for _, alternate := range discovery.NodeIPv6Alternates(fallback, target.Hostname(), address.Zone(), nodeDiscovery.policy.Interfaces) {
+			if fallback.Err() != nil {
+				break
+			}
+			next := peer
+			next.DiscoveredAddress = alternate.String()
+			connection, _, err := dialNodePeer(fallback, next, secret, s.peerRoots)
+			if err != nil {
+				continue
+			}
+			_ = connection.Close()
+			finishFallback()
+			return s.commitNodePeer(peer, next, secret) == nil
+		}
+		finishFallback()
+	}
 	// The old listener may have moved just after the last periodic query.
 	// Refresh only after failure of this configured, pinned peer, and consume
 	// replies inside the existing round rather than waiting for the next tick.
 	var changed <-chan struct{}
 	watch := false
-	browser := s.nodeDirectorySnapshot().browser
+	browser := nodeDiscovery.browser
 	if browser != nil {
 		var fresh []discovery.Candidate
 		fresh, changed = browser.SnapshotWithChanges(time.Now())

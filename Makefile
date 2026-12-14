@@ -324,6 +324,7 @@ clean: stop
 
 MACOS_APP   := $(HOME)/Applications/WebMux.app
 PLIST       := $(HOME)/Library/LaunchAgents/com.webmux.server.plist
+BOOT_PLIST  := /Library/LaunchDaemons/com.webmux.server.plist
 UNIT        := $(HOME)/.config/systemd/user/webmux.service
 SYSTEMD_UNIT := $(notdir $(UNIT))
 LAUNCHD_SVC := gui/$(shell id -u)/com.webmux.server
@@ -347,6 +348,14 @@ ifeq ($(OS),Darwin)
   SVC_STOP      := launchctl kill TERM "$(LAUNCHD_SVC)"
   SVC_RESTART   := launchctl kickstart -k "$(LAUNCHD_SVC)"
   SVC_STATUS    := launchctl print "$(LAUNCHD_SVC)" 2>/dev/null | grep -E 'state = |pid = '
+  MACOS_BOOT_OWNER := $(shell /usr/bin/plutil -extract UserName raw -o - "$(BOOT_PLIST)" 2>/dev/null)
+  ifeq ($(MACOS_BOOT_OWNER),$(shell id -un))
+    LAUNCHD_SVC := system/com.webmux.server
+    export WEBMUX_SERVICE_OUTPUT := $(BOOT_PLIST)
+    SVC_START := sudo launchctl kickstart "$(LAUNCHD_SVC)" 2>/dev/null || sudo launchctl bootstrap system "$(BOOT_PLIST)"
+    SVC_STOP := sudo launchctl bootout "$(LAUNCHD_SVC)"
+    SVC_RESTART := sudo launchctl kickstart -k "$(LAUNCHD_SVC)" 2>/dev/null || sudo launchctl bootstrap system "$(BOOT_PLIST)"
+  endif
 else
   export WEBMUX_SERVICE_OUTPUT := $(UNIT)
   SVC_MGR       := systemd
@@ -381,12 +390,21 @@ install-server: check-tmux build-server
 ifeq ($(shell uname),Darwin)
 	@printf "$(C_BLU)▸$(C_RST) Installing launchd service…\n"
 	@$(NODE) scripts/macos-app.mts "$(WEBMUX_DIR)/bin/webmux" "$(MACOS_APP)"
+ifeq ($(LAUNCHD_SVC),system/com.webmux.server)
+	@$(SVC_RESTART)
+	@$(NODE) scripts/check-launchd.mts "$(LAUNCHD_SVC)" "$(LOGFILE)"
+else
 	@$(NODE) scripts/render-service.mts
 	@$(NODE) scripts/check-launchd.mts "$(LAUNCHD_SVC)" "$(LOGFILE)" "$$WEBMUX_SERVICE_OUTPUT"
+endif
 	@printf "$(C_GRN)✓$(C_RST) Installed: $(C_CYN)%s$(C_RST)\n" "$$WEBMUX_SERVICE_OUTPUT"
 	@printf "  $(C_DIM)config:$(C_RST) %s\n" "$$WEBMUX_HOME"
 	@printf "  $(C_DIM)logs:$(C_RST)   %s/logs/webmux.log\n" "$$WEBMUX_HOME"
+ifeq ($(LAUNCHD_SVC),system/com.webmux.server)
+	@printf "$(C_GRN)●$(C_RST) WebMux will start at system startup after the boot disk is unlocked.\n"
+else
 	@printf "$(C_GRN)●$(C_RST) WebMux will start automatically on login.\n"
+endif
 	@printf "  Open WebMux in your browser to complete Mac permissions setup: http://localhost:8080\n"
 else
 	@printf "$(C_BLU)▸$(C_RST) Installing systemd user service…\n"
@@ -409,11 +427,24 @@ uninstall-client:
 
 uninstall-all: uninstall-server uninstall-client
 
+ifeq ($(OS),Darwin)
+.PHONY: install-server-at-boot install-server-at-login
+install-server-at-boot:
+	@$(NODE) scripts/macos-boot-service.mts boot "$(MACOS_APP)" "$(LOGFILE)"
+
+install-server-at-login:
+	@$(NODE) scripts/macos-boot-service.mts login "$(MACOS_APP)" "$(LOGFILE)"
+endif
+
 uninstall-server:
 ifeq ($(shell uname),Darwin)
 	@printf "$(C_BLU)▸$(C_RST) Removing launchd service…\n"
+ifeq ($(LAUNCHD_SVC),system/com.webmux.server)
+	@$(NODE) scripts/macos-boot-service.mts remove "$(MACOS_APP)" "$(LOGFILE)"
+else
 	@launchctl bootout $(LAUNCHD_SVC) 2>/dev/null || true
-	@rm -f "$$WEBMUX_SERVICE_OUTPUT"
+endif
+	@rm -f "$(PLIST)"
 	@printf "$(C_GRN)✓$(C_RST) Uninstalled.\n"
 else
 	@printf "$(C_BLU)▸$(C_RST) Removing systemd user service…\n"

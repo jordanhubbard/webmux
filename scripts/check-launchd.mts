@@ -6,16 +6,16 @@ import { setTimeout } from 'node:timers/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-function launch(args: string[], timeout = 2000): string {
+function launch(args: string[], timeout = 2000, elevated = false): string {
   try {
-    return execFileSync('launchctl', args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] });
+    return execFileSync(elevated ? '/usr/bin/sudo' : 'launchctl', elevated ? ['-n', '/bin/launchctl', ...args] : args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (error) {
     const result = error as Error & { stderr?: string };
     throw new Error(`launchctl ${args.join(' ')}: ${result.stderr?.trim() || result.message}`);
   }
 }
 
-function state(service: string): string {
+export function state(service: string): string {
   try { return launch(['print', service], 1000); }
   catch (error) {
     if (error instanceof Error && /Could not find service/.test(error.message)) return '';
@@ -38,20 +38,23 @@ export async function registerService(domain: string, plist: string,
   }
 }
 
-async function checkService(service: string, log: string, plist?: string): Promise<void> {
+export async function removeJob(service: string): Promise<void> {
+  try { launch(['bootout', service], 5000, service.startsWith('system/')); }
+  catch (error) {
+    if (state(service)) throw error;
+  }
+  const deadline = Date.now() + 10000;
+  while (state(service)) {
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for removal of ${service}`);
+    await setTimeout(200);
+  }
+}
+
+export async function checkService(service: string, log: string, plist?: string): Promise<void> {
   const domain = service.slice(0, service.lastIndexOf('/'));
   if (plist) {
-    try { launch(['bootout', service], 5000); }
-    catch (error) {
-      // Ignore only an absent job, not a failed stop of an existing service.
-      if (state(service)) throw error;
-    }
-    const deadline = Date.now() + 10000;
-    while (state(service)) {
-      if (Date.now() >= deadline) throw new Error(`Timed out waiting for removal of ${service}`);
-      await setTimeout(200);
-    }
-    await registerService(domain, plist);
+    await removeJob(service);
+    await registerService(domain, plist, () => { launch(['bootstrap', domain, plist], 5000, domain === 'system'); });
   }
   const deadline = Date.now() + 10000;
   let previous = '', since = 0;
@@ -60,7 +63,7 @@ async function checkService(service: string, log: string, plist?: string): Promi
     // A successful bootstrap is not proof that the replacement remains registered.
     // Re-register absent jobs, but let registered jobs start without killing them.
     if (!output && plist) {
-      await registerService(domain, plist, undefined, undefined, Math.max(0, deadline - Date.now()));
+      await registerService(domain, plist, () => { launch(['bootstrap', domain, plist], 5000, domain === 'system'); }, undefined, Math.max(0, deadline - Date.now()));
     }
     const pid = /^\s*state = running\s*$/m.test(output) ? /^\s*pid = (\d+)\s*$/m.exec(output)?.[1] ?? '' : '';
     if (pid && pid === previous) {

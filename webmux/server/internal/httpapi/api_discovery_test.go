@@ -32,6 +32,7 @@ DELETE /api/keys/{id}
 DELETE /api/rdp/sessions/{id}
 DELETE /api/server-grants/{grant}
 DELETE /api/servers/{server}
+DELETE /api/session-checkpoints/{id}/{checkpoint}
 DELETE /api/sessions/{id}
 DELETE /api/sessions/{id}/auth-handoff
 DELETE /api/sessions/{id}/browser
@@ -79,6 +80,7 @@ GET /api/servers/{server}/sessions
 GET /api/servers/{server}/term/{id}
 GET /api/session-coordination/policy
 GET /api/session-external-attachments/{id}
+GET /api/session-checkpoints/{id}
 GET /api/session-recovery/{id}
 GET /api/sessions/templates
 GET /api/sessions/templates/{id}
@@ -110,6 +112,7 @@ GET /session-access/v1/runtimes/{runtime}/sessions/{id}
 GET /session-access/v1/runtimes/{runtime}/sessions/{id}/terminal
 GET /session-access/v1/runtimes/{runtime}/windows
 PATCH /api/rdp/sessions/{id}
+PATCH /api/session-checkpoints/{id}/{checkpoint}
 PATCH /api/session-recovery/{id}
 PATCH /api/sessions/{id}
 PATCH /api/vnc/sessions/{id}
@@ -151,6 +154,8 @@ POST /api/rdp/sessions/{id}/reconnect
 POST /api/servers/{server}/sessions
 POST /api/servers/{server}/sessions/{id}/{action}
 POST /api/servers/{server}/verify-identity
+POST /api/session-checkpoints/{id}
+POST /api/session-checkpoints/{id}/{checkpoint}/restore
 POST /api/session-recovery/{id}
 POST /api/sessions
 POST /api/sessions/{id}/auth-handoff

@@ -262,6 +262,23 @@ the formula update through a pull request; after merging, users receive it throu
 tag. Runtime bundles are published starting with v1.3.9; the Windows MSI starts
 with v1.3.10.
 
+## Start WebMux before macOS login
+
+On a Mac dedicated to serving WebMux terminals, run `make install-server` to
+install the signed app, then run `make install-server-at-boot` as its service
+account. Run the migration from a local administrator terminal or SSH session.
+The installer uses sudo for the system launchd definition. WebMux itself runs
+as the original account and uses the same configuration, session inventory,
+checkpoints, and signed app. The first startup can recover eligible checkpoints
+after macOS unlocks the boot volume, before GUI login.
+
+The installer saves the original LaunchAgent definition and unloads its job
+before starting the LaunchDaemon. If the new service fails to start, the
+installer restores the login service. Use `make install-server-at-login` to
+switch back and run local GUI integration in the owner's login session.
+The usual Make service commands manage the installed mode. FileVault and
+macOS privacy permissions continue to apply.
+
 ## macOS protected-folder access
 
 After starting the service, open **More → Mac permissions** in the browser. Local

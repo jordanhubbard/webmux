@@ -84,6 +84,19 @@ export interface SessionRecovery {
       status: 'in-progress' | 'complete' | 'paused' | 'blocked' | 'unknown'; reason?: string } };
 }
 
+export interface SessionCheckpoint {
+  id: string;
+  name: string;
+  created_at?: string;
+  automatic: boolean;
+  can_restore: boolean;
+}
+
+export interface SessionCheckpointList {
+  items: SessionCheckpoint[];
+  can_create: boolean;
+}
+
 export interface RecoveryRequest {
   id: string; kind: 'native' | 'native-picker' | 'replay' | 'shell' | 'restart'; revision: number; host_revision: number;
   instance: string; confirm: boolean; context?: string; inspect?: boolean;

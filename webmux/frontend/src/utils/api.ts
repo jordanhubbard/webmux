@@ -33,6 +33,7 @@ import type {
   RdpSession,
   Session,
   SessionRecovery,
+  SessionCheckpointList,
   RecoveryRequest,
   VncSession,
 } from '../types';
@@ -252,6 +253,17 @@ export const api = {
 
   getSessionRecovery: (id: string) => request<SessionRecovery>(`/session-recovery/${encodeURIComponent(id)}?view=summary`, { cache: 'no-store' }),
   recoverSession: (id: string, input: RecoveryRequest) => request<{ outcome: string; code?: string }>(`/session-recovery/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(input) }),
+  getSessionCheckpoints: (id: string, signal?: AbortSignal) => request<SessionCheckpointList>(`/session-checkpoints/${encodeURIComponent(id)}`, { cache: 'no-store', signal }),
+  editSessionCheckpoint: (id: string, checkpoint: string | null, name: string | null) => {
+    const base = `/session-checkpoints/${encodeURIComponent(id)}`;
+    const path = checkpoint ? `${base}/${encodeURIComponent(checkpoint)}` : base;
+    if (name === null) return request<SessionCheckpointList>(path, { method: 'DELETE' });
+    return request<SessionCheckpointList>(path, { method: checkpoint ? 'PATCH' : 'POST', body: JSON.stringify({ name }) });
+  },
+  restoreSessionCheckpoint: (id: string, checkpoint: string, input: RecoveryRequest) =>
+    request<{ outcome: string }>(`/session-checkpoints/${encodeURIComponent(id)}/${encodeURIComponent(checkpoint)}/restore`, {
+      method: 'POST', body: JSON.stringify(input),
+    }),
   verifyServerIdentity: (id: string) => request<void>(`/servers/${encodeURIComponent(id)}/verify-identity`, { method: 'POST', body: '{}' }),
   getDiscoveredNodes: () => request<NodeDiscovery>('/discovered-nodes'),
   credentialAIChat: (message: string) => request<{ reply: string; model: string; source: string }>('/ai/chat', { method: 'POST', body: JSON.stringify({ message, history: [] }) }),
