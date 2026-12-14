@@ -17,7 +17,7 @@ type bindingChallenge struct {
 // This metadata is supplied by Codex's MCP transport, never tool arguments. Its
 // contents become evidence only after independent native routing and signature
 // verification; merely reading or signing it grants no coordinator authority.
-func codexBindingThread(meta map[string]any) (string, error) {
+func codexBindingThread(meta map[string]any, managed bool) (string, error) {
 	thread, _ := meta["threadId"].(string)
 	client, _ := meta["io.modelcontextprotocol/clientInfo"].(map[string]any)
 	if client["name"] != "codex-mcp-client" || client["version"] != workerbinding.CodexVersion || !workerbinding.ValidThread(thread) {
@@ -28,7 +28,14 @@ func codexBindingThread(meta map[string]any) (string, error) {
 	}
 	if raw, present := meta["x-codex-turn-metadata"]; present {
 		turn, ok := raw.(map[string]any)
-		if !ok || turn["thread_id"] != thread || turn["session_id"] != thread || turn["codex_version"] != workerbinding.CodexVersion || turn["thread_source"] != "user" {
+		if !ok || turn["thread_id"] != thread || turn["session_id"] != thread || turn["codex_version"] != workerbinding.CodexVersion {
+			return "", workerbinding.ErrUnavailable
+		}
+		// Stock Codex omits thread_source on autonomous goal turns. The
+		// managed request still has to match the verified worker and thread.
+		source, hasSource := turn["thread_source"]
+		turnID, _ := turn["turn_id"].(string)
+		if source != "user" && !(managed && !hasSource && turn["turn_trigger"] == "goal" && workerbinding.ValidThread(turnID)) {
 			return "", workerbinding.ErrUnavailable
 		}
 	}
@@ -42,7 +49,7 @@ func registerWorkerBinding(server *mcp.Server) {
 	}
 	closed := false
 	mcp.AddTool(server, &mcp.Tool{Name: workerbinding.Tool, Description: "Read-only native registration challenge for the WebMux server. Sign a fresh opaque nonce using this invocation's transport-supplied conversation identity. This never identifies pane focus, changes a goal, offers work, grants execution, transfers ownership or confirms completion.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &closed}}, func(_ context.Context, req *mcp.CallToolRequest, input bindingChallenge) (*mcp.CallToolResult, workerbinding.Proof, error) {
-		thread, err := codexBindingThread(req.Params.GetMeta())
+		thread, err := codexBindingThread(req.Params.GetMeta(), false)
 		if err != nil {
 			return nil, workerbinding.Proof{}, err
 		}
@@ -52,7 +59,7 @@ func registerWorkerBinding(server *mcp.Server) {
 }
 
 func workerCallContext(ctx context.Context, req *mcp.CallToolRequest) (context.Context, error) {
-	thread, err := codexBindingThread(req.Params.GetMeta())
+	thread, err := codexBindingThread(req.Params.GetMeta(), false)
 	if err == nil {
 		return coordinationclient.WithNativeCandidate(ctx, thread), nil
 	}
@@ -66,7 +73,7 @@ func managedCallContext(ctx context.Context, req *mcp.CallToolRequest) (context.
 	if os.Getenv(workerbinding.ManagedCoordinationEnv) != "1" {
 		return ctx, nil
 	}
-	thread, err := codexBindingThread(req.Params.GetMeta())
+	thread, err := codexBindingThread(req.Params.GetMeta(), true)
 	if err != nil {
 		return ctx, err
 	}

@@ -91,18 +91,48 @@ func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash, disabled bo
 	}
 	requested := make(chan struct{}, 1)
 	withTools := make(chan bool, 1)
+	toolReply := make(chan string, 1)
+	const viewCall = "managed-source-first-view"
 	shutdown := make(chan struct{})
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		payload, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
-		if err == nil && bytes.Contains(payload, []byte("Retain the exact explicit user goal for this new supervised source")) {
+		if output, ok := intakeFixtureToolOutput(payload, viewCall); ok {
 			select {
-			case withTools <- bytes.Contains(payload, []byte("webmux_coordination_view")):
+			case toolReply <- output:
+			default:
+			}
+			select {
+			case <-r.Context().Done():
+			case <-shutdown:
+			}
+			return
+		}
+		var viewTool string
+		if err == nil && bytes.Contains(payload, []byte("Retain the exact explicit user goal for this new supervised source")) {
+			viewTool = intakeFixtureToolName(payload, "webmux_coordination_view")
+			select {
+			case withTools <- viewTool != "":
 			default:
 			}
 		}
 		select {
 		case requested <- struct{}{}:
 		default:
+		}
+		if !crash && !disabled && viewTool != "" {
+			// The Responses tool catalog groups MCP tools by namespace. The
+			// function-call item selects its namespace and tool separately.
+			namespace, tool, _ := strings.Cut(viewTool, ".")
+			w.Header().Set("Content-Type", "text/event-stream")
+			for _, event := range []map[string]any{
+				{"type": "response.created", "response": map[string]any{"id": viewCall}},
+				{"type": "response.output_item.done", "item": map[string]any{"type": "function_call", "id": viewCall, "call_id": viewCall, "namespace": namespace, "name": tool, "arguments": "{}"}},
+				{"type": "response.completed", "response": map[string]any{"id": viewCall, "usage": map[string]int{"input_tokens": 17, "output_tokens": 5, "total_tokens": 22}}},
+			} {
+				raw, _ := json.Marshal(event)
+				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event["type"], raw)
+			}
+			return
 		}
 		select {
 		case <-r.Context().Done():
@@ -290,6 +320,16 @@ enabled = false
 			}
 		case <-ctx.Done():
 			t.Fatal("no initial native goal request was observed")
+		}
+		if !disabled {
+			select {
+			case output := <-toolReply:
+				if !strings.Contains(output, "codex:"+claim.Thread) || !strings.Contains(output, claim.Project) {
+					t.Fatalf("first native tool call did not return its scoped conversation and project: %s", output)
+				}
+			case <-ctx.Done():
+				t.Fatal("native goal never returned the first MCP tool result")
+			}
 		}
 	}
 
