@@ -799,7 +799,10 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	var response any
 	var ledger *plane.AgentViewTiming
-	traceLedger := trace != "" && s.logger.Enabled(r.Context(), slog.LevelDebug)
+	var callerProjection coordinationCallerProjection
+	debug := s.logger.Enabled(r.Context(), slog.LevelDebug)
+	traceLedger := trace != "" && debug
+	traceClaim := operation.Action == "claim" && debug
 	phase("admission-begin")
 	err = s.withCoordinationAdmission(context.WithValue(r.Context(), coordinationAdmissionCorrelationKey{}, trace), started.UnixNano(), node, func(inputs []plane.MemberInput) error {
 		if r.Method == "GET" {
@@ -818,11 +821,19 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 			response = view
 			return e
 		}
+		if traceClaim {
+			callerProjection = inspectCallerProjection(inputs, ref)
+		}
 		result, e := s.sessionCoord.service.ExecuteWithPeers(node, token, inputs, operation, route, peers)
 		response = result
 		return e
 	}, trace)
 	phase("admission-end")
+	if result, ok := response.(plane.Result); traceClaim && ok && result.Status == "project-unavailable" {
+		s.logger.DebugContext(r.Context(), "coordination claim admission refused without project", "request", started.UnixNano(), "trace", trace,
+			"caller_present", callerProjection.present, "caller_active", callerProjection.active, "caller_verified", callerProjection.verified,
+			"project_status", callerProjection.status)
+	}
 	if ledger != nil {
 		s.logger.DebugContext(r.Context(), "coordination ledger view timing",
 			"trace", trace, "request", started.UnixNano(), "transaction_entered", ledger.Entered,
