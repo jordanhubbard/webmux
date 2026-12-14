@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
-	"time"
-
-	"github.com/jordanhubbard/webmux/server/internal/gitobserve"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jordanhubbard/webmux/server/internal/gitobserve"
 )
 
 func gitFixture(t *testing.T, dir string, args ...string) string {
@@ -201,24 +202,46 @@ func TestRepositoryWitnessesLaunchIndependently(t *testing.T) {
 }
 
 func TestRepositoryIdentityRefusesLateCancellation(t *testing.T) {
-	for _, phase := range []string{"repository.layout", "repository.config", "repository.roots"} {
+	// Keep the witness results valid and control when they finish. Native Git
+	// scheduling must not turn this explicit cancellation into a deadline.
+	directory := t.TempDir()
+	witnesses := map[string]string{
+		"repository.layout": "false\n" + directory + "\nmain\n",
+		"repository.config": "remote.origin.url\ngit@example.test:team/project.git\x00",
+		"repository.roots":  strings.Repeat("a", 40) + "\n",
+	}
+	for _, phase := range []string{"complete", "repository.layout", "repository.config", "repository.roots"} {
 		t.Run(phase, func(t *testing.T) {
-			directory := repositoryFixture(t)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			observed := false
-			ctx = gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
-				if event.Phase == phase {
-					observed = true
-					cancel()
+			binding, err := inspectRepository(ctx, directory, func(_ context.Context, witness string, _ time.Time, command *exec.Cmd, _ ...gitobserve.Preparation) func() error {
+				return func() error {
+					output, ok := witnesses[witness]
+					if !ok {
+						t.Fatalf("unexpected witness %q", witness)
+					}
+					if _, err := io.WriteString(command.Stdout, output); err != nil {
+						return err
+					}
+					if witness == phase {
+						observed = true
+						cancel()
+					}
+					return nil
 				}
 			})
-			binding, err := InspectRepository(ctx, directory)
+			if phase == "complete" {
+				if err != nil || binding == nil {
+					t.Fatal("valid witnesses did not publish repository identity", binding, err)
+				}
+				return
+			}
 			if !observed {
 				t.Fatal("did not reach late witness phase")
 			}
-			if !errors.Is(err, ErrRepository) || !errors.Is(err, context.Canceled) || binding != nil {
-				t.Fatal("canceled witness published repository identity", binding, err)
+			if binding != nil || !errors.Is(err, ErrRepository) || !errors.Is(err, context.Canceled) {
+				t.Fatal("canceled witness did not refuse identity with its cancellation cause", binding, err)
 			}
 		})
 	}
@@ -227,7 +250,7 @@ func TestRepositoryIdentityRefusesLateCancellation(t *testing.T) {
 func TestRepositoryIdentityInvalidConfigIsNotCancellation(t *testing.T) {
 	directory := repositoryFixture(t)
 	gitFixture(t, directory, "config", "--local", "--unset", "remote.origin.url")
-	binding, err := InspectRepository(t.Context(), directory)
+	binding, err := InspectRepository(repositoryContext(t), directory)
 	if binding != nil || !errors.Is(err, ErrRepository) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("invalid repository config reported as an interruption", binding, err)
 	}
@@ -289,7 +312,7 @@ func TestRepositoryBatchedConfigMatchesLocalGet(t *testing.T) {
 // phases so a failed witness is distinguishable from a malformed identity.
 func repositoryContext(t *testing.T) context.Context {
 	t.Helper()
-	return gitobserve.WithTrace(context.Background(), func(event gitobserve.Event) {
+	return gitobserve.WithTrace(t.Context(), func(event gitobserve.Event) {
 		encoded, err := json.Marshal(event)
 		if err != nil {
 			t.Error(err)
