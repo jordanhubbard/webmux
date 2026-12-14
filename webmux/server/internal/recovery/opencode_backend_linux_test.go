@@ -37,6 +37,7 @@ func testLinuxOpenCodeSupervisorExit(t *testing.T, args ...string) {
 	}
 	ownerReader, _ := pipe()
 	_, readyWriter := pipe()
+	_, drainWriter := pipe()
 	report, reportWriter := pipe()
 	executable, err := os.Executable()
 	if err != nil {
@@ -44,7 +45,7 @@ func testLinuxOpenCodeSupervisorExit(t *testing.T, args ...string) {
 	}
 	supervisor := exec.Command(executable, args...)
 	supervisor.Dir = directory
-	supervisor.ExtraFiles = []*os.File{ownerReader, readyWriter}
+	supervisor.ExtraFiles = []*os.File{ownerReader, readyWriter, drainWriter}
 	supervisor.Stdout, supervisor.Stderr = reportWriter, os.Stderr
 	supervisor.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := supervisor.Start(); err != nil {
