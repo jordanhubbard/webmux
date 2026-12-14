@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.19] - 2026-12-13
+
+### Other
+- Allow qualified idle recovery for Claude 2.1.327 on arm64 macOS (#1468)
+- Observe Codex journals with large tool results (#1466)
+
 ## [1.9.18] - 2026-12-13
 
 ### Changed
