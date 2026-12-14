@@ -11,12 +11,14 @@ import (
 	"github.com/creack/pty"
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
 	"github.com/jordanhubbard/webmux/server/internal/handoffadmission"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	protocol "github.com/jordanhubbard/webmux/server/internal/sessionprotocol"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -30,14 +32,18 @@ import (
 )
 
 func TestOfficialManagedSourceCreationAndRestart(t *testing.T) {
-	runOfficialManagedSourceCreationAndRestart(t, false)
+	runOfficialManagedSourceCreationAndRestart(t, false, false, nil)
 }
 
 func TestOfficialManagedSourceCreationCrashRecovery(t *testing.T) {
-	runOfficialManagedSourceCreationAndRestart(t, true)
+	runOfficialManagedSourceCreationAndRestart(t, true, false, nil)
 }
 
-func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash bool) {
+func TestOfficialManagedSourceRespectsDisabledCoordination(t *testing.T) {
+	runOfficialManagedSourceCreationAndRestart(t, false, true, nil)
+}
+
+func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash, disabled bool, check func(*Server, plane.ManagedExecution, string)) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native fixture")
 	}
@@ -84,11 +90,49 @@ func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash bool) {
 		t.Fatal(e)
 	}
 	requested := make(chan struct{}, 1)
+	withTools := make(chan bool, 1)
+	toolReply := make(chan string, 1)
+	const viewCall = "managed-source-first-view"
 	shutdown := make(chan struct{})
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		payload, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+		if output, ok := intakeFixtureToolOutput(payload, viewCall); ok {
+			select {
+			case toolReply <- output:
+			default:
+			}
+			select {
+			case <-r.Context().Done():
+			case <-shutdown:
+			}
+			return
+		}
+		var viewTool string
+		if err == nil && bytes.Contains(payload, []byte("Retain the exact explicit user goal for this new supervised source")) {
+			viewTool = intakeFixtureToolName(payload, "webmux_coordination_view")
+			select {
+			case withTools <- viewTool != "":
+			default:
+			}
+		}
 		select {
 		case requested <- struct{}{}:
 		default:
+		}
+		if !crash && !disabled && viewTool != "" {
+			// The Responses tool catalog groups MCP tools by namespace. The
+			// function-call item selects its namespace and tool separately.
+			namespace, tool, _ := strings.Cut(viewTool, ".")
+			w.Header().Set("Content-Type", "text/event-stream")
+			for _, event := range []map[string]any{
+				{"type": "response.created", "response": map[string]any{"id": viewCall}},
+				{"type": "response.output_item.done", "item": map[string]any{"type": "function_call", "id": viewCall, "call_id": viewCall, "namespace": namespace, "name": tool, "arguments": "{}"}},
+				{"type": "response.completed", "response": map[string]any{"id": viewCall, "usage": map[string]int{"input_tokens": 17, "output_tokens": 5, "total_tokens": 22}}},
+			} {
+				raw, _ := json.Marshal(event)
+				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event["type"], raw)
+			}
+			return
 		}
 		select {
 		case <-r.Context().Done():
@@ -125,6 +169,14 @@ enabled = false
 		t.Fatal(e)
 	}
 	s, h := fixture(t, "local")
+	startAgent := func(server *Server) {
+		listener := httptest.NewServer(server.CoordinationAgentHandler())
+		t.Cleanup(listener.Close)
+		server.EnableSessionCoordination(listener.URL)
+	}
+	if !crash {
+		startAgent(s)
+	}
 	s.logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	federationAccounts(t, s)
 	uid := uint32(os.Geteuid())
@@ -149,7 +201,14 @@ enabled = false
 		t.Fatal(e)
 	}
 	configWorker := handoffpolicy.Worker{Binary: binary, BinarySHA256: sum, AccountHome: account, TemplateHome: template, WorkRoot: workers, RuntimeRoot: runtime}
-	layout := handoffadmission.SourcePaths(configWorker, evaluatorDigest(scope+"\n"+requestID))
+	admission := evaluatorDigest(scope + "\n" + requestID)
+	layout := handoffadmission.SourcePaths(configWorker, admission)
+	if disabled {
+		config += fmt.Sprintf("\n[mcp_servers.webmux_%s]\nenabled = false\ncommand = \"/bin/true\"\n", admission[:12])
+		if err := os.WriteFile(filepath.Join(template, "config.toml"), []byte(config), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Cleanup(func() {
 		if current != s {
 			_ = current.Close()
@@ -169,17 +228,24 @@ enabled = false
 		}
 	})
 	var crashedClaim plane.ManagedExecution
+	var oldAccess coordinationclient.Access
 	if crash {
 		if e = s.Close(); e != nil {
 			t.Fatal(e)
 		}
 		crashedClaim = fixtureCrashManagedCreation(t, ctx, s.store.Home, root, body)
+		t.Setenv("WEBMUX_COORDINATION_FILE", managedAccessPath(crashedClaim.NativeHome))
+		oldAccess, e = coordinationclient.Load()
+		if e != nil {
+			t.Fatal(e)
+		}
 		s, e = New(s.store, Options{Name: "fixture"})
 		if e != nil {
 			t.Fatal(e)
 		}
 		h, current = s.Handler(), s
 		t.Cleanup(func() { s.Close() })
+		startAgent(s)
 	}
 	response := request(h, "POST", "/api/coordinator/managed-sessions", body, token(t, s, "owner"))
 	requireStatus(t, response, 202)
@@ -199,7 +265,24 @@ enabled = false
 	if crash && claim != crashedClaim {
 		t.Fatal("abrupt controller death recreated the native execution")
 	}
+	if check != nil {
+		check(s, claim, "webmux_"+admission[:12])
+		return
+	}
 	requireManagedSourcePeer(t, ctx, s, claim)
+	if !disabled {
+		requireManagedSourceGrant(t, ctx, s, claim)
+		if !crash {
+			oldAccess, e = coordinationclient.Load()
+			if e != nil {
+				t.Fatal(e)
+			}
+		}
+	} else {
+		if _, err := os.Stat(managedAccessPath(claim.NativeHome)); claim.Coordination || !os.IsNotExist(err) {
+			t.Fatalf("disabled native MCP received a grant: %v", err)
+		}
+	}
 	copied, e := os.ReadFile(filepath.Join(created.Directory, "committed.txt"))
 	if e != nil || string(copied) != "committed original\n" {
 		t.Fatal("new checkout did not select committed input", e)
@@ -239,6 +322,27 @@ enabled = false
 	case <-requested:
 	case <-ctx.Done():
 		t.Fatal("explicit user goal did not start native work")
+	}
+
+	if !crash {
+		select {
+		case ok := <-withTools:
+			if ok == disabled {
+				t.Fatalf("first native goal advertised coordination=%t with operator disabled=%t", ok, disabled)
+			}
+		case <-ctx.Done():
+			t.Fatal("no initial native goal request was observed")
+		}
+		if !disabled {
+			select {
+			case output := <-toolReply:
+				if !strings.Contains(output, "codex:"+claim.Thread) || !strings.Contains(output, claim.Project) {
+					t.Fatalf("first native tool call did not return its scoped conversation and project: %s", output)
+				}
+			case <-ctx.Done():
+				t.Fatal("native goal never returned the first MCP tool result")
+			}
+		}
 	}
 
 	observed, ok, e := s.coordinatorNativeReference(ctx, "owner", created.Session)
@@ -284,7 +388,36 @@ enabled = false
 		t.Fatal(e)
 	}
 	current = fresh
+	startAgent(fresh)
 	requireManagedSourcePeer(t, ctx, fresh, claim)
+	if !disabled {
+		requireManagedSourceGrant(t, ctx, fresh, claim)
+		oldAccess.Endpoint = fresh.sessionCoord.endpoint
+		originalCaller := coordinationclient.WithNativeCandidate(ctx, claim.Thread)
+		if err := coordinationclient.Request(originalCaller, oldAccess, "GET", "/view", nil, io.Discard); err == nil {
+			t.Fatal("a credential from the stopped controller could be replayed")
+		}
+		origin, err := sourceGit(ctx, claim.Directory, "remote", "get-url", "origin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sourceGit(ctx, claim.Directory, "remote", "set-url", "origin", "https://replacement.invalid/project/repo.git"); err != nil {
+			t.Fatal(err)
+		}
+		access, err := coordinationclient.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result bytes.Buffer
+		agent := coordinationclient.WithNativeCandidate(ctx, claim.Thread)
+		refused := coordinationclient.Request(agent, access, "GET", "/view", nil, &result)
+		if _, err := sourceGit(ctx, claim.Directory, "remote", "set-url", "origin", origin); err != nil {
+			t.Fatal(err)
+		}
+		if refused == nil {
+			t.Fatal("the retained capability accepted a changed project")
+		}
+	}
 	status := request(fresh.Handler(), "GET", "/api/coordinator/managed-sessions/"+requestID, "", token(t, fresh, "owner"))
 	requireStatus(t, status, 200)
 	json.Unmarshal(status.Body.Bytes(), &again)
@@ -487,7 +620,8 @@ func requireManagedSourcePeer(t *testing.T, ctx context.Context, s *Server, clai
 	}
 	ordinary := inputs[0]
 	ordinary.Transport = "local"
-	ordinary.Ref.Session, ordinary.Ref.Incarnation = "fixture-terminal", strings.Repeat("d", 32)
+	ordinary.Ref.Session = "fixture-terminal-" + filepath.Base(t.TempDir())
+	ordinary.Ref.Incarnation = strings.Repeat("d", 32)
 	inputs = append(inputs, ordinary)
 	if err := s.sessionCoord.service.Sync(node, inputs); err != nil {
 		t.Fatal(err)
@@ -506,4 +640,27 @@ func requireManagedSourcePeer(t *testing.T, ctx context.Context, s *Server, clai
 		}
 	}
 	t.Fatal("ordinary peer did not discover the managed source")
+}
+
+func requireManagedSourceGrant(t *testing.T, ctx context.Context, s *Server, claim plane.ManagedExecution) {
+	t.Helper()
+	t.Setenv("WEBMUX_COORDINATION_FILE", managedAccessPath(claim.NativeHome))
+	access, err := coordinationclient.Load()
+	if err != nil || !claim.Coordination || access.Endpoint != s.sessionCoord.endpoint {
+		t.Fatalf("expected a current managed grant: %v", err)
+	}
+	var output bytes.Buffer
+	agent := coordinationclient.WithNativeCandidate(ctx, claim.Thread)
+	if err := coordinationclient.Request(agent, access, "GET", "/view", nil, &output); err != nil {
+		t.Fatalf("native thread could not use its grant: %v", err)
+	}
+	var view plane.View
+	if err := json.Unmarshal(output.Bytes(), &view); err != nil || view.Self == nil || view.Self.Ref != access.Subject ||
+		view.Self.Project == nil || view.Self.Project.ID != claim.Project {
+		t.Fatalf("managed grant had incorrect scope: %v", err)
+	}
+	other := coordinationclient.WithNativeCandidate(ctx, "00000000-0000-4000-8000-000000000001")
+	if err := coordinationclient.Request(other, access, "GET", "/view", nil, &output); err == nil {
+		t.Fatal("another native thread used the original capability")
+	}
 }

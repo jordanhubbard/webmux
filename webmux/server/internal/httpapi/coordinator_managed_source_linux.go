@@ -5,6 +5,8 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,14 +14,18 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
 	"github.com/jordanhubbard/webmux/server/internal/handoffadmission"
 	checkpoint "github.com/jordanhubbard/webmux/server/internal/handoffcheckpoint"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
+	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
+	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
 
@@ -215,7 +221,30 @@ func (s *Server) launchManagedSource(ctx context.Context, owner, scope string, q
 			return "", e
 		}
 		phase = "explicit-goal"
-		thread, paused, e := catalog.CreateManagedGoal(ctx, owner, paths.Scratch, q.Goal, q.Budget, func() error {
+		var coordination *native.ManagedCoordination
+		var public string
+		if s.sessionCoord.endpoint != "" {
+			executable, err := os.Executable()
+			if err != nil {
+				return "", err
+			}
+			random := make([]byte, 16)
+			if _, err := rand.Read(random); err != nil {
+				return "", err
+			}
+			invocation := hex.EncodeToString(random)
+			credential, key, cleanup, err := workerbinding.New(invocation)
+			if err != nil {
+				return "", err
+			}
+			defer cleanup()
+			public = key
+			coordination = &native.ManagedCoordination{
+				Helper: executable, AccessFile: managedAccessPath(paths.NativeHome),
+				Server: "webmux_" + c.ID[:12], CredentialFile: credential, Invocation: invocation,
+			}
+		}
+		thread, paused, e := catalog.CreateManagedGoal(ctx, owner, paths.Scratch, q.Goal, q.Budget, coordination, func() error {
 			if guard() != nil {
 				return plane.ErrUnauthorized
 			}
@@ -224,12 +253,59 @@ func (s *Server) launchManagedSource(ctx context.Context, owner, scope string, q
 		if e != nil {
 			return "", e
 		}
+		verifiedGrant := false
+		if coordination != nil {
+			phase = "coordination-proof"
+			random := make([]byte, 16)
+			if _, err := rand.Read(random); err != nil {
+				return "", err
+			}
+			probe, stop := context.WithTimeout(ctx, 3*time.Second)
+			_, err := catalog.WorkerBinding(probe, owner, paused, coordination.Server, public,
+				coordination.Invocation, hex.EncodeToString(random), func() error {
+					if guard() != nil {
+						return plane.ErrUnauthorized
+					}
+					return worker.Check()
+				})
+			stop()
+			// A native template can explicitly disable this MCP registration.
+			// Leave its policy in effect and release the exactly paused goal.
+			verifiedGrant = err == nil
+		}
 		phase = "owned-registration"
-		claim, e := s.registerManagedCodex(ctx, owner, worker, thread, project.ID, guard)
+		claim, e := s.registerManagedCodex(ctx, owner, worker, thread, project.ID, verifiedGrant, guard)
 		if e != nil {
 			return "", e
 		}
 		registered = true
+		if verifiedGrant {
+			phase = "coordination-grant"
+			observation := s.observeManagedCoordination(ctx, node, claim, key)
+			if observation.member.Project == nil {
+				return "", plane.ErrUnauthorized
+			}
+			var access coordinationclient.Access
+			if err := s.sessions.WithCoordinationSnapshot(func(_ []session.Session) error {
+				// Publish the verified member with issuance serialized against
+				// ordinary broker membership snapshots. Write the file outside
+				// the broker lock before releasing the paused native goal.
+				s.sessionCoord.bindingsMu.Lock()
+				if s.sessionCoord.managedBindings == nil {
+					s.sessionCoord.managedBindings = make(map[string]managedCoordinationObservation)
+				}
+				s.sessionCoord.managedBindings[managedCodexKey(claim.Owner, claim.Thread)] = observation
+				s.sessionCoord.bindingsMu.Unlock()
+				var err error
+				access, err = s.managedAccess(node, claim, observation.member)
+				return err
+			}); err != nil {
+				return "", err
+			}
+			if err := coordinationclient.WriteAccess(managedAccessPath(claim.NativeHome), access); err != nil {
+				return "", err
+			}
+		}
 		phase = "initial-resume"
 		if err := verifyManagedSourceCheckout(ctx, paths.Scratch, project.ID, c.Commit); err != nil {
 			return "", err
