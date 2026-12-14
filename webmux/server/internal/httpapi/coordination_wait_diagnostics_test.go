@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 	"github.com/jordanhubbard/webmux/server/internal/session"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
@@ -40,7 +41,8 @@ func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
 	blocked := false
 	s.logger = slog.New(slog.NewJSONHandler(coordinationDiagnosticWriter(func(data []byte) (int, error) {
 		if bytes.Contains(data, []byte(`"msg":"coordination admission timing"`)) ||
-			bytes.Contains(data, []byte(`"msg":"coordination ledger view timing"`)) {
+			bytes.Contains(data, []byte(`"msg":"coordination ledger view timing"`)) ||
+			bytes.Contains(data, []byte(`"msg":"coordination claim admission refused without project"`)) {
 			done := make(chan struct{})
 			go func() { _ = broker.WithCoordinationSnapshot(func([]session.Session) error { return nil }); close(done) }()
 			select {
@@ -113,6 +115,34 @@ func TestCoordinationWaitDiagnosticsReleaseBrokerBeforeLogging(t *testing.T) {
 	}
 	if len(seen) != 3 {
 		t.Fatal("missing internal wait reports", seen)
+	}
+	claimBody := directoryJSON(plane.Request{ID: "unverified-claim", Action: "claim", Kind: "file", Resource: "fixture.go"})
+	claim := httptest.NewRequest(http.MethodPost, "/act", strings.NewReader(claimBody))
+	claim.Header.Set("Content-Type", "application/json")
+	claim.Header.Set("Authorization", "Bearer "+access.Capability)
+	claim.Header.Set(coordinationclient.RequestTraceHeader, trace)
+	refused := httptest.NewRecorder()
+	s.CoordinationAgentHandler().ServeHTTP(refused, claim)
+	if refused.Code != http.StatusOK || !strings.Contains(refused.Body.String(), `"status":"project-unavailable"`) || blocked {
+		t.Fatalf("claim tracing changed the refusal or blocked the broker: %d, %s, %v", refused.Code, refused.Body.String(), blocked)
+	}
+	refusals := 0
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatal(err)
+		}
+		if entry["msg"] != "coordination claim admission refused without project" {
+			continue
+		}
+		refusals++
+		if entry["trace"] != trace || entry["request"] == nil || entry["caller_present"] != true ||
+			entry["caller_active"] != true || entry["caller_verified"] != false || entry["project_status"] != "working-directory-unobserved" {
+			t.Fatal("claim diagnostics lost the actual admission projection", entry)
+		}
+	}
+	if refusals != 1 {
+		t.Fatalf("expected one claim admission diagnostic, got %d", refusals)
 	}
 	for _, private := range []string{access.Capability, created.ID, s.store.Home} {
 		if strings.Contains(logs.String(), private) {

@@ -69,19 +69,28 @@ func coordinationInspectionTrace(ctx context.Context, logger *slog.Logger, reque
 	return traced, flush
 }
 
+// Only bounded status fields are retained for correlation with the request log.
+type coordinationCallerProjection struct {
+	present, active, verified bool
+	status                    string
+}
+
+func inspectCallerProjection(inputs []plane.MemberInput, caller plane.Ref) coordinationCallerProjection {
+	for _, input := range inputs {
+		if input.Ref == caller {
+			return coordinationCallerProjection{present: true, active: input.Active, verified: input.Project != nil, status: input.ProjectStatus}
+		}
+	}
+	return coordinationCallerProjection{status: "session-unavailable"}
+}
+
 // This is a post-inspection diagnostic snapshot, not an admission decision.
 func (s *Server) traceCoordinationInspectionResult(ctx context.Context, request int64, caller plane.Ref, own []session.Session) {
 	if !s.logger.Enabled(ctx, slog.LevelDebug) {
 		return
 	}
-	present, active, verified, status := false, false, false, "session-unavailable"
-	for _, input := range s.coordinationInputs(caller.Node, own) {
-		if input.Ref == caller {
-			present, active, verified, status = true, input.Active, input.Project != nil, input.ProjectStatus
-			break
-		}
-	}
+	projection := inspectCallerProjection(s.coordinationInputs(caller.Node, own), caller)
 	s.logger.DebugContext(ctx, "coordination repository inspection result", "request", request,
-		"caller_present", present, "caller_active", active, "caller_verified", verified,
-		"project_status", status, "inspection_canceled", ctx.Err() != nil)
+		"caller_present", projection.present, "caller_active", projection.active, "caller_verified", projection.verified,
+		"project_status", projection.status, "inspection_canceled", ctx.Err() != nil)
 }
