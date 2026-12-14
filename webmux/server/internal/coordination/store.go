@@ -215,12 +215,25 @@ func authenticate(tx *bolt.Tx, token string) (Member, error) {
 // authenticateIdentity verifies provenance and revocation, not live authority.
 // Only broker-bound admission may use it before checking the current live run.
 func authenticateIdentity(tx *bolt.Tx, token string) (Member, error) {
+	member, err := signedMember(tx, token)
+	if err != nil {
+		return member, err
+	}
+	if !member.Present || member.Revoked != nil {
+		return member, ErrUnauthorized
+	}
+	return member, nil
+}
+
+// signedMember checks historical identity only. Its result grants no access.
+func signedMember(tx *bolt.Tx, token string) (Member, error) {
 	var member Member
-	if len(token) > 2048 {
+	meta, members := bucket(tx, "meta"), bucket(tx, "members")
+	if len(token) > 2048 || meta == nil || members == nil || len(meta.Get([]byte("key"))) != 32 {
 		return member, ErrUnauthorized
 	}
 	parts := strings.Split(token, ".")
-	if len(parts) != 3 || parts[0] != "wmc1" || !hmac.Equal([]byte(parts[2]), []byte(sign(bucket(tx, "meta").Get([]byte("key")), parts[1]))) {
+	if len(parts) != 3 || parts[0] != "wmc1" || !hmac.Equal([]byte(parts[2]), []byte(sign(meta.Get([]byte("key")), parts[1]))) {
 		return member, ErrUnauthorized
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
@@ -228,17 +241,40 @@ func authenticateIdentity(tx *bolt.Tx, token string) (Member, error) {
 		return member, ErrUnauthorized
 	}
 	var ref Ref
-	if json.Unmarshal(raw, &ref) != nil || !validRef(ref) || ref.Node != string(bucket(tx, "meta").Get([]byte("node"))) {
+	if json.Unmarshal(raw, &ref) != nil || !validRef(ref) || ref.Node != string(meta.Get([]byte("node"))) {
 		return member, ErrUnauthorized
 	}
-	member, exists, err := get[Member](bucket(tx, "members"), ref.Key())
+	member, exists, err := get[Member](members, ref.Key())
 	if err != nil {
 		return member, err
 	}
-	if !exists || member.Ref != ref || !member.Present || member.Revoked != nil {
+	if !exists || member.Ref != ref {
 		return member, ErrUnauthorized
 	}
 	return member, nil
+}
+
+// VerifyRetiredLocalMember opens the stopped controller's ledger read-only.
+// It identifies the old local owner while leaving all capabilities revoked.
+func VerifyRetiredLocalMember(home, token string, expected Ref, created time.Time) error {
+	path := filepath.Join(home, "data", "coordination", "state.db")
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return errors.New("a private local coordination ledger is required")
+	}
+	db, err := bolt.Open(path, 0600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return errors.New("could not read the coordination ledger; stop the controller first")
+	}
+	defer db.Close()
+	return db.View(func(tx *bolt.Tx) error {
+		member, err := signedMember(tx, token)
+		if err != nil || member.Ref != expected || member.Transport != "local" || member.Present || member.Active ||
+			member.Revoked == nil || !created.After(*member.Revoked) {
+			return errors.New("the ledger does not verify the retired local session and its original owner")
+		}
+		return nil
+	})
 }
 func leaseDuration(seconds int) (time.Duration, bool) {
 	if seconds == 0 {

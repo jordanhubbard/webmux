@@ -40,19 +40,20 @@ type localFrame struct {
 	Error      string
 }
 
+// These test switches must survive the production Codex environment filter.
 func TestMain(m *testing.M) {
-	if os.Getenv("WEBMUX_TEST_LOCAL_PROVIDER_HELPER") != "1" {
+	if os.Getenv("WINDOWS_PROVIDER_TEST_PROVIDER_HELPER") != "1" {
 		os.Exit(m.Run())
 	}
 	self, _ := os.Executable()
 	var err error
 	switch {
-	case strings.EqualFold(self, os.Getenv("WEBMUX_TEST_LOCAL_CLI")):
+	case strings.EqualFold(self, os.Getenv("WINDOWS_PROVIDER_TEST_CLI")):
 		if len(os.Args) == 2 && os.Args[1] == "--version" {
 			fmt.Println("codex-cli 0.153.0")
 			os.Exit(0)
 		}
-		f, e := os.OpenFile(os.Getenv("WEBMUX_TEST_LOCAL_STARTS"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		f, e := os.OpenFile(os.Getenv("WINDOWS_PROVIDER_TEST_STARTS"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 		if e != nil {
 			panic(e)
 		}
@@ -272,10 +273,10 @@ func localFixture(t *testing.T) (LaunchRequest, string, func() nativeprovider.Id
 	if err = os.WriteFile(cli, data, 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("WEBMUX_TEST_LOCAL_PROVIDER_HELPER", "1")
-	t.Setenv("WEBMUX_TEST_LOCAL_CLI", cli)
+	t.Setenv("WINDOWS_PROVIDER_TEST_PROVIDER_HELPER", "1")
+	t.Setenv("WINDOWS_PROVIDER_TEST_CLI", cli)
 	counter := filepath.Join(root, "starts")
-	t.Setenv("WEBMUX_TEST_LOCAL_STARTS", counter)
+	t.Setenv("WINDOWS_PROVIDER_TEST_STARTS", counter)
 	t.Setenv("WEBMUX_RECOVERY_CACHE_HOME", cache)
 	t.Setenv("USERPROFILE", root)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))

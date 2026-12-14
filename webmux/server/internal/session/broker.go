@@ -1118,7 +1118,7 @@ func (b *Broker) input(owner, id, data string, requireConnected bool, expected *
 }
 
 var ErrInputBusy = errors.New("terminal input queue is full")
-var ErrRecoveryWaiting = errors.New("This session is waiting for recovery. Open Recover work to continue or start a shell.")
+var ErrRecoveryWaiting = errors.New("This terminal is waiting for recovery. Click Recover.")
 
 func (b *Broker) writeInput(r *run) {
 	defer b.workers.Done()

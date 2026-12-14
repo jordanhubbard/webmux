@@ -1,10 +1,47 @@
 # Provider task checkpoints for recovery (#895)
 
-This candidate adds task observation, task-bound automatic continuation and
-planned-restart admission. Complete native/provider/platform and release
-acceptance is still required. The complete
-requirements remain in [#895](https://github.com/jordanhubbard/webmux/issues/895),
-[#898](https://github.com/jordanhubbard/webmux/issues/898) and #816.
+WebMux uses verified native task checkpoints to continue unfinished work after
+the server starts. The remaining recovery requirements are tracked in
+[#895](https://github.com/jordanhubbard/webmux/issues/895) and
+[#898](https://github.com/jordanhubbard/webmux/issues/898).
+
+## Manage checkpoints in a terminal
+
+Open **Checkpoints** in the terminal toolbar. For a federated terminal, use
+the terminal on its owning server. When WebMux has verified a supported native
+conversation, enter a name and choose **Create checkpoint**. A named checkpoint
+links to that conversation and working directory. It reopens the provider's
+retained conversation state. Use **Rename** and **Save name** to change its
+label, or **Delete** to remove the checkpoint from the list.
+
+When WebMux is waiting to recover the matching conversation, choose **Restore**
+beside its checkpoint. WebMux will reopen the saved conversation once the
+recovery worker accepts the request. The provider's own trust and sign-in
+requirements still apply.
+
+An **Automatic checkpoint** represents an unfinished native task. Delete that
+entry to suppress automatic continuation of that task on subsequent starts.
+Deleting the entry leaves the provider's conversation and named checkpoints
+available. A later task can have its own automatic checkpoint.
+
+## Verified startup recovery in v1.9.19
+
+In disposable guests, stock Codex 0.177.3 resumed the original interrupted
+conversation once as WebMux came up before sign-in. Each test preserved a named
+checkpoint, left a completed conversation idle, and kept a deleted automatic
+checkpoint suppressed. The boot mechanisms were the published Windows ARM64
+WinSW service, the published Linux ARM64 systemd user service with lingering,
+and a privately Developer ID-signed macOS ARM64 app running as a system
+LaunchDaemon after the boot volume was unlocked.
+[Windows receipt](https://github.com/jordanhubbard/webmux/issues/895#issuecomment-7697270839) ·
+[Linux receipt](https://github.com/jordanhubbard/webmux/issues/895#issuecomment-7699020239) ·
+[macOS receipt](https://github.com/jordanhubbard/webmux/issues/895#issuecomment-7699613433)
+
+Chrome also exercised create, rename, delete and one-click restore against the
+published Linux x64 binary in an isolated WebMux instance. Those controls
+reopened the original Codex conversation and verified that the named checkpoint
+stayed deleted after a controller restart.
+[Browser receipt](https://github.com/jordanhubbard/webmux/issues/1444#issuecomment-7698307441)
 
 ## Evidence and production callers
 
@@ -106,7 +143,7 @@ credential transfer or source-file modification.
 
 The owner recovery API reports completed, unfinished, paused, blocked and
 unknown task states, including when the journal is behind a durable completion.
-The toolbar's **Recover** button supports explicit manual native recovery.
+The toolbar's **Recover** button also supports manual native recovery.
 
 ## Validation and remaining implementation
 

@@ -83,9 +83,9 @@ it('bounds pointer moves and resizes, refuses a different pointer and stops canc
   fireEvent.pointerCancel(move, { pointerId: 1 });
   fireEvent.pointerMove(move, { pointerId: 1, buttons: 1, clientX: 9000, clientY: 9000 }); expect(number('left')).toBe(8); expect(number('top')).toBe(64);
   const resize = screen.getByRole('button', { name: 'Resize browser pane' });
-  fireEvent.pointerDown(resize, { pointerId: 3, button: 0, buttons: 1, clientX: 800, clientY: 600 });
-  fireEvent.pointerMove(resize, { pointerId: 3, buttons: 1, clientX: 9000, clientY: 9000 }); expect(number('width')).toBe(1264); expect(number('height')).toBe(828);
-  fireEvent.pointerUp(resize, { pointerId: 3 });
+  fireEvent.pointerDown(resize, { pointerId: 1, button: 0, buttons: 1, clientX: 800, clientY: 600 });
+  fireEvent.pointerMove(resize, { pointerId: 1, buttons: 1, clientX: 9000, clientY: 9000 }); expect(number('width')).toBe(1264); expect(number('height')).toBe(828);
+  fireEvent.pointerUp(resize, { pointerId: 1 });
 });
 
 it('uses safe defaults for malformed or denied storage and keeps controls usable', async () => {

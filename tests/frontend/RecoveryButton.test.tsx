@@ -51,6 +51,19 @@ it('opens a disconnected terminal and recovers after its helper becomes ready', 
   expect(recover).toHaveBeenCalledTimes(1);
 });
 
+it('keeps a recorded coding conversation waiting when Recover cannot reopen it', async () => {
+  const state = {
+    ...waiting().state!,
+    activity: { cli: 'claude', source: 'host', observed_at: '', running: true, replayable: false },
+  };
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting({ can_resume_cli: false, state }));
+  const recover = vi.spyOn(api, 'recoverSession').mockResolvedValue({ outcome: 'consumed' });
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The terminal is still waiting.');
+  expect(recover).not.toHaveBeenCalled();
+});
+
 it('retries a refused broker revision once on the same waiting worker', async () => {
   const view = waiting();
   vi.spyOn(api, 'getSessionRecovery')
