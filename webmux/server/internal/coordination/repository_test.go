@@ -227,7 +227,7 @@ func TestRepositoryIdentityRefusesLateCancellation(t *testing.T) {
 func TestRepositoryIdentityInvalidConfigIsNotCancellation(t *testing.T) {
 	directory := repositoryFixture(t)
 	gitFixture(t, directory, "config", "--local", "--unset", "remote.origin.url")
-	binding, err := InspectRepository(t.Context(), directory)
+	binding, err := InspectRepository(repositoryContext(t), directory)
 	if binding != nil || !errors.Is(err, ErrRepository) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("invalid repository config reported as an interruption", binding, err)
 	}
@@ -289,7 +289,7 @@ func TestRepositoryBatchedConfigMatchesLocalGet(t *testing.T) {
 // phases so a failed witness is distinguishable from a malformed identity.
 func repositoryContext(t *testing.T) context.Context {
 	t.Helper()
-	return gitobserve.WithTrace(context.Background(), func(event gitobserve.Event) {
+	return gitobserve.WithTrace(t.Context(), func(event gitobserve.Event) {
 		encoded, err := json.Marshal(event)
 		if err != nil {
 			t.Error(err)
