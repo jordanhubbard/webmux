@@ -37,6 +37,33 @@ func nativeSteeringProject(input NativeTaskInput) bool {
 	return err == nil && *input.Project == *expected
 }
 
+// Managed sources retain the project they were admitted to. Changing the
+// checkout's Git identity cannot move a retained native thread to a new scope.
+func managedSteeringProject(tx *bolt.Tx, owner, runtime, session, directory string, project *Binding) (bool, error) {
+	if runtime != "codex" {
+		return false, nil
+	}
+	b, err := managedExecutions(tx, false)
+	if err != nil || b == nil {
+		return false, err
+	}
+	claim, exists, err := get[ManagedExecution](b, managedKey(owner, session))
+	if err != nil || !exists {
+		return false, err
+	}
+	if !claim.valid() || claim.Owner != owner || claim.Thread != session {
+		return false, ErrManagedExecutionConflict
+	}
+	if claim.Project == "" {
+		return false, nil
+	}
+	if project == nil || project.Source != "verified-git" || !validBinding(project) ||
+		project.ID != claim.Project || directory != claim.Directory || project.Worktree != claim.Directory {
+		return false, ErrTaskAuthority
+	}
+	return true, nil
+}
+
 // ResolveNativeSteeringBinding retains an already selected native namespace,
 // even when Git metadata later appears. Losing Git metadata cannot escape an
 // earlier repository task's authority or unresolved native input.
@@ -47,12 +74,16 @@ func (s *Service) ResolveNativeSteeringBinding(node, owner, runtime, session, di
 	}
 	var result *Binding
 	err = s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		managed, err := managedSteeringProject(tx, owner, runtime, session, directory, repository)
+		if err != nil {
+			return err
+		}
 		pin, exists, err := get[TaskAuthority](bucket(tx, "task_authorities"), taskScope(owner, native.ID))
 		if err != nil {
 			return err
 		}
 		if exists {
-			if pin.Node != node || pin.Owner != owner || pin.Project != native.ID {
+			if managed || pin.Node != node || pin.Owner != owner || pin.Project != native.ID {
 				return ErrTaskAuthority
 			}
 			result = native
