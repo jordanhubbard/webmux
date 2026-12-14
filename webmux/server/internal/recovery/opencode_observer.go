@@ -342,6 +342,11 @@ func (o *openCodeObserver) openRequest(parent context.Context, method, path stri
 	}
 	req.SetBasicAuth("opencode", o.password)
 	req.Header.Set("Content-Type", "application/json")
+	if o.directory != "" {
+		// Location-scoped routes otherwise infer the project from the server's
+		// working directory, which can differ from the selected conversation.
+		req.Header.Set("X-OpenCode-Directory", url.PathEscape(o.directory))
+	}
 	response, err := o.client.Do(req)
 	if err != nil {
 		return nil, ErrOpenCodeDeliveryUnknown

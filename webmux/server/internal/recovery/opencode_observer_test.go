@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,25 @@ import (
 	"testing"
 	"time"
 )
+
+func TestOpenCodeRequestUsesConversationDirectory(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "project with space and % escaping")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/api/config" {
+			t.Errorf("path = %q, want /api/config", request.URL.Path)
+		}
+		location, err := url.PathUnescape(request.Header.Get("X-OpenCode-Directory"))
+		if err != nil || location != directory {
+			t.Errorf("location = %q, error = %v, want %q", location, err, directory)
+		}
+		_, _ = io.WriteString(w, `[]`)
+	}))
+	defer server.Close()
+	observer := &openCodeObserver{base: server.URL, done: make(chan struct{}), client: server.Client(), directory: directory}
+	if _, _, err := observer.readProfileRoute(context.Background(), "/api/config"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestOpenCodeObserverEligibilityAndStartupFraming(t *testing.T) {
 	for _, version := range []string{openCodeV2Version, "opencode v2.5.1"} {
