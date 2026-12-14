@@ -71,7 +71,7 @@ jobs:
               Tee-Object -FilePath "$env:COORDINATION_RECEIPTS/ledger-trace-tests.jsonl"
             $testExit = $LASTEXITCODE
             if (-not (Test-Path -LiteralPath $trace)) { throw 'Native test did not write a trace.' }
-            $go = (Get-Command go -CommandType Application -ErrorAction Stop).Source
+            $go = (Get-Command go -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
             foreach ($kind in @('syscall', 'sched')) {
               $profile = Join-Path $scratch "$kind.pprof"
               $capture = Start-Process -FilePath $go -ArgumentList @('tool', 'trace', "-pprof=$kind", "`"$trace`"") `
