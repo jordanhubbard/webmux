@@ -25,6 +25,7 @@ type ManagedExecution struct {
 	NativeInstance      string                   `json:"native_instance"`
 	Socket              string                   `json:"socket"`
 	Directory           string                   `json:"directory"`
+	Project             string                   `json:"project,omitempty"`
 	NativeHome          string                   `json:"native_home"`
 	SupervisorID        string                   `json:"supervisor_id,omitempty"`
 	SupervisorDirectory string                   `json:"supervisor_directory,omitempty"`
@@ -40,6 +41,9 @@ func managedHex(value string, size int) bool {
 }
 
 func (m ManagedExecution) valid() bool {
+	if m.Project != "" && !managedHex(m.Project, 32) {
+		return false
+	}
 	if (m.SupervisorID == "") != (m.SupervisorDirectory == "") {
 		return false
 	}

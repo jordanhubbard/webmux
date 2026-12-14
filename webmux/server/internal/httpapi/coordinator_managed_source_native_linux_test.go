@@ -192,6 +192,10 @@ enabled = false
 		t.Fatal("source claim missing", e)
 	}
 	claim := claims[0]
+	originalProject, err := plane.InspectRepository(ctx, source)
+	if err != nil || claim.Project != originalProject.ID {
+		t.Fatalf("source claim did not retain the original project: %v", err)
+	}
 	if crash && claim != crashedClaim {
 		t.Fatal("abrupt controller death recreated the native execution")
 	}

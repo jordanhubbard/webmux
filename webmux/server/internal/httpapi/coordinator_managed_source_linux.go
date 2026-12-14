@@ -225,7 +225,7 @@ func (s *Server) launchManagedSource(ctx context.Context, owner, scope string, q
 			return "", e
 		}
 		phase = "owned-registration"
-		claim, e := s.registerManagedCodex(ctx, owner, worker, thread, guard)
+		claim, e := s.registerManagedCodex(ctx, owner, worker, thread, project.ID, guard)
 		if e != nil {
 			return "", e
 		}
