@@ -275,6 +275,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
   const resizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wheelAccumYRef = useRef(0);
   const draggingSelectionRef = useRef(false);
+  const cancelSelectionDragRef = useRef<(() => void) | null>(null);
   const autoscrollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastDragCoordsRef = useRef<{ col: number; row: number; x: number; y: number; rect: boolean } | null>(null);
   const hoveredLinkRef = useRef<{ row: number; col: number } | null>(null);
@@ -809,10 +810,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
         clearTimeout(resizeTimerRef.current);
         resizeTimerRef.current = null;
       }
-      if (autoscrollTimerRef.current) {
-        clearInterval(autoscrollTimerRef.current);
-        autoscrollTimerRef.current = null;
-      }
+      cancelSelectionDragRef.current?.();
       historyRef.current?.reset();
       historyRef.current = null;
       engineRef.current?.dispose();
@@ -1050,8 +1048,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     if (event.button !== 0) return;
     event.preventDefault();
 
-    // Native Ghostty selection press (handles single/double/triple click!)
-    const rectMode = event.altKey && !engine.isMouseTracking();
+    // Ghostty owns the character, word, and logical line boundaries.
+    cancelSelectionDragRef.current?.();
+    const mouseTracking = engine.isMouseTracking();
+    const rectMode = event.altKey && !mouseTracking;
     engine.selectionPress(coords.col, coords.row, coords.x, coords.y, event.timeStamp || performance.now(), rectMode, m.cellWidth);
     draggingSelectionRef.current = true;
     lastDragCoordsRef.current = { col: coords.col, row: coords.row, x: coords.x, y: coords.y, rect: rectMode };
@@ -1060,7 +1060,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     const onWindowMove = (moveEv: MouseEvent) => {
       if (!draggingSelectionRef.current || renderEngine() !== engine) return;
       const c = surfaceCoords(moveEv.clientX, moveEv.clientY);
-      const rMode = moveEv.altKey;
+      const rMode = moveEv.altKey && !mouseTracking;
       lastDragCoordsRef.current = { col: c.col, row: c.row, x: c.x, y: c.y, rect: rMode };
       const { autoscroll } = engine.selectionDrag(
         c.col, c.row, c.x, c.y, metricsRef.current.cellWidth, c.height, rMode,
@@ -1083,15 +1083,36 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       }
     };
 
-    const onWindowUp = (upEv: MouseEvent) => {
-      window.removeEventListener('mousemove', onWindowMove);
-      window.removeEventListener('mouseup', onWindowUp);
+    const detach = () => {
+      window.removeEventListener('mousemove', onWindowMove, true);
+      window.removeEventListener('mouseup', onWindowUp, true);
+      window.removeEventListener('blur', cancel);
       stopAutoscroll();
-      if (!draggingSelectionRef.current) return;
       draggingSelectionRef.current = false;
+      lastDragCoordsRef.current = null;
+      cancelSelectionDragRef.current = null;
+    };
+
+    const cancel = () => {
+      detach();
+      engine.selectionRelease();
+    };
+
+    const onWindowUp = (upEv: MouseEvent) => {
+      if (upEv.button !== 0) return;
+      // This gesture owns the release, even if the mouse left the terminal.
+      upEv.stopPropagation();
+      const last = lastDragCoordsRef.current;
+      detach();
       const eng = renderEngine() === engine ? engine : null;
-      if (!eng) return;
+      if (!eng) {
+        engine.selectionRelease();
+        return;
+      }
       const c = surfaceCoords(upEv.clientX, upEv.clientY);
+      if (last && (c.x !== last.x || c.y !== last.y)) {
+        eng.selectionDrag(c.col, c.row, c.x, c.y, metricsRef.current.cellWidth, c.height, upEv.altKey && !mouseTracking);
+      }
       eng.selectionRelease(c.col, c.row);
       scheduleRender(true);
 
@@ -1113,8 +1134,11 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       }
     };
 
-    window.addEventListener('mousemove', onWindowMove);
-    window.addEventListener('mouseup', onWindowUp);
+    // Capture before nested workspace widgets can consume the drag.
+    cancelSelectionDragRef.current = cancel;
+    window.addEventListener('mousemove', onWindowMove, true);
+    window.addEventListener('mouseup', onWindowUp, true);
+    window.addEventListener('blur', cancel);
   };
 
   const handleMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
