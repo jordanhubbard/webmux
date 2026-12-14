@@ -5,6 +5,40 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.20] - 2026-12-14
+
+### Other
+- Keep native Windows provider fixture switches after Codex launch (#1496)
+- Normalize combined module checksum order
+- Bump eslint from 10.14.0 to 10.16.0 in /webmux
+- Bump github.com/chromedp/chromedp in /webmux/server
+- Bump @types/node from 26.6.6 to 26.6.12 in /webmux
+- Bump golang.org/x/sys from 0.50.0 to 0.51.0 in /webmux/server
+- Bump github.com/prometheus/prometheus in /webmux/server
+- Bump js-yaml from 5.5.0 to 5.6.0 in /webmux
+- Bump @typescript-eslint/parser from 8.74.0 to 8.75.0 in /webmux
+- Bump go.etcd.io/bbolt from 1.5.0 to 1.5.1 in /webmux/server
+- Bump github.com/golang-jwt/jwt/v5 from 5.3.1 to 5.4.0 in /webmux/server
+- Bump jsdom from 31.0.1 to 31.2.0 in /webmux
+- Wait for the interactive Claude recovery refusal (#1333)
+- Retain the managed Claude recovery diagnostic on Windows (#1333)
+- Admit qualified Claude 2.1.345 idle recovery on Apple silicon
+- Preserve waiting coding sessions when Recover cannot reopen them
+- Roll back canceled agent views before ledger updates
+- Retain native Windows discovery wire and scope diagnostics
+- Verify retired pane preparation rejects unsupported platforms
+- Recover retired local panes from authenticated ownership (refs #1427)
+- Restore Windows process-ownership diagnostics (#1479)
+- Document checkpoint management and verified boot recovery (refs #895) (#1478)
+- Bound recovery delivery to stalled tmux clients (#1099) (#1477)
+- Authenticate host-managed Claude transport inputs in task checkpoints (#1442)
+- Trace the CLI deletion wait through authorization and persistence (#1265) (#1476)
+- Trace project proof used for a refused coordination claim (#913) (#1475)
+- Reconcile authenticated shell readiness in recovery (#1472) (#1474)
+- Record native Windows ARM64 discovery in the roadmap (#631) (#1473)
+- Upload full Windows MSI diagnostics only on failed qualification (#572) (#1470)
+- Profile native Windows coordination ledger timeouts on demand (#1471)
+
 ## [1.9.19] - 2026-12-13
 
 ### Other

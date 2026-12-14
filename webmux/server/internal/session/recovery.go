@@ -166,9 +166,13 @@ func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryVi
 		view.Message = "The original managed session could not be reattached. Retained terminal history remains available. " + s.Recovery.ManagerMessage
 	}
 	if view.Waiting {
-		view.Message = "The previous provider was interrupted. Review the recorded work, then choose how to continue."
-		if view.CanChooseNative {
-			view.Message += " WebMux did not record a usable conversation ID. Choose the saved conversation in Codex's native picker; replaying the recorded command can open a fresh conversation."
+		switch {
+		case view.CanChooseNative:
+			view.Message = "Click Recover, then select your saved conversation in Codex."
+		case !view.CanResumeCLI && s.Recovery.Activity != nil && s.Recovery.Activity.CLI != "":
+			view.Message = "WebMux could not reopen the saved conversation. The terminal is still waiting."
+		default:
+			view.Message = "Click Recover to reopen this terminal."
 		}
 	}
 	if s.Recovery.Intent != nil && s.Recovery.Intent.Kind == "native-picker" && s.Recovery.Intent.Outcome == "consumed" && !view.Waiting {

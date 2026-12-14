@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -12,8 +13,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
+	"github.com/jordanhubbard/webmux/server/internal/auth"
+	"github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
+	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 	"go.yaml.in/yaml/v3"
 )
@@ -43,18 +48,11 @@ func prepareLocalRebind(ctx context.Context, home, archive, id, owner, output st
 	if home == "" || archive == "" || id == "" || owner == "" || output == "" {
 		return result, errors.New("home, archive, session, owner and output are required")
 	}
-	currentBytes, err := readRebindInventory(filepath.Join(home, "data", "sessions", "sessions.yaml"))
-	if err != nil {
-		return result, fmt.Errorf("read current inventory: %w", err)
-	}
 	savedBytes, err := readRebindInventory(archive)
 	if err != nil {
 		return result, fmt.Errorf("read inventory archive: %w", err)
 	}
-	var current, saved document
-	if err := decodeRebindInventory(currentBytes, &current); err != nil {
-		return result, errors.New("invalid current session inventory")
-	}
+	var saved document
 	if err := decodeRebindInventory(savedBytes, &saved); err != nil {
 		return result, errors.New("invalid session inventory archive")
 	}
@@ -81,31 +79,89 @@ func prepareLocalRebind(ctx context.Context, home, archive, id, owner, output st
 	if err := terminal.ValidateDimensions(row.Cols, row.Rows); err != nil {
 		return result, err
 	}
+	return prepareReboundRow(ctx, home, output, *row, observe)
+}
+
+// PrepareRetiredLocalRebind prepares a fresh registration for an authenticated
+// waiting worker. The original revoked coordination incarnation stays retired.
+func PrepareRetiredLocalRebind(ctx context.Context, home, id, owner, key, output string) (LocalRebindReceipt, error) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		return LocalRebindReceipt{}, errors.New("local tmux inventory recovery is unavailable on this platform")
+	}
+	return prepareRetiredLocalRebind(ctx, home, id, owner, key, output, recovery.ObserveLocalRebind)
+}
+
+func prepareRetiredLocalRebind(ctx context.Context, home, id, owner, key, output string, observe localRebindObserver) (LocalRebindReceipt, error) {
+	var result LocalRebindReceipt
+	if home == "" || owner == "" || output == "" || !localStopID.MatchString(id) {
+		return result, errors.New("home, session UUID, owner and output are required")
+	}
+	accounts, err := auth.LoadConfig(&storage.Store{Home: home})
+	if err != nil || accounts.Auth.Mode != "local" || !accounts.HasUser(owner) {
+		return result, errors.New("the original local WebMux account is unavailable")
+	}
+	var evidence struct {
+		Subject    coordination.Ref `json:"subject"`
+		Capability string           `json:"capability"`
+	}
+	raw, err := readRebindInventory(filepath.Join(home, "data", "coordination", "access", id+".json"))
+	if err != nil || json.Unmarshal(raw, &evidence) != nil || evidence.Subject.Session != id || evidence.Subject.Owner != owner {
+		return result, errors.New("the original coordination access record is unavailable")
+	}
+	createdAt := now()
+	created, err := time.Parse(time.RFC3339Nano, createdAt)
+	if err != nil {
+		return result, err
+	}
+	incarnation := sha256.Sum256([]byte(id + "\x00" + createdAt))
+	if evidence.Subject.Incarnation == hex.EncodeToString(incarnation[:16]) {
+		return result, errors.New("the new registration must have a fresh coordination identity")
+	}
+	if err := coordination.VerifyRetiredLocalMember(home, evidence.Capability, evidence.Subject, created); err != nil {
+		return result, err
+	}
+	return prepareReboundRow(ctx, home, output, Session{
+		ID: id, Kind: "terminal", Owner: owner, RecoveryKey: key, Persistent: true,
+		Transport: "local", Hostname: "localhost", Port: 22, Cols: 80, Rows: 24,
+		Title: "localhost · tmux", CreatedAt: createdAt,
+	}, observe)
+}
+
+func prepareReboundRow(ctx context.Context, home, output string, row Session, observe localRebindObserver) (LocalRebindReceipt, error) {
+	var result LocalRebindReceipt
 	if key, err := hex.DecodeString(row.RecoveryKey); err != nil || len(key) != 16 {
-		return result, errors.New("the archived session has no valid recovery key")
+		return result, errors.New("the session has no valid recovery key")
+	}
+	currentBytes, err := readRebindInventory(filepath.Join(home, "data", "sessions", "sessions.yaml"))
+	if err != nil {
+		return result, fmt.Errorf("read current inventory: %w", err)
+	}
+	var current document
+	if err := decodeRebindInventory(currentBytes, &current); err != nil {
+		return result, errors.New("invalid current session inventory")
 	}
 
 	nextRow := 0
 	seen := make(map[string]bool, len(current.Sessions))
 	for _, entry := range current.Sessions {
 		switch {
-		case entry.ID == id:
+		case entry.ID == row.ID:
 			return result, errors.New("the session ID already exists in the current inventory")
 		case entry.ID == "" || seen[entry.ID]:
 			return result, errors.New("the current inventory contains invalid or duplicate session IDs")
-		case entry.Owner == owner && entry.Row == math.MaxInt:
+		case entry.Owner == row.Owner && entry.Row == math.MaxInt:
 			return result, errors.New("the current inventory has no free row")
 		}
 		seen[entry.ID] = true
-		if entry.Owner == owner {
+		if entry.Owner == row.Owner {
 			nextRow = max(nextRow, entry.Row+1)
 		}
 	}
-	activity, err := observe(ctx, id, row.RecoveryKey)
+	activity, err := observe(ctx, row.ID, row.RecoveryKey)
 	if err != nil {
 		return result, err
 	}
-	restored := *row
+	restored := row
 	restored.Row, restored.Col = nextRow, 0
 	restored.State, restored.UpdatedAt = "disconnected", now()
 	restored.LastBrowserAck = ""
@@ -138,7 +194,7 @@ func prepareLocalRebind(ctx context.Context, home, archive, id, owner, output st
 		return result, fmt.Errorf("write private candidate: %w", err)
 	}
 	return LocalRebindReceipt{
-		SessionID: id, CurrentSHA256: fmt.Sprintf("%x", sha256.Sum256(currentBytes)),
+		SessionID: row.ID, CurrentSHA256: fmt.Sprintf("%x", sha256.Sum256(currentBytes)),
 		PreparedSHA256: fmt.Sprintf("%x", sha256.Sum256(candidate)),
 	}, nil
 }

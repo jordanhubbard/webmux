@@ -812,12 +812,9 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 				return e
 			}
 			if traceLedger {
-				view, timing, e := s.sessionCoord.service.AgentViewWithTiming(node, token, inputs, after)
-				ledger = &timing
-				response = view
-				return e
+				ledger = &plane.AgentViewTiming{}
 			}
-			view, e := s.sessionCoord.service.AgentView(node, token, inputs, after)
+			view, e := s.sessionCoord.service.AgentViewContext(r.Context(), node, token, inputs, after, ledger)
 			response = view
 			return e
 		}

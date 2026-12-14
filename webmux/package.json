@@ -1,6 +1,6 @@
 {
   "name": "webmux",
-  "version": "1.9.19",
+  "version": "1.9.20",
   "private": true,
   "workspaces": [
     "frontend"
@@ -45,12 +45,12 @@
     "@playwright/test": "^1.65.2",
     "@types/js-yaml": "^4.0.9",
     "@types/jsonwebtoken": "^9.0.7",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@types/ws": "^8.5.12",
     "@vitest/coverage-v8": "^5.1.2",
     "@xterm/xterm": "^6.0.0",
     "argon2": "^0.45.2",
-    "js-yaml": "^5.5.0",
+    "js-yaml": "^5.6.0",
     "jsonwebtoken": "^9.0.2",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
     "vitest": "^5.0.4",
