@@ -249,6 +249,11 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		state.Pending, state.Disposition = false, "continuing"
 	} else if provider != nil && provider.Survived {
 		state.Pending, state.Disposition = false, "reattached"
+	} else if control != nil && control.Mode == "active" && control.Ready && state.Pending &&
+		state.Disposition == "waiting" && state.Intent == nil && previous.Task == nil && state.Task == nil &&
+		(previous.Activity == nil || previous.Activity.CLI == "") {
+		// A host-side shell reopen may finish without a controller intent.
+		state.Pending, state.Disposition = false, "reattached"
 	}
 	if state.Activity != nil && control != nil && state.Activity.ShellInstance == control.Instance && control.Mode == "consumed" {
 		state.Disposition = "resumed"

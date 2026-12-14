@@ -36,7 +36,11 @@ func (p *coordinationPair) messaging(t *testing.T, enabled bool) {
 }
 func coordinationMessageWait(t *testing.T, p *coordinationPair, id, state, transport string) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
+	coordinationMessageWaitWithin(t, p, id, state, transport, 15*time.Second)
+}
+func coordinationMessageWaitWithin(t *testing.T, p *coordinationPair, id, state, transport string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		view := p.view(t, 0)
 		for _, message := range view.Outbox {
@@ -72,8 +76,9 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 	if refusedReplays > 0 {
 		releaseAfter = 3
 	}
-	var admits, admittedReplays, statuses, absent atomic.Int64
+	var admits, admittedRequests, statuses, absent atomic.Int64
 	var original atomic.Pointer[plane.WireMessage]
+	var concurrentProof atomic.Bool
 	firstAdmissionDone := make(chan struct{})
 	replayDone := make(chan struct{})
 	dropReply := func(w http.ResponseWriter) {
@@ -84,7 +89,8 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 		}
 		_ = connection.Close()
 	}
-	p := peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
+	var p *coordinationPair
+	p = peerPairHook(t, "owner", func(next http.Handler, w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != coordinationMessagesPath {
 			next.ServeHTTP(w, r)
 			return
@@ -118,10 +124,14 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 				recorded := httptest.NewRecorder()
 				next.ServeHTTP(recorded, r)
 				var receipt plane.RemoteReceipt
-				if err := json.Unmarshal(recorded.Body.Bytes(), &receipt); recorded.Code != 200 || err != nil || !receipt.Valid(body.Envelope) || receipt.State != "admitted" {
-					t.Errorf("first admission returned HTTP %d, receipt state %q, decode error %v", recorded.Code, receipt.State, err)
+				if err := json.Unmarshal(recorded.Body.Bytes(), &receipt); recorded.Code != http.StatusOK || err != nil || !receipt.Valid(body.Envelope) {
+					t.Errorf("first admission returned an invalid receipt with HTTP %d, state %q, decode error %v", recorded.Code, receipt.State, err)
+				} else if receipt.State == "admitted" {
+					admittedRequests.Add(1)
+				} else if !beforeCommit || receipt.State != "recipient-project-unavailable" {
+					t.Errorf("first admission returned unexpected receipt state %q", receipt.State)
 				}
-				t.Log("first admission returned its durable receipt")
+				t.Logf("first admission returned its receipt in state %q", receipt.State)
 				if !beforeCommit {
 					dropReply(w)
 					t.Log("disconnected after first admission committed")
@@ -143,6 +153,18 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 				r = r.WithContext(gitobserve.WithTrace(ctx, func(event gitobserve.Event) {
 					if event.Phase == "repository.roots" && ctx.Err() == nil {
 						cancel()
+						// A separate refresh can publish a valid observation while
+						// the canceled verification is still returning.
+						if refusedReplays == 1 {
+							snapshots := p.b.sessions.List(body.Envelope.To.Owner)
+							for _, snapshot := range snapshots {
+								if snapshot.ID == body.Envelope.To.Session {
+									_, proof := p.b.inspectCoordinationBindings(t.Context(), []session.Session{snapshot})
+									concurrentProof.Store(proof != nil && proof.ID == body.Envelope.Project)
+									break
+								}
+							}
+						}
 					}
 				}))
 			}
@@ -151,7 +173,7 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 			if err := json.Unmarshal(recorded.Body.Bytes(), &receipt); recorded.Code != 200 || err != nil || !receipt.Valid(body.Envelope) {
 				t.Errorf("admission %d returned an invalid receipt with status %d: %v", attempt, recorded.Code, err)
 			} else if receipt.State == "admitted" {
-				admittedReplays.Add(1)
+				admittedRequests.Add(1)
 			}
 			if refuse && receipt.State != "recipient-project-unavailable" {
 				t.Errorf("controlled replay %d = %s, expected recipient-project-unavailable", attempt, receipt.State)
@@ -231,11 +253,15 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Transport != "pending" {
 		t.Fatal(result, err)
 	}
-	coordinationMessageWait(t, p, result.Record, "admitted", "remote-admitted")
+	// Allow one full 30-second project revalidation window plus time for HTTPS retry.
+	coordinationMessageWaitWithin(t, p, result.Record, "admitted", "remote-admitted", 45*time.Second)
 	select {
 	case <-firstAdmissionDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("first admission did not settle")
+	}
+	if refusedReplays == 1 && !concurrentProof.Load() {
+		t.Fatal("concurrent refresh did not verify the recipient repository")
 	}
 	transmissions, statusChecks, absences := admits.Load(), statuses.Load(), absent.Load()
 	t.Logf("admission/status/absent exchanges = %d/%d/%d", transmissions, statusChecks, absences)
@@ -252,9 +278,12 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 	} else if transmissions != 1 || absences != 0 {
 		t.Fatal("the committed admission was resent after its reply was lost")
 	}
-	// Only admitted requests announce an arrival. The original committed
-	// request must announce it even when the intervening replays are refused.
-	wantNotices := 1 + admittedReplays.Load()
+	// A delayed original request can lose its repository proof too. Every
+	// admission that returns an admitted receipt must announce an arrival.
+	wantNotices := admittedRequests.Load()
+	if wantNotices == 0 {
+		t.Fatal("no admission returned an admitted receipt")
+	}
 	for received := range wantNotices {
 		select {
 		case ev := <-arrivals.C:

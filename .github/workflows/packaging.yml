@@ -317,22 +317,6 @@ jobs:
           $diagnostics = Join-Path $env:RUNNER_TEMP 'webmux-msi-diagnostics'
           Invoke-QualificationProcess -FilePath ([Environment]::ProcessPath) -Arguments @('-NoProfile', '-File', './scripts/snapshot-msi-diagnostics.ps1', '-DiagnosticsDirectory', $diagnostics) `
             -TimeoutSeconds 20 -DiagnosticsDirectory $diagnostics -Phase 'interrupted-service-snapshot'
-      - name: Retain Windows MSI qualification diagnostics
-        if: always() && runner.os == 'Windows'
-        timeout-minutes: 2
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: msi-diagnostics-${{ matrix.os }}
-          if-no-files-found: warn
-          path: |
-            ${{ runner.temp }}/webmux-msi-diagnostics/**/progress.jsonl
-            ${{ runner.temp }}/webmux-msi-diagnostics/**/*.log
-            ${{ runner.temp }}/webmux-msi-diagnostics/**/service-status.json
-            ${{ runner.temp }}/webmux-msi-diagnostics/**/private-log-access.json
-            ${{ runner.temp }}/webmux-msi-diagnostics/**/cleanup-access.json
-            ${{ runner.temp }}/webmux-msi-diagnostics/**/log-access.json
-            ${{ runner.temp }}/winsw-download-controls/**
       - name: Set up Homebrew for native installation
         if: runner.os != 'Windows' && runner.environment != 'self-hosted'
         uses: Homebrew/actions/setup-homebrew@3b81d438eda92ee13b5849940d993be027717ecf
@@ -425,6 +409,22 @@ jobs:
           name: native-preview-${{ matrix.os }}
           path: dist/*-native.*
 
+      - name: Retain Windows MSI qualification diagnostics
+        if: runner.os == 'Windows' && (failure() || cancelled())
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: msi-diagnostics-${{ matrix.os }}
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/progress.jsonl
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/*.log
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/service-status.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/private-log-access.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/cleanup-access.json
+            ${{ runner.temp }}/webmux-msi-diagnostics/**/log-access.json
+            ${{ runner.temp }}/winsw-download-controls/**
       - name: Remove temporary Homebrew qualification installations
         if: always() && steps.macos_runner.outcome == 'success' && runner.environment == 'self-hosted' && runner.os == 'macOS'
         shell: bash

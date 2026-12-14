@@ -95,16 +95,18 @@ test('Shift wheel is intercepted before an application mouse report', async ({ p
     await expect(tile.locator('.xterm-rows')).toContainText('MOUSE READY');
     await tile.locator('.xterm-helper-textarea').focus();
     await tile.locator('.xterm-screen').hover();
-    const mouseWheels = () => inputs.filter(data => /\x1b\[<6[45];/.test(data));
+    const wheelButtons = () => inputs.flatMap(data =>
+      Array.from(data.matchAll(/\x1b\[<(6[4-9]|7[01]);/g), match => match[1]));
     await page.mouse.wheel(0, -120);
-    await expect.poll(() => mouseWheels().length).toBeGreaterThan(0);
-    const count = mouseWheels().length;
+    await expect.poll(wheelButtons).toContain('64');
+    // A single gesture can produce several reports across WebSocket frames.
+    // Use the opposite direction to distinguish a leaked Shift gesture.
     await page.keyboard.down('Shift');
-    try { await page.mouse.wheel(0, -120); } finally { await page.keyboard.up('Shift'); }
-    // Drain the browser event loop after the real wheel event, not a DOM-only dispatch.
+    try { await page.mouse.wheel(0, 120); } finally { await page.keyboard.up('Shift'); }
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    expect(mouseWheels()).toHaveLength(count);
-    expect(inputs.filter(data => /\x1b\[<(?:68|69);/.test(data))).toEqual([]);
+    await page.keyboard.press('q');
+    await expect.poll(() => inputs).toContain('q');
+    expect([...new Set(wheelButtons())]).toEqual(['64']);
   } finally { expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true); }
 });
 

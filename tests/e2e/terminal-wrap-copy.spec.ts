@@ -125,16 +125,25 @@ for (const stage of ['live', 'reconnected', 'reconnected-resized', 'prewrapped']
   });
 }
 
-test('mouse selection follows words and complete logical lines across wraps', async ({ page, request }) => {
+for (const repaint of [false, true]) test(`mouse selection follows words and complete logical lines across wraps (${repaint ? 'repainting' : 'static'})`, async ({ page, request }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const fixture = path.resolve(__dirname, 'terminal-wrap-fixture.mts');
   const result = await request.post('/api/sessions', { data: {
     transport: 'exec', hostname: 'localhost', username: 'wrap-selection',
-    exec_command: `"${process.execPath}" "${fixture}" --selection-lines`,
+    exec_command: `"${process.execPath}" "${fixture}" --selection-lines${repaint ? " --selection-refresh" : ""}`,
   } });
   expect(result.ok()).toBe(true);
   const { id } = await result.json();
+  const additional: string[] = [];
   try {
+    for (let index = 0; index < 4; index++) {
+      const neighbor = await request.post('/api/sessions', { data: {
+        transport: 'exec', hostname: 'localhost', username: 'neighbor-selection',
+        exec_command: `"${process.execPath}" "${fixture}"`,
+      } });
+      expect(neighbor.ok()).toBe(true);
+      additional.push((await neighbor.json()).id);
+    }
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
     const tile = page.getByTestId(`tile-cell-${id}`);
@@ -160,15 +169,52 @@ test('mouse selection follows words and complete logical lines across wraps', as
 
     async function drag(fromX: number, fromY: number, toX: number, toY: number, clickCount: number) {
       await resetClipboard();
-      if (clickCount === 3) await page.mouse.click(fromX, fromY, { clickCount: 2 });
+      if (clickCount > 1) await page.mouse.click(fromX, fromY, { clickCount: clickCount - 1 });
       await page.mouse.move(fromX, fromY);
       await page.mouse.down({ clickCount });
       await page.mouse.move(toX, toY, { steps: 12 });
       await page.mouse.up({ clickCount });
     }
 
-    await drag(x(0), firstRow, x(4), firstRow, 1);
+    const canvas = tile.locator('.ghostty-screen canvas');
+    const pixel = (column: number) => canvas.evaluate((element, point) => {
+      const view = element as HTMLCanvasElement;
+      const bounds = view.getBoundingClientRect();
+      const context = view.getContext('2d')!;
+      return [...context.getImageData(
+        Math.floor((point.x - bounds.left) * view.width / bounds.width),
+        Math.floor((point.y - bounds.top) * view.height / bounds.height),
+        1, 1,
+      ).data];
+    }, { x: x(column), y: firstRow - (grid.rows[1].y - grid.rows[0].y) / 2 + 1 });
+
+    const normal = await pixel(2);
+    // A page widget can consume bubbling mouse movements while a drag is still
+    // in progress. Selection must keep tracking the browser's pointer position.
+    await tile.evaluate(node => {
+      node.addEventListener('mousemove', event => event.stopPropagation());
+    });
+    await page.mouse.move(x(0), firstRow);
+    await page.mouse.down();
+    await page.mouse.move(x(4), firstRow, { steps: 12 });
+    await expect.poll(() => pixel(2)).not.toEqual(normal);
+    await page.mouse.up();
     await expect.poll(readClipboard).toBe('WRAP');
+    await expect.poll(() => pixel(2)).not.toEqual(normal);
+
+    await drag(x(12), firstRow, x(24), firstRow, 2);
+    await expect.poll(readClipboard).toBe('alpha beta gamma');
+
+    await resetClipboard();
+    await page.mouse.move(x(0), firstRow);
+    await page.evaluate(() => {
+      window.addEventListener('mousemove', event => event.stopImmediatePropagation(), { capture: true, once: true });
+    });
+    await page.mouse.down();
+    await page.mouse.move(x(4), firstRow);
+    await page.mouse.up();
+    await expect.poll(readClipboard).toBe('WRAP');
+
     await resetClipboard();
     await page.mouse.dblclick(x(3), secondWrap);
     await expect.poll(readClipboard).toBe(word);
@@ -180,6 +226,8 @@ test('mouse selection follows words and complete logical lines across wraps', as
     await drag(x(3), secondWrap, x(3), firstWrap, 3);
     await expect.poll(readClipboard).toBe(whole);
   } finally {
-    expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true);
+    for (const sessionId of [id, ...additional]) {
+      expect((await request.delete(`/api/sessions/${sessionId}`)).ok()).toBe(true);
+    }
   }
 });

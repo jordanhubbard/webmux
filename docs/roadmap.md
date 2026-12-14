@@ -112,8 +112,10 @@ native tests covered IPv6-only Linux discovery and enrollment, duplicate
 link-local addresses on isolated interfaces, and installed Windows AMD64 viewer
 reconnect over IPv4 and IPv6. The [current discovery evidence](network-discovery.md#validation-and-remaining-acceptance)
 adds IPv6 enrollment and port migration with the installed Developer ID-signed
-macOS app and the public Windows AMD64 MSI on separate LAN hosts. Windows
-ARM64 installed-service and managed-agent qualification remain open. A
+macOS app and the public Windows AMD64 and ARM64 MSIs on separate LAN hosts.
+The [Windows ARM64 installed-service test](https://github.com/jordanhubbard/webmux/issues/631#issuecomment-7681064951)
+verified discovery, pinned enrollment, and authenticated inventory after
+a service restart moved the HTTPS port. Managed-agent qualification remains open. A
 [manual-peer fallback follow-up](validation/manual-discovery-fallback-2026-11-28/README.md)
 passes explicit HTTPS configuration and retained identity through both controller
 and receiver restarts with native IPv4/IPv6 discovery initialization failures,
