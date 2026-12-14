@@ -147,28 +147,36 @@ func (s *Server) withdrawCoordinationBindings() {
 	s.sessionCoord.bindingsPolicy = &coordinationBindingRequest{}
 }
 func (s *Server) refreshCoordinationBindings(ctx context.Context, snapshots []session.Session) int {
+	observed, _ := s.inspectCoordinationBindings(ctx, snapshots)
+	return observed
+}
+
+// inspectCoordinationBindings reports the proof produced by this call when
+// inspecting a single recipient, even if a concurrent refresh replaced it.
+func (s *Server) inspectCoordinationBindings(ctx context.Context, snapshots []session.Session) (int, *plane.Binding) {
+	var recipientProof *plane.Binding
 	if !s.coordinatorEnabled() {
 		s.withdrawCoordinationBindings()
-		return len(snapshots)
+		return len(snapshots), recipientProof
 	}
 	policy := s.coordinationBindingsPolicy()
 	accounts, err := auth.LoadConfig(s.store)
 	if err != nil {
-		return len(snapshots)
+		return len(snapshots), recipientProof
 	}
 	node, err := s.coordinationNode()
 	if err != nil {
-		return 0
+		return 0, recipientProof
 	}
 	enabled, err := s.sessionCoord.service.Enabled(node)
 	if err != nil || !enabled {
 		s.withdrawCoordinationBindings()
-		return len(snapshots)
+		return len(snapshots), recipientProof
 	}
 	seen := map[string]bool{}
 	for i, snapshot := range snapshots {
 		if ctx.Err() != nil {
-			return i
+			return i, recipientProof
 		}
 		if !federationAccountAllowed(accounts, snapshot.Owner) {
 			continue
@@ -203,9 +211,12 @@ func (s *Server) refreshCoordinationBindings(ctx context.Context, snapshots []se
 		} else {
 			binding, _ = plane.InspectRepository(ctx, directory)
 		}
+		if len(snapshots) == 1 && ctx.Err() == nil {
+			recipientProof = binding
+		}
 		s.finishCoordinationBinding(key, request, binding, snapshot.CoordinationRemote())
 	}
-	return len(snapshots)
+	return len(snapshots), recipientProof
 }
 func (s *Server) coordinationInputs(node string, snapshots []session.Session) []plane.MemberInput {
 	inputs := make([]plane.MemberInput, 0, len(snapshots))
@@ -788,7 +799,10 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	var response any
 	var ledger *plane.AgentViewTiming
-	traceLedger := trace != "" && s.logger.Enabled(r.Context(), slog.LevelDebug)
+	var callerProjection coordinationCallerProjection
+	debug := s.logger.Enabled(r.Context(), slog.LevelDebug)
+	traceLedger := trace != "" && debug
+	traceClaim := operation.Action == "claim" && debug
 	phase("admission-begin")
 	err = s.withCoordinationAdmission(context.WithValue(r.Context(), coordinationAdmissionCorrelationKey{}, trace), started.UnixNano(), node, func(inputs []plane.MemberInput) error {
 		if r.Method == "GET" {
@@ -807,11 +821,19 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 			response = view
 			return e
 		}
+		if traceClaim {
+			callerProjection = inspectCallerProjection(inputs, ref)
+		}
 		result, e := s.sessionCoord.service.ExecuteWithPeers(node, token, inputs, operation, route, peers)
 		response = result
 		return e
 	}, trace)
 	phase("admission-end")
+	if result, ok := response.(plane.Result); traceClaim && ok && result.Status == "project-unavailable" {
+		s.logger.DebugContext(r.Context(), "coordination claim admission refused without project", "request", started.UnixNano(), "trace", trace,
+			"caller_present", callerProjection.present, "caller_active", callerProjection.active, "caller_verified", callerProjection.verified,
+			"project_status", callerProjection.status)
+	}
 	if ledger != nil {
 		s.logger.DebugContext(r.Context(), "coordination ledger view timing",
 			"trace", trace, "request", started.UnixNano(), "transaction_entered", ledger.Entered,

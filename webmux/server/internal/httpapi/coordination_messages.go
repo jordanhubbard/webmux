@@ -53,6 +53,7 @@ func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	// Resolve current Git identity outside the broker/ledger lock before admission.
+	recipientProof := ""
 	if input.Operation == "admit" {
 		snapshots, err := s.coordinationSnapshots()
 		if err != nil {
@@ -66,13 +67,16 @@ func (s *Server) exchangeCoordinationMessage(w http.ResponseWriter, r *http.Requ
 			}
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
-		s.refreshCoordinationBindings(ctx, own)
+		_, proof := s.inspectCoordinationBindings(ctx, own)
+		if proof != nil && ctx.Err() == nil {
+			recipientProof = proof.ID
+		}
 		cancel()
 	}
 	var receipt plane.RemoteReceipt
 	err = s.sessions.WithCoordinationSnapshot(func(all []session.Session) error {
 		var e error
-		receipt, e = s.sessionCoord.service.Exchange(node, plane.SenderScope{Node: grant.SourceNode, Owner: grant.SourceOwner, ReceiverOwner: owner}, s.coordinationInputs(node, all), input.Operation, input.Envelope)
+		receipt, e = s.sessionCoord.service.ExchangeWithRecipientProof(node, plane.SenderScope{Node: grant.SourceNode, Owner: grant.SourceOwner, ReceiverOwner: owner}, s.coordinationInputs(node, all), input.Operation, input.Envelope, recipientProof)
 		return e
 	})
 	if err != nil {

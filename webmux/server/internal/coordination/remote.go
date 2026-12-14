@@ -147,6 +147,17 @@ func queueRemoteEnvelope(tx *bolt.Tx, actor Member, envelope WireMessage, route 
 	return Result{Status: "admitted", Record: message.ID, State: "admitted", Transport: "pending"}, nil
 }
 func (s *Service) Exchange(node string, scope SenderScope, inputs []MemberInput, operation string, w WireMessage) (RemoteReceipt, error) {
+	return s.exchange(node, scope, inputs, operation, w, nil)
+}
+
+// ExchangeWithRecipientProof requires a new admission to agree with the
+// repository identity verified for this request. An empty proof is unavailable.
+// Status and already recorded decisions retain their existing behavior.
+func (s *Service) ExchangeWithRecipientProof(node string, scope SenderScope, inputs []MemberInput, operation string, w WireMessage, project string) (RemoteReceipt, error) {
+	return s.exchange(node, scope, inputs, operation, w, &project)
+}
+
+func (s *Service) exchange(node string, scope SenderScope, inputs []MemberInput, operation string, w WireMessage, proof *string) (RemoteReceipt, error) {
 	if !w.Valid() || (operation != "status" && operation != "admit") || w.To.Node != node || w.To.Owner != scope.ReceiverOwner || w.From.Node != scope.Node || w.From.Owner != scope.Owner {
 		return RemoteReceipt{}, ErrUnauthorized
 	}
@@ -206,6 +217,10 @@ func (s *Service) Exchange(node string, scope SenderScope, inputs []MemberInput,
 			return err
 		}
 		active := found && target.Ref == w.To && target.Present && target.Active && target.Revoked == nil
+		if active && proof != nil && target.Project != nil && target.Project.ID != *proof {
+			out.State = "recipient-project-unavailable"
+			return nil
+		}
 		if active && w.Overlap == nil && target.Project == nil && target.ProjectStatus == "repository-unverified" {
 			out.State = "recipient-project-unavailable"
 			return nil
