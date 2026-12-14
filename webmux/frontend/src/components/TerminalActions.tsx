@@ -1,5 +1,6 @@
 import { useState, type RefObject } from 'react';
 import type { TerminalHandle } from './Terminal';
+import { CheckpointButton } from './CheckpointButton';
 import { MACProjectDialog } from './MACProjectDialog';
 import { RecoveryButton } from './RecoveryButton';
 import './TerminalActions.css';
@@ -24,6 +25,7 @@ export function TerminalActions({ sessionId, terminalRef, transcriptEnabled, con
           <circle cx="8" cy="8" r="5" /><path d="m12 12 5 5" />
         </svg>
       </button>
+      <CheckpointButton key={`checkpoints-${sessionId}`} sessionId={sessionId} />
       <RecoveryButton key={sessionId} sessionId={sessionId} />
       <button type="button" aria-label="Project activity" disabled={sessionId.startsWith('@')}
         title={sessionId.startsWith('@') ? 'Open the owning server to view this project' : 'View MAC project tasks, workers and coordination coverage'}

@@ -42,6 +42,8 @@ type Session struct {
 	ProgramStatus        *ProgramStatusView         `json:"program_status,omitempty" yaml:"-"` // Live, terminal-reported, untrusted; never persisted.
 	LastBrowserAck       string                     `json:"-" yaml:"last_browser_ack,omitempty"`
 	TranscriptEnabled    *bool                      `json:"transcript_enabled,omitempty" yaml:"transcript_enabled,omitempty"`
+	Checkpoints          []savedCheckpoint          `json:"-" yaml:"checkpoints,omitempty"`
+	DiscardedCheckpoints []string                   `json:"-" yaml:"discarded_checkpoints,omitempty"`
 	RecoveryKey          string                     `json:"-" yaml:"recovery_key,omitempty"`
 	Recovery             *recovery.State            `json:"recovery,omitempty" yaml:"recovery,omitempty"`
 	BrowserLocal         bool                       `json:"browser_local,omitempty" yaml:"browser_local,omitempty"`

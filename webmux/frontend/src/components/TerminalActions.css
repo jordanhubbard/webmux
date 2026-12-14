@@ -43,3 +43,20 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.checkpoint-manager { padding: 16px; }
+.checkpoint-manager ul { list-style: none; margin: 0 0 12px; padding: 0; overflow: auto; max-height: 45vh; }
+.checkpoint-manager li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #3c3855;
+  overflow-wrap: anywhere;
+}
+.checkpoint-manager form, .checkpoint-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.checkpoint-manager form { margin-bottom: 10px; }
+.checkpoint-manager time { display: block; color: #b4adce; font-size: 0.85em; }
+.checkpoint-manager [role="alert"] { color: #ff9494; }
