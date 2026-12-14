@@ -315,8 +315,11 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 	var runningShells map[uint64]struct{}
 	var unidentifiedTool bool
 	var codeModeEffectsUnverified bool
+	var line []byte
 	for {
-		line, committed, readErr := taskRecord(ctx, reader)
+		var committed bool
+		var readErr error
+		line, committed, readErr = readTaskRecord(ctx, reader, line[:0], maxCodexTaskRecordBytes)
 		if len(line) == 0 && readErr == io.EOF {
 			break
 		}
@@ -358,6 +361,12 @@ func inspectNativeTask(ctx context.Context, a Activity, previous *TaskCheckpoint
 			} `json:"payload"`
 		}
 		if json.Unmarshal(line, &record) != nil {
+			if len(line) > maxTaskRecordBytes {
+				// The old observer could not establish what this record contained.
+				// A larger bound does not make a corrupt record usable evidence.
+				checkpoint.Status, checkpoint.Reason = "unknown", "incomplete-or-unreadable-task-record"
+				break
+			}
 			checkpoint.Status, checkpoint.Reason = "unknown", "malformed-task-record"
 			goalID, goalStatus = "", ""
 			continue
@@ -617,16 +626,24 @@ func codexRecoveryHome(configuration *NativeConfiguration) (home, reason string)
 	return home, ""
 }
 
-// A single record is bounded even when a provider's tool output is enormous.
-// Refuse the observation rather than dropping a possible completion marker.
+const (
+	maxTaskRecordBytes      = 1 << 20
+	maxCodexTaskRecordBytes = 16 << 20
+)
+
 func taskRecord(ctx context.Context, reader *bufio.Reader) ([]byte, bool, error) {
-	var line []byte
+	return readTaskRecord(ctx, reader, nil, maxTaskRecordBytes)
+}
+
+// Codex emits multi-megabyte results in single records. Reuse the buffer and
+// refuse oversized records rather than dropping possible task evidence.
+func readTaskRecord(ctx context.Context, reader *bufio.Reader, line []byte, limit int) ([]byte, bool, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return line, false, err
 		}
 		fragment, err := reader.ReadSlice('\n')
-		if len(line)+len(fragment) > 1<<20 {
+		if len(line)+len(fragment) > limit {
 			return line, false, errors.New("task record exceeds observation limit")
 		}
 		line = append(line, fragment...)

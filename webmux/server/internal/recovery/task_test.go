@@ -209,6 +209,59 @@ func TestNativeTaskJournalBoundaries(t *testing.T) {
 	}
 }
 
+func TestNativeTaskLargeCodexToolOutput(t *testing.T) {
+	a, source := taskJournalFixture(t, taskBoundary("task_started", "previous"), taskBoundary("task_complete", "previous"))
+	previous := sealTaskCheckpoint(observeNativeTask(t.Context(), a, nil), testHostKey)
+	if previous.Status != "complete" || !authenticTaskCheckpoint(previous, testHostKey) {
+		t.Fatal("fixture did not record authenticated completion")
+	}
+
+	// Stock Codex can place several MiB in one custom tool result. Include
+	// apparent JSONL markers in the output to keep them out of the observer.
+	output := strings.Repeat("private output", 600_000) + "\n" + taskBoundary("turn_aborted", "current")
+	payload, err := json.Marshal(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := taskBoundary("task_started", "current") +
+		"{\"type\":\"response_item\",\"payload\":{\"type\":\"custom_tool_call\",\"call_id\":\"call-one\"}}\n"
+	result := "{\"type\":\"response_item\",\"payload\":{\"type\":\"custom_tool_call_output\",\"call_id\":\"call-one\",\"output\":" +
+		string(payload) + "}}\n"
+	end := taskBoundary("task_complete", "current")
+	for _, tc := range []struct {
+		name, journal, status, reason string
+	}{
+		{"complete", source + start + result + end, "complete", ""},
+		{"unfinished", source + start + result, "in-progress", ""},
+		{"truncated", source + start + strings.TrimSuffix(result, "}}\n"), "unknown", "incomplete-or-unreadable-task-record"},
+		{"malformed before later start", source + start + strings.TrimSuffix(result, "}}\n") + "oops\n" +
+			taskBoundary("task_started", "later"), "unknown", "incomplete-or-unreadable-task-record"},
+		{"rewritten prefix", strings.Replace(source, "previous", "replaced", 1) + start + result, "unknown", "native-journal-history-conflict"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(a.NativeStateFile, []byte(tc.journal), 0600); err != nil {
+				t.Fatal(err)
+			}
+			got := observeNativeTask(t.Context(), a, previous)
+			if got.Status != tc.status || got.Reason != tc.reason ||
+				got.AllowsAutomaticNative(&a) != (tc.status == "in-progress") {
+				t.Fatalf("status=%s reason=%s", got.Status, got.Reason)
+			}
+			if tc.status == "unknown" {
+				return
+			}
+			digest := sha256.Sum256([]byte(tc.journal))
+			if got.TaskID != "current" || got.SourceBytes != int64(len(tc.journal)) ||
+				got.SourceDigest != hex.EncodeToString(digest[:]) {
+				t.Fatal("checkpoint did not bind the current turn and the exact source bytes")
+			}
+			if err := got.Validate(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestNativeTaskPartialTailIsUnknownUntilCommitted(t *testing.T) {
 	a, source := taskJournalFixture(t, taskBoundary("task_started", "old"), taskBoundary("task_complete", "old"))
 	completed := observeNativeTask(context.Background(), a, nil)
