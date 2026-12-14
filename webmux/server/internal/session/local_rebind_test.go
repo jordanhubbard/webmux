@@ -20,6 +20,13 @@ import (
 )
 
 func TestPrepareRetiredLocalRebindKeepsOldCapabilityRevoked(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		_, err := PrepareRetiredLocalRebind(t.Context(), "", "", "", "", "")
+		if err == nil || !strings.Contains(err.Error(), "unavailable on this platform") {
+			t.Fatal("expected an unsupported platform error before opening files", err)
+		}
+		return
+	}
 	home := t.TempDir()
 	id := "ba7de780-dc86-4e59-af46-c899d1d815b4"
 	owner, key := "owner", strings.Repeat("1a", 16)
