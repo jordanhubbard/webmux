@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -280,16 +281,13 @@ type AgentViewTiming struct {
 }
 
 func (s *Service) AgentView(node, token string, inputs []MemberInput, after uint64) (View, error) {
-	return s.agentView(node, token, inputs, after, nil)
+	return s.AgentViewContext(context.Background(), node, token, inputs, after, nil)
 }
 
-func (s *Service) AgentViewWithTiming(node, token string, inputs []MemberInput, after uint64) (View, AgentViewTiming, error) {
-	var timing AgentViewTiming
-	view, err := s.agentView(node, token, inputs, after, &timing)
-	return view, timing, err
-}
-
-func (s *Service) agentView(node, token string, inputs []MemberInput, after uint64, timing *AgentViewTiming) (View, error) {
+func (s *Service) AgentViewContext(ctx context.Context, node, token string, inputs []MemberInput, after uint64, timing *AgentViewTiming) (View, error) {
+	if err := ctx.Err(); err != nil {
+		return View{}, err
+	}
 	var started, updateStarted, entered, left time.Time
 	var observedTx *bolt.Tx
 	if timing != nil {
@@ -310,6 +308,11 @@ func (s *Service) agentView(node, token string, inputs []MemberInput, after uint
 			observedTx = tx
 			entered = time.Now()
 			defer func() { left = time.Now() }()
+		}
+		// A queued view can outlive its client while it waits for the ledger writer.
+		// Roll back before publishing the clock or member observations in that case.
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 		now := s.Now()
 		if err := initialize(tx, node, now); err != nil {
