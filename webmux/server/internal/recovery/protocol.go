@@ -187,6 +187,14 @@ func (d *Decoder) Feed(chunk string) (string, []Event) {
 		visible.WriteString(data[:start])
 		data = data[start+len(Prefix):]
 		end := strings.IndexByte(data, '\a')
+		// A writer can lose its TTY after only part of a frame reached the
+		// reader. The encoded payload cannot contain terminal control bytes.
+		// Let the next line or escape sequence through instead of consuming
+		// it, or the next complete recovery frame, as part of that payload.
+		if next := strings.IndexAny(data, "\r\n\x1b"); next >= 0 && (end < 0 || next < end) {
+			data = data[next:]
+			continue
+		}
 		if end < 0 {
 			if len(data) > MaxPacket {
 				d.dropping = true

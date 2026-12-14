@@ -44,6 +44,25 @@ func TestMalformedAndOversizedPacketsAreBoundedAndDiscarded(t *testing.T) {
 	}
 }
 
+func TestInterruptedRecoveryPacketPreservesFollowingTerminalOutput(t *testing.T) {
+	packet, err := SignedPacket(Event{Kind: "shell", Instance: "shell-1"}, "fixture-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{"\r\nnext prompt", "\x1b[32mnext prompt", ""} {
+		stream := packet[:len(packet)-1] + next + packet + " visible"
+		for split := 0; split <= len(stream); split++ {
+			var decoder Decoder
+			first, a := decoder.Feed(stream[:split])
+			second, b := decoder.Feed(stream[split:])
+			events := append(a, b...)
+			if first+second != next+" visible" || len(events) != 1 || !Verify(events[0], "fixture-key") {
+				t.Fatalf("split %d: visible output %q, got %d events", split, first+second, len(events))
+			}
+		}
+	}
+}
+
 func TestPlainHistoryDropsCharsetDesignatorsAndC1StringControls(t *testing.T) {
 	input := "before\x1b(Bafter\u009d52;c;private clipboard\u009cend\u009b31mred\u009b0m\u0090private DCS\u009c"
 	if got := PlainText(input); got != "beforeafterendred" {
