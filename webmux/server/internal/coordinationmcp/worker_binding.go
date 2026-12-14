@@ -61,3 +61,14 @@ func workerCallContext(ctx context.Context, req *mcp.CallToolRequest) (context.C
 	}
 	return ctx, nil
 }
+
+func managedCallContext(ctx context.Context, req *mcp.CallToolRequest) (context.Context, error) {
+	if os.Getenv(workerbinding.ManagedCoordinationEnv) != "1" {
+		return ctx, nil
+	}
+	thread, err := codexBindingThread(req.Params.GetMeta())
+	if err != nil {
+		return ctx, err
+	}
+	return coordinationclient.WithNativeCandidate(ctx, thread), nil
+}

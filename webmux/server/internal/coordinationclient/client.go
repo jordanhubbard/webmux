@@ -26,7 +26,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/workerbinding"
 )
 
-const WorkerInstanceEnv = "WEBMUX_WORKER_INSTANCE"
+const WorkerInstanceEnv = workerbinding.InvocationEnv
 const WorkerInstanceHeader = "X-Webmux-Worker-Instance"
 
 const LeaseProtocolHeader = "X-Webmux-Coordination-Lease"

@@ -26,6 +26,7 @@ type ManagedExecution struct {
 	Socket              string                   `json:"socket"`
 	Directory           string                   `json:"directory"`
 	Project             string                   `json:"project,omitempty"`
+	Coordination        bool                     `json:"coordination,omitempty"`
 	NativeHome          string                   `json:"native_home"`
 	SupervisorID        string                   `json:"supervisor_id,omitempty"`
 	SupervisorDirectory string                   `json:"supervisor_directory,omitempty"`
@@ -41,6 +42,9 @@ func managedHex(value string, size int) bool {
 }
 
 func (m ManagedExecution) valid() bool {
+	if m.Coordination && (m.Project == "" || m.SupervisorID == "") {
+		return false
+	}
 	if m.Project != "" && !managedHex(m.Project, 32) {
 		return false
 	}
@@ -149,36 +153,38 @@ func (s *Service) ManagedExecutionWritable(m ManagedExecution) error {
 	if err != nil {
 		return err
 	}
-	return db.View(func(tx *bolt.Tx) error {
-		b, err := managedExecutions(tx, false)
-		if err != nil || b == nil {
+	return db.View(func(tx *bolt.Tx) error { return managedExecutionWritable(tx, m) })
+}
+
+func managedExecutionWritable(tx *bolt.Tx, m ManagedExecution) error {
+	b, err := managedExecutions(tx, false)
+	if err != nil || b == nil {
+		return ErrManagedExecutionConflict
+	}
+	current, exists, err := get[ManagedExecution](b, managedKey(m.Owner, m.Thread))
+	if err != nil || !exists || current != m || !m.valid() {
+		return ErrManagedExecutionConflict
+	}
+	reservation, reserved, e := destinationByThread(tx, m.Thread)
+	if e != nil {
+		return e
+	}
+	if reserved && (reservation.Owner != m.Owner || reservation.Claim == nil || *reservation.Claim != m || !reservation.Published()) {
+		return ErrManagedExecutionConflict
+	}
+	tasks := tx.Bucket([]byte("tasks"))
+	if tasks == nil {
+		return nil
+	}
+	return tasks.ForEach(func(_, raw []byte) error {
+		var task CoordinatorTask
+		if json.Unmarshal(raw, &task) != nil {
 			return ErrManagedExecutionConflict
 		}
-		current, exists, err := get[ManagedExecution](b, managedKey(m.Owner, m.Thread))
-		if err != nil || !exists || current != m || !m.valid() {
+		if task.Handoff != nil && task.Handoff.Domain == m.Domain {
 			return ErrManagedExecutionConflict
 		}
-		reservation, reserved, e := destinationByThread(tx, m.Thread)
-		if e != nil {
-			return e
-		}
-		if reserved && (reservation.Owner != m.Owner || reservation.Claim == nil || *reservation.Claim != m || !reservation.Published()) {
-			return ErrManagedExecutionConflict
-		}
-		tasks := tx.Bucket([]byte("tasks"))
-		if tasks == nil {
-			return nil
-		}
-		return tasks.ForEach(func(_, raw []byte) error {
-			var task CoordinatorTask
-			if json.Unmarshal(raw, &task) != nil {
-				return ErrManagedExecutionConflict
-			}
-			if task.Handoff != nil && task.Handoff.Domain == m.Domain {
-				return ErrManagedExecutionConflict
-			}
-			return nil
-		})
+		return nil
 	})
 }
 

@@ -2,10 +2,17 @@ package httpapi
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/auth"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
 )
 
 type managedCoordinationObservation struct {
@@ -57,7 +64,13 @@ func (s *Server) refreshManagedCoordination(ctx context.Context, node string) {
 			s.sessionCoord.managedCursor = (s.sessionCoord.managedCursor + 1) % len(candidates)
 			key := managedCodexKey(c.claim.Owner, c.claim.Thread)
 			probe, cancel := context.WithTimeout(ctx, time.Second)
-			observed[key] = s.observeManagedCoordination(probe, node, c.claim, c.profile)
+			observation := s.observeManagedCoordination(probe, node, c.claim, c.profile)
+			if observation.member.Project != nil && c.claim.Coordination && s.sessionCoord.endpoint != "" {
+				if err := s.writeManagedAccess(node, c.claim, observation.member); err != nil {
+					observation = managedCoordinationObservation{}
+				}
+			}
+			observed[key] = observation
 			cancel()
 		}
 	}
@@ -93,7 +106,7 @@ func (s *Server) observeManagedCoordination(ctx context.Context, node string, cl
 	}
 	return managedCoordinationObservation{
 		member: plane.MemberInput{
-			Ref:    plane.Ref{Node: node, Owner: claim.Owner, Session: "codex:" + claim.Thread, Incarnation: claim.NativeInstance[:32]},
+			Ref:    claim.CoordinationRef(node),
 			Active: true, Transport: plane.ManagedCodexTransport, ExecutionHost: node,
 			Project: project, ProjectStatus: project.Source, Interface: "managed-native-peer",
 		},
@@ -122,4 +135,60 @@ func (s *Server) publishManagedCoordination(policy *coordinationBindingRequest, 
 			s.sessionCoord.managedBindings[key] = observation
 		}
 	}
+}
+
+func managedAccessPath(home string) string {
+	return filepath.Join(home, "webmux-coordination.json")
+}
+
+func (s *Server) managedAccess(node string, claim plane.ManagedExecution, member plane.MemberInput) (coordinationclient.Access, error) {
+	token, err := s.sessionCoord.service.ProvisionManaged(node, claim, member)
+	if err != nil {
+		return coordinationclient.Access{}, err
+	}
+	listenerProof, err := s.managedListenerProof(member.Ref)
+	if err != nil {
+		return coordinationclient.Access{}, err
+	}
+	return coordinationclient.Access{
+		Contract: plane.Contract, Endpoint: s.sessionCoord.endpoint, Capability: token + "." + listenerProof, Subject: member.Ref,
+	}, nil
+}
+
+func (s *Server) writeManagedAccess(node string, claim plane.ManagedExecution, member plane.MemberInput) error {
+	access, err := s.managedAccess(node, claim, member)
+	if err != nil {
+		return err
+	}
+	return coordinationclient.WriteAccess(managedAccessPath(claim.NativeHome), access)
+}
+
+func (s *Server) verifyManagedAgentRequest(r *http.Request, node string, ref plane.Ref) error {
+	claim, err := s.sessionCoord.service.ManagedAgentClaim(ref)
+	if err != nil || r.Header.Get(coordinationclient.NativeCandidateHeader) != claim.Thread {
+		return plane.ErrUnauthorized
+	}
+	_, profile, err := s.codexRuntimeProfile(ref.Owner)
+	if err != nil || s.observeManagedCoordination(r.Context(), node, claim, profile).member.Ref != ref {
+		return plane.ErrUnauthorized
+	}
+	return nil
+}
+
+func (s *Server) managedListenerProof(ref plane.Ref) (string, error) {
+	state := &s.sessionCoord
+	state.managedSecretOnce.Do(func() {
+		_, state.managedSecretErr = rand.Read(state.managedSecret[:])
+	})
+	if state.managedSecretErr != nil {
+		return "", state.managedSecretErr
+	}
+	sum := hmac.New(sha256.New, state.managedSecret[:])
+	_, _ = sum.Write([]byte(ref.Key()))
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+func (s *Server) validManagedListenerProof(ref plane.Ref, proof string) bool {
+	expected, err := s.managedListenerProof(ref)
+	return err == nil && hmac.Equal([]byte(expected), []byte(proof))
 }

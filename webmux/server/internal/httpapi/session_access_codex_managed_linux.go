@@ -16,8 +16,8 @@ import (
 // handler can supply a process identity, socket, execution domain or native
 // ownership proof. The persistent claim is installed before publishing routing.
 // On a lost registration reply, the claim still prevents shared-daemon fallback.
-func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, project string, assert func() error) (plane.ManagedExecution, error) {
-	return s.registerManagedCodexWithCommit(ctx, owner, worker, thread, project, assert, nil)
+func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, project string, coordination bool, assert func() error) (plane.ManagedExecution, error) {
+	return s.registerManagedCodexWithCommit(ctx, owner, worker, thread, project, coordination, assert, nil)
 }
 
 // registerManagedCodexDestination is a controller-only enrollment. Native goal
@@ -25,9 +25,9 @@ func (s *Server) registerManagedCodex(ctx context.Context, owner string, worker 
 // The journal and original-task alias are committed before routing is retained.
 func (s *Server) registerManagedCodexDestination(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, assert func() error, reservation plane.DestinationHandoff, continuation plane.HandoffContinuation) (plane.ManagedExecution, error) {
 	reservation.Continuation = &continuation // Proposed readiness; only the atomic ledger commit retains it.
-	return s.registerManagedCodexWithCommit(ctx, owner, worker, thread, "", assert, &reservation)
+	return s.registerManagedCodexWithCommit(ctx, owner, worker, thread, "", false, assert, &reservation)
 }
-func (s *Server) registerManagedCodexWithCommit(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, project string, assert func() error, destination *plane.DestinationHandoff) (plane.ManagedExecution, error) {
+func (s *Server) registerManagedCodexWithCommit(ctx context.Context, owner string, worker *native.ManagedWorker, thread native.Thread, project string, coordination bool, assert func() error, destination *plane.DestinationHandoff) (plane.ManagedExecution, error) {
 	var empty plane.ManagedExecution
 	profile, key, err := s.codexRuntimeProfile(owner)
 	if err != nil || profile.Version < 2 || !profile.ManagedExecutions || worker == nil || profile.NativeUID == nil || *profile.NativeUID != uint32(os.Geteuid()) || assert == nil {
@@ -55,7 +55,7 @@ func (s *Server) registerManagedCodexWithCommit(ctx context.Context, owner strin
 	if len(remote) != 2 || !strings.HasPrefix(remote[1], "unix://") || guard() != nil {
 		return empty, errCodexUnavailable
 	}
-	claim := plane.ManagedExecution{Owner: owner, Thread: thread.ID, ThreadCreated: thread.CreatedAt, NativeInstance: snapshot.NativeInstance, Socket: strings.TrimPrefix(remote[1], "unix://"), Directory: snapshot.Thread.Cwd, Project: project, NativeHome: worker.NativeHome(), PID: peer.PID, StartTicks: peer.StartTicks, BinarySHA256: peer.BinarySHA256, Domain: peer.Domain}
+	claim := plane.ManagedExecution{Owner: owner, Thread: thread.ID, ThreadCreated: thread.CreatedAt, NativeInstance: snapshot.NativeInstance, Socket: strings.TrimPrefix(remote[1], "unix://"), Directory: snapshot.Thread.Cwd, Project: project, Coordination: coordination, NativeHome: worker.NativeHome(), PID: peer.PID, StartTicks: peer.StartTicks, BinarySHA256: peer.BinarySHA256, Domain: peer.Domain}
 	claim.SupervisorID, claim.SupervisorDirectory = worker.Supervision().ID, worker.Supervision().Directory
 	if destination == nil {
 		err = s.sessionCoord.service.RegisterManagedExecution(claim)
