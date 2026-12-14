@@ -425,6 +425,11 @@ func (s *Service) executeTask(node, owner string, inputs []MemberInput, native *
 			subjectNode = task.Custodian.Node
 			subjectSpec = func(task CoordinatorTask) TaskSpec { spec, _ := task.continuationSteeringSpec(); return spec }
 		}
+		if native != nil && native.Ref.Node == node && native.Project != nil {
+			if _, err := managedSteeringProject(tx, owner, native.Runtime, native.NativeSession, native.Project.Worktree, native.Project); err != nil {
+				return err
+			}
+		}
 		if native == nil {
 			if err := syncMembers(tx, node, inputs, now); err != nil {
 				return err
@@ -1077,6 +1082,11 @@ func (s *Service) nativeTaskRecord(node, owner, project string, spec TaskSpec, r
 	var task CoordinatorTask
 	var dispatch *TaskDispatch
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
+		if observed != nil {
+			if _, err := managedSteeringProject(tx, owner, observed.Runtime, observed.NativeSession, observed.Project.Worktree, observed.Project); err != nil {
+				return err
+			}
+		}
 		if retained, exists, e := destinationNativeTask(tx, node, owner, project, spec); e != nil {
 			return e
 		} else if exists {

@@ -192,9 +192,14 @@ enabled = false
 		t.Fatal("source claim missing", e)
 	}
 	claim := claims[0]
+	originalProject, err := plane.InspectRepository(ctx, source)
+	if err != nil || claim.Project != originalProject.ID {
+		t.Fatalf("source claim did not retain the original project: %v", err)
+	}
 	if crash && claim != crashedClaim {
 		t.Fatal("abrupt controller death recreated the native execution")
 	}
+	requireManagedSourcePeer(t, ctx, s, claim)
 	copied, e := os.ReadFile(filepath.Join(created.Directory, "committed.txt"))
 	if e != nil || string(copied) != "committed original\n" {
 		t.Fatal("new checkout did not select committed input", e)
@@ -279,6 +284,7 @@ enabled = false
 		t.Fatal(e)
 	}
 	current = fresh
+	requireManagedSourcePeer(t, ctx, fresh, claim)
 	status := request(fresh.Handler(), "GET", "/api/coordinator/managed-sessions/"+requestID, "", token(t, fresh, "owner"))
 	requireStatus(t, status, 200)
 	json.Unmarshal(status.Body.Bytes(), &again)
@@ -464,4 +470,40 @@ func awaitManagedGridTUI(t *testing.T, s *Server, id string) {
 			t.Fatalf("managed grid TUI did not become ready: %q", text)
 		}
 	}
+}
+
+func requireManagedSourcePeer(t *testing.T, ctx context.Context, s *Server, claim plane.ManagedExecution) {
+	t.Helper()
+	node, err := s.coordinationNode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.refreshManagedCoordination(ctx, node)
+	inputs := s.coordinationInputs(node, nil)
+	if len(inputs) != 1 || inputs[0].Ref.Session != "codex:"+claim.Thread ||
+		inputs[0].Project == nil || inputs[0].Project.ID != claim.Project ||
+		inputs[0].Transport != plane.ManagedCodexTransport || !inputs[0].Active {
+		t.Fatalf("managed source peer was absent or unverified: %#v", inputs)
+	}
+	ordinary := inputs[0]
+	ordinary.Transport = "local"
+	ordinary.Ref.Session, ordinary.Ref.Incarnation = "fixture-terminal", strings.Repeat("d", 32)
+	inputs = append(inputs, ordinary)
+	if err := s.sessionCoord.service.Sync(node, inputs); err != nil {
+		t.Fatal(err)
+	}
+	capability, err := s.sessionCoord.service.Provision(node, ordinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := s.sessionCoord.service.AgentView(node, capability, inputs, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range view.Members {
+		if member.Ref == inputs[0].Ref && member.Active {
+			return
+		}
+	}
+	t.Fatal("ordinary peer did not discover the managed source")
 }

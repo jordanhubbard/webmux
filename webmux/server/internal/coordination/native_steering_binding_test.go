@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -122,5 +123,51 @@ func TestNativeSteeringBindingRetainsNamespaceAndCannotEscapeRepositoryTask(t *t
 				}
 			}
 		})
+	}
+}
+
+func TestManagedSteeringRetainsOriginalProjectAfterRestart(t *testing.T) {
+	h := fixture(t)
+	claim := managedFixture()
+	project := Binding{ID: strings.Repeat("3", 64), Repository: "original.example/project", Worktree: claim.Directory, Source: "verified-git"}
+	claim.Project = project.ID
+	if err := h.s.RegisterManagedExecution(claim); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.s = New(h.home)
+	if got, err := h.s.ResolveNativeSteeringBinding(testNode, claim.Owner, "codex", claim.Thread, claim.Directory, &project, true); err != nil || *got != project {
+		t.Fatalf("original project was not retained: %v, %v", got, err)
+	}
+
+	replacement := project
+	replacement.ID, replacement.Repository = strings.Repeat("4", 64), "replacement.example/project"
+	foreignDirectory := project
+	foreignDirectory.Worktree = "/different-workspace"
+	for _, binding := range []*Binding{nil, &replacement, &foreignDirectory} {
+		if _, err := h.s.ResolveNativeSteeringBinding(testNode, claim.Owner, "codex", claim.Thread, claim.Directory, binding, true); !errors.Is(err, ErrTaskAuthority) {
+			t.Fatalf("managed scope drift was not refused: %v, %v", binding, err)
+		}
+	}
+
+	if _, err := h.s.PinTaskAuthority(testNode, claim.Owner, replacement.ID, testNode); err != nil {
+		t.Fatal(err)
+	}
+	ref := Ref{Node: testNode, Owner: claim.Owner, Session: "codex:" + claim.Thread, Incarnation: claim.NativeInstance[:32]}
+	proof := NativeTaskInput{
+		MemberInput: MemberInput{Ref: ref, Active: true, Transport: "native-codex", ExecutionHost: testNode, Project: &replacement},
+		Runtime:     "codex", NativeSession: claim.Thread, NativeTask: "goal:1", NativeRevision: "fixture-revision", NativeIncarnation: claim.NativeInstance,
+	}
+	spec := TaskSpec{Key: "test-managed-goal", Scope: "Continue the original task.", Original: ref,
+		ExecutionHost: testNode, Transport: proof.Transport, Runtime: proof.Runtime, NativeSession: proof.NativeSession,
+		NativeTask: proof.NativeTask, NativeRevision: proof.NativeRevision, NativeIncarnation: proof.NativeIncarnation}
+	if _, err := h.s.RefreshNativeTaskRecord(testNode, claim.Owner, proof, spec); !errors.Is(err, ErrTaskAuthority) {
+		t.Fatalf("managed native readback accepted the new scope: %v", err)
+	}
+	input := TaskCommand{ID: "test-reject-managed-scope", Action: "register", Project: replacement.ID, Spec: &spec}
+	if _, err := h.s.ExecuteNativeTask(testNode, claim.Owner, proof, input); !errors.Is(err, ErrTaskAuthority) {
+		t.Fatalf("managed native registration accepted the new scope: %v", err)
 	}
 }
