@@ -462,6 +462,14 @@ project visibility, overlapping ownership, an acknowledged handoff, shared
 reservation fencing and unavailable-peer refusal. Both workers use the
 coordination grant provisioned at launch, without a browser session.
 
+After the recipient acknowledges the handoff, the fixture closes its WebMux
+controller and opens a new instance against the same private state. The
+fixture keeps the TLS listener and its certificate, so this step checks
+controller replacement without changing the network address. The original
+native worker automatically receives a current coordination grant and retains
+the peer pin, acknowledged handoff and occupied reservation fence. It completes
+the same handoff after restart, and the sender releases the original lease.
+
 Run the opt-in `TestCoordinationNativePairHost` fixture on separate authorized
 hosts with isolated WebMux homes. Build the native HTTP API test binary and
 production WebMux helper for each host. Put the same temporary grant in a file
