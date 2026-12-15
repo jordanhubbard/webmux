@@ -440,7 +440,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     justifyContent: 'space-between',
     height: 30,
-    padding: '0 8px',
+    paddingLeft: 8,
     background: '#16163a',
     borderBottom: '1px solid #2a2a5a',
     flexShrink: 0,

@@ -21,6 +21,7 @@ const recoveryWorkerTimeout = 25 * time.Second
 // RPCRequest travels through a local pipe or authenticated SSH stdin. Keys must
 // never appear in a URL, command-line argument, terminal input or transcript.
 type RPCRequest struct {
+	ReceiptFor               *ActionReceiptQuery        `json:"receipt_for,omitempty"`
 	OpenCodeAction           *OpenCodeAdviceAction      `json:"opencode_action,omitempty"`
 	PiAction                 *PiAdviceAction            `json:"pi_action,omitempty"`
 	WorkerInstance           string                     `json:"worker_instance,omitempty"`
@@ -45,6 +46,12 @@ type RPCRequest struct {
 	Recording                *bool                      `json:"recording,omitempty"`
 	Action                   *RecoveryAction            `json:"action,omitempty"`
 	Seed                     *Activity                  `json:"seed,omitempty"`
+}
+
+// ActionReceiptQuery is a read-only lookup for one previously issued action.
+type ActionReceiptQuery struct {
+	ID       string `json:"id"`
+	Instance string `json:"instance"`
 }
 
 // NativeTaskAction is versioned so old workers reject instead of ignoring task evidence.
@@ -75,6 +82,7 @@ type RecoveryAction struct {
 }
 
 type RPCResponse struct {
+	ActionReceipt          *Event                `json:"action_receipt,omitempty"`
 	OpenCodeResult         *OpenCodeActionResult `json:"opencode_result,omitempty"`
 	OpenCodeSources        []WorkSourceSnapshot  `json:"opencode_sources,omitempty"`
 	OpenCodeSourcesPartial bool                  `json:"opencode_sources_partial,omitempty"`
@@ -173,7 +181,7 @@ func rpcReconcilesHostTask(request RPCRequest, state *HostState) bool {
 }
 
 func readRecoveryRPCState(request RPCRequest, change func(*HostState) error) (HostState, error) {
-	if runtime.GOOS != "windows" || !request.TaskEvidence || (request.Operation != "snapshot" && request.Operation != "policy") {
+	if runtime.GOOS != "windows" || request.ReceiptFor != nil || !request.TaskEvidence || (request.Operation != "snapshot" && request.Operation != "policy") {
 		return updateHostState(request.SessionID, request.Key, false, change)
 	}
 	return withAuthenticatedHostState(request.SessionID, request.Key, false, func(root *os.Root, cache string, state *HostState, missing bool) (func() error, error) {
@@ -419,7 +427,22 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	if state.BrowserRequest != nil {
 		observedAt = time.Now().UnixMilli()
 	}
-	return RPCResponse{Revision: state.Revision, Recording: state.Recording, Events: events, BrowserRequest: state.BrowserRequest, BrowserObservedAt: observedAt}, err
+	if err != nil {
+		return RPCResponse{}, err
+	}
+	var receipt *Event
+	query, control := request.ReceiptFor, state.Control
+	if (request.Operation == "snapshot" || request.Operation == "policy") && query != nil &&
+		nativeUUID.MatchString(query.ID) && query.Instance != "" && control != nil &&
+		control.Instance == query.Instance && (control.Mode == "consumed" || control.Mode == "active") &&
+		len(state.Consumed) > 0 && state.Consumed[len(state.Consumed)-1] == query.ID {
+		signed, err := signEvent(Event{Kind: "control", Mode: ActionConsumedControl, Instance: query.Instance, SessionID: query.ID}, request.Key)
+		if err != nil {
+			return RPCResponse{}, err
+		}
+		receipt = &signed
+	}
+	return RPCResponse{Revision: state.Revision, Recording: state.Recording, Events: events, ActionReceipt: receipt, BrowserRequest: state.BrowserRequest, BrowserObservedAt: observedAt}, nil
 }
 
 func withoutExecutionBoot(event *Event) *Event {

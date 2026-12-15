@@ -17,6 +17,7 @@ const Prefix = "\x1b]777;webmux-recovery;"
 const MaxPacket = 32 << 10
 
 const NativeRecoveryFailedControl = "native-recovery-failed"
+const ActionConsumedControl = "action-consumed"
 
 // Event is emitted by the shell/CLI helper on the execution host. It is
 // evidence for a recovery preview, never an instruction to execute a command.
@@ -120,18 +121,9 @@ func Packet(event Event) (string, error) {
 }
 
 func SignedPacket(event Event, key string) (string, error) {
-	if err := event.Validate(); err != nil {
+	event, err := signEvent(event, key)
+	if err != nil {
 		return "", err
-	}
-	if key != "" {
-		event.Signature = ""
-		data, err := json.Marshal(event)
-		if err != nil {
-			return "", err
-		}
-		mac := hmac.New(sha256.New, []byte(key))
-		_, _ = mac.Write(data)
-		event.Signature = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	}
 	data, err := json.Marshal(event)
 	if err != nil {
@@ -142,6 +134,23 @@ func SignedPacket(event Event, key string) (string, error) {
 		return "", errors.New("recovery event exceeds packet limit")
 	}
 	return Prefix + encoded + "\a", nil
+}
+
+func signEvent(event Event, key string) (Event, error) {
+	if err := event.Validate(); err != nil {
+		return Event{}, err
+	}
+	if key != "" {
+		event.Signature = ""
+		data, err := json.Marshal(event)
+		if err != nil {
+			return Event{}, err
+		}
+		mac := hmac.New(sha256.New, []byte(key))
+		_, _ = mac.Write(data)
+		event.Signature = base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	}
+	return event, nil
 }
 
 // Decoder strips metadata before logging, scrollback and browser delivery.
