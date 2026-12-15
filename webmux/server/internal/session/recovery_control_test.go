@@ -25,6 +25,7 @@ type controlProcess struct {
 	actions        int
 	lastKind       string
 	lastTask       *recovery.TaskCheckpoint
+	lastCheckpoint *recovery.Activity
 	actionError    string
 	actionOutcome  string
 	failPause      bool
@@ -89,6 +90,7 @@ func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequ
 		if request.Action != nil && request.Action.Kind != "" {
 			p.lastKind = request.Action.Kind
 			p.lastTask = request.Action.Task.Clone()
+			p.lastCheckpoint = request.Action.Checkpoint
 		}
 		if p.actionError != "" {
 			return recovery.RPCResponse{Protocol: 1, Error: p.actionError, Outcome: p.actionOutcome}

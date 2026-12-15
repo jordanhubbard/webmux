@@ -5,21 +5,24 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/jordanhubbard/webmux/server/internal/config"
+	"github.com/jordanhubbard/webmux/server/internal/recovery"
 )
 
 const maxSavedCheckpoints = 64
 
 type savedCheckpoint struct {
-	ID        string `yaml:"id"`
-	Name      string `yaml:"name"`
-	CreatedAt string `yaml:"created_at"`
-	Subject   string `yaml:"subject"`
+	ID        string             `yaml:"id"`
+	Name      string             `yaml:"name"`
+	CreatedAt string             `yaml:"created_at"`
+	Subject   string             `yaml:"subject"`
+	Activity  *recovery.Activity `yaml:"activity,omitempty"`
 }
 
 type Checkpoint struct {
@@ -72,17 +75,38 @@ func (s Session) automaticCheckpointDiscarded() bool {
 	return id != "" && slices.Contains(s.DiscardedCheckpoints, id)
 }
 
-func (s Session) canRestoreCheckpoint(id string) bool {
-	subject := s.checkpointSubject()
-	if subject == "" || !s.managesCheckpoints() {
-		return false
+// A nil activity means the ordinary native action still identifies this
+// checkpoint. Old named checkpoints retained only a subject digest.
+func (s Session) checkpointTarget(id string) (*recovery.Activity, bool) {
+	if !s.managesCheckpoints() {
+		return nil, false
 	}
 	if id == s.automaticCheckpoint() {
-		return !s.automaticCheckpointDiscarded()
+		return nil, !s.automaticCheckpointDiscarded()
 	}
-	return slices.ContainsFunc(s.Checkpoints, func(saved savedCheckpoint) bool {
-		return saved.ID == id && saved.Subject == subject
-	})
+	for _, saved := range s.Checkpoints {
+		if saved.ID != id {
+			continue
+		}
+		sameSubject := saved.Subject != "" && saved.Subject == s.checkpointSubject()
+		if saved.Activity == nil {
+			return nil, sameSubject
+		}
+		activity := saved.Activity
+		if !activity.NativeRecoverable() || saved.Subject != checkpointDigest(activity.CLI, activity.NativeSessionID, activity.Cwd) {
+			return nil, false
+		}
+		if sameSubject {
+			current := s.Recovery.Activity
+			if current.Platform == activity.Platform && current.CLIVersion == activity.CLIVersion &&
+				current.NativeStateFile == activity.NativeStateFile && slices.Equal(current.Argv, activity.Argv) &&
+				reflect.DeepEqual(current.Configuration, activity.Configuration) {
+				return nil, true
+			}
+		}
+		return activity, true
+	}
+	return nil, false
 }
 
 func (b *Broker) Checkpoints(owner, id string) (CheckpointList, error) {
@@ -106,9 +130,10 @@ func (b *Broker) Checkpoints(owner, id string) (CheckpointList, error) {
 		list.Items = append(list.Items, Checkpoint{ID: automatic, Name: "Automatic checkpoint", Automatic: true, CanRestore: waiting})
 	}
 	for _, saved := range s.Checkpoints {
+		_, canRestore := s.checkpointTarget(saved.ID)
 		list.Items = append(list.Items, Checkpoint{
 			ID: saved.ID, Name: saved.Name, CreatedAt: saved.CreatedAt,
-			CanRestore: waiting && s.canRestoreCheckpoint(saved.ID),
+			CanRestore: waiting && canRestore,
 		})
 	}
 	return list, nil
@@ -143,7 +168,11 @@ func (b *Broker) EditCheckpoint(owner, id, checkpointID, name string, deletePoin
 		if err != nil {
 			return err
 		}
-		s.Checkpoints = append(slices.Clone(previous), savedCheckpoint{ID: newID, Name: name, CreatedAt: now(), Subject: subject})
+		activity := s.Recovery.Clone().Activity
+		activity.Command, activity.Replayable, activity.Running = "", false, false
+		s.Checkpoints = append(slices.Clone(previous), savedCheckpoint{
+			ID: newID, Name: name, CreatedAt: now(), Subject: subject, Activity: activity,
+		})
 	case deletePoint && checkpointID != "" && checkpointID == s.automaticCheckpoint():
 		if slices.Contains(discarded, checkpointID) {
 			return nil

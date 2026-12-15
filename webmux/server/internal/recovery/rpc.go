@@ -55,10 +55,15 @@ const NativeTaskAction = "native-task-v1"
 const NativePickerAction = "native-picker-v1"
 const NativeSelectAction = "native-select-v1"
 
+// Older waiting workers must never replace a named checkpoint with their
+// current conversation when they do not understand the retained activity.
+const NativeCheckpointAction = "native-checkpoint-v1"
+
 // RefreshSameTask is emitted only for a refusal known to precede consumption.
 const RefreshSameTask = "refresh-same-task"
 
 type RecoveryAction struct {
+	Checkpoint      *Activity       `json:"checkpoint,omitempty"`
 	NativeSessionID string          `json:"native_session_id,omitempty"`
 	Task            *TaskCheckpoint `json:"task,omitempty"`
 	ID              string          `json:"id"`

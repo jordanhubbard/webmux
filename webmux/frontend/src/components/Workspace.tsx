@@ -360,8 +360,10 @@ export function Workspace({
         .then(() => api.getSessions())
         .then(setSessions)
         .catch(err => {
-          if (err instanceof ApiError && err.status === 409 &&
-              (err.body as { code?: string } | null)?.code === 'session-recovery-waiting') {
+          const code = err instanceof ApiError && err.status === 409
+            ? (err.body as { code?: string } | null)?.code
+            : undefined;
+          if (code === 'session-recovery-waiting' || code === 'session-window-keeps-terminal') {
             handleToggleCollapse(id, true);
           } else {
             setOperationError(`Could not delete session: ${String(err)}`);
