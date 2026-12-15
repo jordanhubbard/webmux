@@ -49,7 +49,15 @@ test('nested pane resizing keeps Close at the upper-right corner', async ({ page
   const pane = page.locator(`[data-tiling-pane="${ids[0]}"]`);
   const close = pane.getByRole('button', { name: 'Close window', exact: true });
   await expect(close).toBeVisible();
+  const expectCloseAtCorner = async (bounds: NonNullable<Awaited<ReturnType<typeof pane.boundingBox>>>) => {
+    const button = (await close.boundingBox())!;
+    expect(bounds.x + bounds.width - button.x - button.width).toBeCloseTo(2, 0);
+    expect(button.y - bounds.y).toBeCloseTo(2, 0);
+    expect(button.y + button.height).toBeLessThanOrEqual(bounds.y + bounds.height);
+    await close.click({ trial: true });
+  };
   const initial = (await pane.boundingBox())!;
+  await expectCloseAtCorner(initial);
 
   for (const [id, axis] of [['close-width', 'x'], ['close-height', 'y']] as const) {
     const split = page.locator(`[data-split-id="${id}"]`);
@@ -64,14 +72,9 @@ test('nested pane resizing keeps Close at the upper-right corner', async ({ page
   }
 
   const resized = (await pane.boundingBox())!;
-  const button = (await close.boundingBox())!;
   expect(resized.width).toBeLessThan(initial.width);
   expect(resized.height).toBeLessThan(initial.height);
-  expect(button.x + button.width).toBeLessThanOrEqual(resized.x + resized.width);
-  expect(resized.x + resized.width - button.x - button.width).toBeLessThanOrEqual(12);
-  expect(button.y - resized.y).toBeLessThanOrEqual(4);
-  expect(button.y + button.height).toBeLessThanOrEqual(resized.y + resized.height);
-  await close.click({ trial: true });
+  await expectCloseAtCorner(resized);
 });
 
 test('a normally closed viewer reconnects to the same live terminal', async ({ page, request }) => {
