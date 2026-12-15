@@ -51,7 +51,11 @@ func ScopeLocalWorkload() {
 	defer ticker.Stop()
 	for {
 		group, err := os.ReadFile("/proc/self/cgroup")
-		if err != nil || strings.HasSuffix(strings.TrimSpace(string(group)), "/"+unit) {
+		if err != nil {
+			return
+		}
+		if strings.HasSuffix(strings.TrimSpace(string(group)), "/"+unit) {
+			recordLinuxWorkload(id, os.Getenv("WEBMUX_RECOVERY_KEY"), unit)
 			return
 		}
 		select {
