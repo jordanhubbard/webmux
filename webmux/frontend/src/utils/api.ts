@@ -251,6 +251,7 @@ export const api = {
   createUSBForwarding: (spec: USBForwardingSpec) => request<USBForwardingTicket>('/usb-forwardings', { method: 'POST', body: JSON.stringify(spec) }),
   stopUSBForwarding: (id: string) => request<USBForwardingLease>(`/usb-forwardings/${encodeURIComponent(id)}/stop`, { method: 'POST' }),
 
+  getSessionRecoveryHistory: (id: string, signal: AbortSignal) => request<SessionRecovery>(`/session-recovery/${encodeURIComponent(id)}`, { cache: 'no-store', signal }),
   getSessionRecovery: (id: string) => request<SessionRecovery>(`/session-recovery/${encodeURIComponent(id)}?view=summary`, { cache: 'no-store' }),
   recoverSession: (id: string, input: RecoveryRequest) => request<{ outcome: string; code?: string }>(`/session-recovery/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify(input) }),
   getSessionCheckpoints: (id: string, signal?: AbortSignal) => request<SessionCheckpointList>(`/session-checkpoints/${encodeURIComponent(id)}`, { cache: 'no-store', signal }),

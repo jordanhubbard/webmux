@@ -63,7 +63,8 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request, owner string
 
 func (s *Server) getSessionRecovery(w http.ResponseWriter, r *http.Request, owner string) {
 	read := s.sessions.Recovery
-	if r.URL.Query().Get("view") == "summary" {
+	summary := r.URL.Query().Get("view") == "summary"
+	if summary {
 		read = s.sessions.RecoverySummary
 	}
 	value, err := read(owner, r.PathValue("id"))
@@ -71,6 +72,7 @@ func (s *Server) getSessionRecovery(w http.ResponseWriter, r *http.Request, owne
 		s.sessionError(w, err, "Failed to read session recovery")
 		return
 	}
+	s.managedSourceReview(r.Context(), owner, &value, !summary)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, value)
 }

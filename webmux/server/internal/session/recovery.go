@@ -34,6 +34,7 @@ type RecoveryView struct {
 	LifecycleOwner   string          `json:"lifecycle_owner"`
 	State            *recovery.State `json:"state,omitempty"`
 	History          string          `json:"history"`
+	ManagedReview    bool            `json:"managed_review,omitempty"`
 	HistoryAvailable bool            `json:"history_available"`
 	ShellReady       bool            `json:"shell_ready"`
 	Message          string          `json:"message"`
@@ -102,7 +103,7 @@ func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryVi
 	if control != nil {
 		view.Waiting, view.Instance = control.Mode == "waiting" && hostReady, control.Instance
 	}
-	if s.HasSavedFields() {
+	if s.ManagedThread == "" && s.HasSavedFields() {
 		view.LifecycleOwner = "saved-attachment"
 	}
 	if s.Agent() {
