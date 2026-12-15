@@ -55,7 +55,10 @@ def command(argv, timeout=5, env=None):
 
 def file_identity(path, deadline=None):
     """Hash a stable on-disk file; never claim these are mapped process bytes."""
-    path = Path(path).resolve(strict=True)
+    return hash_file_identity(Path(path).resolve(strict=True), deadline)
+
+
+def hash_file_identity(path, deadline=None):
     deadline = deadline or time.monotonic() + 5
     value = hashlib.sha256()
     with regular_file(path) as source:
@@ -297,17 +300,28 @@ class NativePackages:
 def observe_native_tool(name, pid, packages, proc_root=Path("/proc")):
     proc = proc_root / str(pid)
     before = process_identity(proc)
-    executable = os.readlink(proc / "exe")
-    if not Path(executable).is_absolute() or Path(executable).name != name:
+    exe_link = proc / "exe"
+    executable = os.readlink(exe_link)
+    # procfs appends this marker to unlinked executables. Check the inode
+    # too, so a live file literally named "tmux (deleted)" cannot qualify.
+    unlinked = executable.endswith(" (deleted)") and exe_link.stat().st_nlink == 0
+    original_path = Path(executable.removesuffix(" (deleted)") if unlinked else executable)
+    if not original_path.is_absolute() or original_path.name != name:
         raise ValueError(f"Selected PID must be a live {name} executable")
-    identity = file_identity(executable)
+    identity = hash_file_identity(exe_link) if unlinked else file_identity(original_path)
     if (identity["device"], identity["inode"]) != before[1:]:
         raise RuntimeError("Native process executable does not match the on-disk file")
-    package = packages.lookup(Path(identity["path"]))
-    if before != process_identity(proc) or executable != os.readlink(proc / "exe"):
+    if unlinked:
+        package = {"state": "unavailable", "reason": "The live executable is unlinked"}
+    else:
+        package = packages.lookup(Path(identity["path"]))
+    if before != process_identity(proc) or executable != os.readlink(exe_link):
         raise RuntimeError("Native process identity changed during observation")
-    return {"state": "observed", "tool": name, "pid": pid, "startTicks": before[0],
-            "file": identity, "package": package}
+    result = {"state": "observed", "tool": name, "pid": pid, "startTicks": before[0],
+              "file": identity, "package": package}
+    if unlinked:
+        result.update(unlinked=True, formerPath=str(original_path))
+    return result
 
 
 def observe_guacd(pid, packages, proc_root=Path("/proc")):

@@ -159,6 +159,34 @@ with patch.object(m.os, "open", side_effect=replace_and_open):
                 with self.assertRaisesRegex(RuntimeError, "identity changed"):
                     inventory.observe_native_tool("tmux", 77, packages, root)
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux procfs executable fixture")
+    def test_unlinked_live_executable_is_hashed_without_attributing_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            exe = root / "tmux"
+            exe.write_bytes(Path("/bin/sh").read_bytes())
+            exe.chmod(0o700)
+            original = inventory.file_identity(exe)
+            # Block in the shell's read builtin, keeping this exact process
+            # alive without a child process or a timing-based wait.
+            with subprocess.Popen(["sh", "-c", "read -r line"], executable=exe, stdin=subprocess.PIPE) as process:
+                try:
+                    exe.unlink()
+                    exe.write_bytes(b"replacement at the original path")
+                    packages = Mock()
+                    result = inventory.observe_native_tool("tmux", process.pid, packages)
+                    self.assertTrue(result["unlinked"])
+                    self.assertEqual(result["formerPath"], str(exe))
+                    self.assertEqual(result["file"]["path"], f"/proc/{process.pid}/exe")
+                    self.assertEqual(result["file"]["sha256"], original["sha256"])
+                    self.assertEqual(result["file"]["inode"], original["inode"])
+                    self.assertNotEqual(result["file"]["inode"], exe.stat().st_ino)
+                    self.assertEqual(result["package"]["state"], "unavailable")
+                    packages.lookup.assert_not_called()
+                finally:
+                    process.kill()
+                    process.wait(timeout=5)
+
     def test_package_query_failures_are_not_unowned_or_complete(self):
         packages = inventory.DebianPackages()
         packages.tool = "/fixture/dpkg-query"
