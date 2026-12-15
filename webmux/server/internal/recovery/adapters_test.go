@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -259,11 +260,39 @@ func TestNativeOpenCodeSessionAllocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	version, err := cliOutput(binary, "--version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	versionNumber := strings.TrimPrefix(version, "opencode v")
+	if strings.HasPrefix(versionNumber, "2.") {
+		if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+			t.Skip("OpenCode V2 private session recovery requires Linux or macOS")
+		}
+		if version != openCodeV2Version {
+			t.Fatalf("exact OpenCode V2 recovery qualification requires %s, found %s", openCodeV2Version, version)
+		}
+	}
 	home, cwd := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
+	environment := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "OPENCODE_DISABLE_MODELS_FETCH=true"}
 	for _, variable := range []string{"XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME"} {
-		t.Setenv(variable, filepath.Join(home, variable))
+		value := filepath.Join(home, variable)
+		t.Setenv(variable, value)
+		environment = append(environment, variable+"="+value)
 	}
+	for _, variable := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_PERMISSION", "OPENCODE_DB"} {
+		t.Setenv(variable, "")
+		if err := os.Unsetenv(variable); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("OPENCODE_DISABLE_MODELS_FETCH", "true")
+	if version == openCodeV2Version {
+		qualifyNativeOpenCodeV2Session(t, binary, version, cwd, environment)
+		return
+	}
+
 	t.Chdir(cwd)
 	id, err := createOpenCodeSession(binary, cwd)
 	if err != nil {
@@ -286,4 +315,34 @@ func TestNativeOpenCodeSessionAllocation(t *testing.T) {
 		t.Fatalf("native session was not persisted under the correct project: %s", id)
 	}
 	t.Logf("native OpenCode session allocation and export passed: %s", id)
+}
+
+func qualifyNativeOpenCodeV2Session(t *testing.T, binary, version, cwd string, environment []string) {
+	t.Helper()
+	observer, _, err := newOpenCodeObserver(binary, version, cwd, nil, environment, false, nil)
+	if err != nil || observer == nil {
+		t.Fatalf("allocate native OpenCode V2 session: %v", err)
+	}
+	id := observer.session
+	observer.close()
+
+	configuration := captureNativeConfiguration("opencode")
+	bindNativeExecutable(configuration, binary)
+	activity := Activity{
+		CLIVersion: version, NativeSessionID: id, Cwd: cwd, NativeEvidence: "native-api",
+		Configuration: configuration, NativeStateFile: openCodeV2Store(configuration),
+	}
+	if err := validateOpenCodeV2State(t.Context(), activity); err != nil {
+		t.Fatalf("validate original OpenCode V2 session: %v", err)
+	}
+	reopened, argv, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", id}, environment, false, nil)
+	if err != nil || reopened == nil {
+		t.Fatalf("reopen native OpenCode V2 session: %v", err)
+	}
+	defer reopened.close()
+	status, err := reopened.read(t.Context())
+	if err != nil || status.Session != id || status.Phase != "idle" ||
+		!sameDirectory(status.Directory, cwd) || SelectedNativeID("opencode", argv) != id {
+		t.Fatalf("reopened OpenCode V2 session did not match the original idle conversation: %+v, %v", status, err)
+	}
 }
