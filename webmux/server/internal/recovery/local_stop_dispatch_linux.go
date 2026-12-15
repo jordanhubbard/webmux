@@ -14,7 +14,8 @@ import (
 
 func localStopWorkload(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	a := request.Action
-	dispatch := request.Operation == "local-stop"
+	resume := request.Operation == "local-stop-continue"
+	dispatch := request.Operation == "local-stop" || resume
 	if a == nil || a.Kind != "stop" || !nativeUUID.MatchString(a.ID) ||
 		!validBootDigest(a.Instance) || dispatch && !a.Confirm {
 		return RPCResponse{}, errors.New("invalid local stop confirmation")
@@ -29,12 +30,14 @@ func localStopWorkload(ctx context.Context, request RPCRequest) (RPCResponse, er
 			return err
 		}
 		intent := state.LinuxStop
+		initial := intent == nil
 		if intent != nil {
 			if intent.ID != a.ID || intent.Selection != a.Instance {
 				return nil, errors.New("a different local stop is already recorded")
 			}
-			// Duplicate requests inspect the original scope without dispatching again.
-			dispatch = false
+			// Ordinary repeats inspect. Only deliberate continuation can act
+			// again, and only against the same pinned scope.
+			dispatch = resume
 		} else {
 			if !dispatch {
 				return nil, errors.New("there is no saved local stop to inspect")
@@ -46,19 +49,31 @@ func localStopWorkload(ctx context.Context, request RPCRequest) (RPCResponse, er
 			intent = &linuxStopIntent{ID: a.ID, Selection: a.Instance, Owner: *state.LinuxWorkload}
 		}
 		if !intent.Stopped {
-			stopped, err := stopOrInspectScope(ctx, request.SessionID, intent.Owner, dispatch, func() error {
-				if err := write(func(state *HostState) error {
-					state.LinuxStop = intent
+			stopped, err := false, error(nil)
+			if resume && !initial {
+				// Record an already-ended scope without sending another kill.
+				stopped, err = stopOrInspectScope(ctx, request.SessionID, intent.Owner, false, nil)
+				if err != nil {
+					return nil, err
+				}
+			}
+			if !stopped {
+				stopped, err = stopOrInspectScope(ctx, request.SessionID, intent.Owner, dispatch, func() error {
+					if err := write(func(state *HostState) error {
+						state.LinuxStop = intent
+						return nil
+					}); err != nil {
+						return err
+					}
+					if initial {
+						selection, err := verifyLocalStopSelection(ctx, request.SessionID, &intent.Owner)
+						if err != nil || selection != intent.Selection {
+							return errors.New("the original terminal changed before stop dispatch")
+						}
+					}
 					return nil
-				}); err != nil {
-					return err
-				}
-				selection, err := verifyLocalStopSelection(ctx, request.SessionID, &intent.Owner)
-				if err != nil || selection != intent.Selection {
-					return errors.New("the original terminal changed before stop dispatch")
-				}
-				return nil
-			})
+				})
+			}
 			if err != nil || !stopped {
 				return nil, err
 			}
