@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
@@ -124,13 +125,28 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 		return empty, err
 	}
 	directory := filepath.Join(filepath.Dir(old.SupervisorDirectory), "review-"+old.Revision()[:24])
-	if err := os.Mkdir(directory, 0700); err != nil && !os.IsExist(err) {
+	discardKey, err := recovery.NewInstance()
+	if err != nil {
 		return empty, err
 	}
-	worker, _, err := native.StartSupervisedManagedWorker(ctx, launch, directory)
+	if err := os.Mkdir(directory, 0700); err != nil {
+		return empty, err
+	}
+	worker, ticket, err := native.StartSupervisedReviewWorker(ctx, launch, directory, discardKey)
 	if worker != nil {
 		defer worker.Close()
 	}
+	publishing := false
+	defer func() {
+		if publishing || ticket.ID == "" {
+			return
+		}
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		if err := workersupervisor.DiscardNativeReview(cleanup, ticket, discardKey); err != nil {
+			s.logger.Warn("unpublished managed review worker cleanup is unconfirmed", "error", err)
+		}
+	}()
 	if err != nil {
 		return empty, err
 	}
@@ -177,6 +193,9 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 			return empty, errCodexUnavailable
 		}
 	}
+	// After attempting the ledger write, registration may have committed even
+	// if the operation returns an error. Leave its worker for reconciliation.
+	publishing = true
 	if err := s.sessionCoord.service.ReplaceIdleManagedExecution(old, result, verifiedProject, snapshot.TaskID, snapshot.Revision, exit); err != nil {
 		return empty, err
 	}

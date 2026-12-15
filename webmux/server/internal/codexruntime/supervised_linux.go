@@ -19,11 +19,29 @@ import (
 // cannot close the supervisor's witness. Retain a nonzero ticket even on error
 // and reconcile it; absence or timeout never grants a new launch or destination.
 func StartSupervisedManagedWorker(ctx context.Context, in ManagedLaunch, directory string) (*ManagedWorker, workersupervisor.Ticket, error) {
+	return startSupervisedManagedWorker(ctx, in, directory, "")
+}
+
+func StartSupervisedReviewWorker(ctx context.Context, in ManagedLaunch, directory, discardKey string) (*ManagedWorker, workersupervisor.Ticket, error) {
+	if discardKey == "" {
+		return nil, workersupervisor.Ticket{}, workersupervisor.ErrInvalid
+	}
+	return startSupervisedManagedWorker(ctx, in, directory, discardKey)
+}
+
+func startSupervisedManagedWorker(ctx context.Context, in ManagedLaunch, directory, discardKey string) (*ManagedWorker, workersupervisor.Ticket, error) {
 	if err := validateManagedLaunch(in); err != nil {
 		return nil, workersupervisor.Ticket{}, err
 	}
 	socket := filepath.Join(directory, "native.sock")
-	ticket, err := workersupervisor.PrepareNative(directory, executiondomain.Spec{Command: []string{in.Binary, "app-server", "--listen", "unix://" + socket}, Dir: in.Directory, Environment: map[string]string{"HOME": in.AccountHome, "CODEX_HOME": in.NativeHome}}, in.BinarySHA256)
+	spec := executiondomain.Spec{Command: []string{in.Binary, "app-server", "--listen", "unix://" + socket}, Dir: in.Directory, Environment: map[string]string{"HOME": in.AccountHome, "CODEX_HOME": in.NativeHome}}
+	var ticket workersupervisor.Ticket
+	var err error
+	if discardKey == "" {
+		ticket, err = workersupervisor.PrepareNative(directory, spec, in.BinarySHA256)
+	} else {
+		ticket, err = workersupervisor.PrepareNativeReview(directory, spec, in.BinarySHA256, discardKey)
+	}
 	if err != nil {
 		return nil, ticket, err
 	}

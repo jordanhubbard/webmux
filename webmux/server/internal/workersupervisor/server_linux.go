@@ -4,7 +4,9 @@ package workersupervisor
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,20 +31,21 @@ type lifetime interface {
 }
 
 type supervisor struct {
-	input      *nativeInputProxy
-	mu         sync.Mutex
-	ctx        context.Context
-	directory  string
-	root       *os.Root
-	token      string
-	domain     lifetime
-	state      State
-	dirty      bool
-	stopIssued bool
-	pending    *executiondomain.StopReceipt
-	save       func(State) error
-	done       chan struct{}
-	finish     sync.Once
+	input            *nativeInputProxy
+	mu               sync.Mutex
+	ctx              context.Context
+	directory        string
+	root             *os.Root
+	token            string
+	reviewDiscardSHA string
+	domain           lifetime
+	state            State
+	dirty            bool
+	stopIssued       bool
+	pending          *executiondomain.StopReceipt
+	save             func(State) error
+	done             chan struct{}
+	finish           sync.Once
 }
 
 type peerKey struct{}
@@ -236,6 +239,38 @@ func (s *supervisor) operation(action string, in request) (State, error) {
 	}
 }
 
+func (s *supervisor) discardReview(key string) (State, error) {
+	digest := sha256.Sum256([]byte(key))
+	if !hexadecimal(key, 16) || subtle.ConstantTimeCompare([]byte(s.reviewDiscardSHA), []byte(hex.EncodeToString(digest[:]))) != 1 {
+		return State{}, ErrInvalid
+	}
+	if s.state.Phase == "review-discarded" {
+		return s.snapshot()
+	}
+	if s.dirty || s.stopIssued || s.state.Phase != "running" || s.state.Binding != nil || s.state.InputFenced || s.state.Receipt != nil {
+		return State{}, ErrRetained
+	}
+	s.state.Phase = "review-discard-pending"
+	if err := s.persist(); err != nil {
+		return State{}, err
+	}
+	s.stopIssued = true
+	ctx, cancel := context.WithTimeout(s.ctx, 12*time.Second)
+	defer cancel()
+	receipt, err := s.domain.Stop(ctx)
+	if err != nil || receipt.Source != s.state.Domain || receipt.VerifiedAt.IsZero() {
+		s.state.Phase = "review-discard-uncertain"
+		_ = s.persist()
+		return State{}, ErrRetained
+	}
+	s.state.Receipt = &receipt
+	s.state.Phase = "review-discarded"
+	if err := s.persist(); err != nil {
+		return State{}, err
+	}
+	return s.state, nil
+}
+
 func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	values := r.Header.Values("Authorization")
@@ -255,6 +290,14 @@ func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		state, err = s.snapshot()
 	} else if r.Method == "GET" && r.URL.Path == "/v1/worker-exited" {
 		state, err = s.workerExited(r.Context())
+	} else if r.Method == "POST" && r.URL.Path == "/v1/discard-review" {
+		var input reviewDiscardRequest
+		raw, readErr := io.ReadAll(io.LimitReader(r.Body, 1025))
+		if readErr != nil || len(raw) > 1024 || decode(raw, &input) != nil {
+			http.Error(w, "invalid request", 400)
+			return
+		}
+		state, err = s.discardReview(input.Key)
 	} else if r.Method == "POST" {
 		in := request{}
 		raw, readErr := io.ReadAll(io.LimitReader(r.Body, (16<<10)+1))
@@ -289,7 +332,7 @@ func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(state)
-	if state.Phase == "stopped" {
+	if state.Phase == "stopped" || state.Phase == "review-discarded" {
 		s.finish.Do(func() { close(s.done) })
 	}
 }
@@ -326,6 +369,9 @@ func Run(ctx context.Context, args []string) error {
 	if config.InputSocket != "" && (!validInputSocket(config.InputSocket) || nativeTarget(config.Spec) == "" || config.InputSocket == nativeTarget(config.Spec)) {
 		return ErrInvalid
 	}
+	if config.ReviewDiscardSHA != "" && (!hexadecimal(config.ReviewDiscardSHA, 32) || config.InputSocket == "") {
+		return ErrInvalid
+	}
 	if err = exclusive(directory, "started", []byte(config.ID)); err != nil {
 		return ErrRetained
 	}
@@ -357,7 +403,7 @@ func Run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer listener.Close()
-	s := &supervisor{ctx: ctx, directory: directory, root: root, token: config.Token, domain: domain, state: state, done: make(chan struct{}), save: func(state State) error { return writeState(directory, state) }}
+	s := &supervisor{ctx: ctx, directory: directory, root: root, token: config.Token, reviewDiscardSHA: config.ReviewDiscardSHA, domain: domain, state: state, done: make(chan struct{}), save: func(state State) error { return writeState(directory, state) }}
 	if config.InputSocket != "" {
 		inputListener, err := net.Listen("unix", config.InputSocket)
 		if err != nil {
