@@ -106,11 +106,14 @@ test('a normally closed viewer reconnects to the same live terminal', async ({ p
     expect(connections).toBe(2);
 
     // Closing the window must leave an active persistent shell registered.
-    const closeResponse = page.waitForResponse(response =>
-      response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/sessions/${id}`
-    );
+    const protectedClose = await request.delete(`/api/sessions/${id}?preserve_recovery=true`);
+    expect(protectedClose.status()).toBe(409);
+    expect(await protectedClose.json()).toMatchObject({ code: 'session-window-keeps-terminal' });
+    const live = await (await request.get(`/api/sessions/${id}`)).json();
     await tile.getByRole('button', { name: 'Close window', exact: true }).click();
-    expect(await (await closeResponse).json()).toMatchObject({ code: 'session-window-keeps-terminal' });
+    if (live.local_lifecycle) {
+      await page.getByRole('button', { name: 'Hide and keep running', exact: true }).click();
+    }
     await expect(tile).toBeHidden();
     const stored = await request.get(`/api/sessions/${id}`);
     expect(stored.ok()).toBe(true);
