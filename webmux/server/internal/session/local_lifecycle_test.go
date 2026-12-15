@@ -461,6 +461,13 @@ func TestLocalStopPostDispatchSaveFailureReconcilesOriginalWithoutRetry(t *testi
 	if _, err := b.StopLocal(context.Background(), "owner", s.ID, request); err == nil {
 		t.Fatal("failed result save reported success")
 	}
+	visible, err := b.Get("owner", s.ID)
+	if err != nil || visible.LocalLifecycle == nil || visible.LocalLifecycle.State != "requested" {
+		t.Errorf("unsaved stop outcome became visible: %+v, %v", visible.LocalLifecycle, err)
+	}
+	if err := b.Delete("owner", s.ID); !errors.Is(err, ErrLocalStopRequired) {
+		t.Errorf("unsaved stop outcome admitted deletion: %v", err)
+	}
 	_ = b.Close()
 	restore()
 	var launches atomic.Int32

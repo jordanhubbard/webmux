@@ -165,8 +165,10 @@ func (b *Broker) StopLocal(ctx context.Context, owner, id string, request LocalS
 	if err != nil {
 		outcome, message = "uncertain", "The original stop is not confirmed. Keep this session and inspect it before continuing the original stop."
 	}
+	previous := e.value.LocalStop.Outcome
 	e.value.LocalStop.Outcome = outcome
 	if err := b.persistLocked(); err != nil {
+		e.value.LocalStop.Outcome = previous
 		return LocalStopResult{}, err
 	}
 	return LocalStopResult{Outcome: outcome, Message: message, Session: e.value.clone()}, nil
