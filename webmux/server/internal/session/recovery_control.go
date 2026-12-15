@@ -69,10 +69,15 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 	}
 	recording := r.log.active()
 	browserAck := e.value.LastBrowserAck
+	var receiptFor *recovery.ActionReceiptQuery
+	if state := e.value.Recovery; recoveryIntentUnresolved(state) && state.Intent.WorkerInstance != "" {
+		receiptFor = &recovery.ActionReceiptQuery{ID: state.Intent.ID, Instance: state.Intent.WorkerInstance}
+	}
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{
 		Operation: "policy", Recording: &recording, BrowserAck: browserAck,
+		ReceiptFor:   receiptFor,
 		TaskEvidence: true, OpenCodeTaskEvidence: true, ClaudeTaskEvidence: true, ClaudePendingEvidence: true,
 		ExecutionBootEvidence: true, WindowsRebootEvidence: true,
 		CodexWriterExitEvidence: true,
@@ -148,6 +153,12 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 			return
 		}
 	}
+	receipt := response.ActionReceipt
+	if receipt != nil && !recovery.Verify(*receipt, e.value.RecoveryKey) {
+		r.recoveryReady = false
+		r.recoveryError = "The execution host returned an unauthenticated recovery receipt."
+		return
+	}
 	var command, native, complete, shell, provider, control, task *recovery.Event
 	var nativeFailureID string
 	for _, event := range response.Events {
@@ -182,7 +193,12 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 		e.shellHelper, e.shellPlatform = control.Helper, control.Platform
 	}
 	b.applyBrowserControlLocked(e, r, response.BrowserRequest, response.BrowserObservedAt)
-	if response.Revision == r.recoveryRevision {
+	state := e.value.Recovery
+	acknowledged := receipt != nil && receipt.Kind == "control" && receipt.Mode == recovery.ActionConsumedControl &&
+		response.Revision >= r.recoveryRevision && recoveryIntentUnresolved(state) && state.Intent.WorkerInstance != "" &&
+		receipt.SessionID == state.Intent.ID && receipt.Instance == state.Intent.WorkerInstance &&
+		control != nil && control.Instance == receipt.Instance && (control.Mode == "consumed" || control.Mode == "active")
+	if response.Revision == r.recoveryRevision && !acknowledged {
 		return
 	}
 	r.recoveryRevision = response.Revision
@@ -201,8 +217,11 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	if e.value.Recovery == nil {
 		e.value.Recovery = &recovery.State{Version: 1}
 	}
-	state := e.value.Recovery
+	state = e.value.Recovery
 	previous := state.Clone()
+	if acknowledged {
+		state.Intent.Outcome = "consumed"
+	}
 	state.Task = nil
 	if task != nil && task.Task != nil {
 		state.Task = task.Task.Clone()
@@ -281,6 +300,11 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	state.Revision++
 	if err := b.persistLocked(); err != nil {
 		b.logger.Warn("save host recovery snapshot", "error", err)
+		if acknowledged {
+			// Keep the unresolved fence until the controller can commit its receipt.
+			e.value.Recovery = previous
+			return
+		}
 	}
 	event := Event{"type": "recovery_status", "session_id": e.value.ID, "recovery": state.Clone()}
 	if state.Disposition == recovery.NativeRecoveryFailedControl && previous.Disposition != state.Disposition {
@@ -420,7 +444,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 	if input.Kind == "native-picker" {
 		intentKind = input.Kind
 	}
-	state.Intent = &recovery.Intent{ID: input.ID, Hash: hash, Outcome: "requested", Kind: intentKind}
+	state.Intent = &recovery.Intent{ID: input.ID, Hash: hash, Outcome: "requested", Kind: intentKind, WorkerInstance: input.Instance}
 	state.Disposition = "requested"
 	state.Revision++
 	if err := b.persistLocked(); err != nil {

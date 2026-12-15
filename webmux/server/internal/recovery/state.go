@@ -53,6 +53,7 @@ type State struct {
 }
 
 type Intent struct {
+	WorkerInstance string `json:"-" yaml:"worker_instance,omitempty"`
 	Kind           string `json:"kind,omitempty" yaml:"kind,omitempty"`
 	ManagedRequest string `json:"-" yaml:"managed_request,omitempty"`
 	ID             string `json:"id" yaml:"id"`

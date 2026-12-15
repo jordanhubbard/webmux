@@ -26,6 +26,8 @@ type controlProcess struct {
 	lastKind       string
 	lastTask       *recovery.TaskCheckpoint
 	lastCheckpoint *recovery.Activity
+	actionReceipt  *recovery.Event
+	receiptFor     *recovery.ActionReceiptQuery
 	actionError    string
 	actionOutcome  string
 	failPause      bool
@@ -66,6 +68,10 @@ func (p *controlProcess) RecoveryRPC(_ context.Context, request recovery.RPCRequ
 		instance = "waiting-worker"
 	}
 	response := recovery.RPCResponse{Protocol: 1, Revision: p.revision}
+	if request.ReceiptFor != nil {
+		p.receiptFor = request.ReceiptFor
+		response.ActionReceipt = p.actionReceipt
+	}
 	if request.Recording != nil {
 		response.Recording = *request.Recording
 	}
@@ -429,6 +435,93 @@ func TestAutomaticRecoveryIsOptInAndDoesNotRetryAnUncertainAction(t *testing.T) 
 	view, _ := b.Recovery("owner", s.ID)
 	if view.State.Disposition != "execution-uncertain" {
 		t.Fatal("uncertainty was lost", view.State.Disposition)
+	}
+}
+
+func TestBrokerReconcilesOnlyOriginalAuthenticatedReceiptAfterRestart(t *testing.T) {
+	b, p, s := controlFixture(t, false)
+	p.mu.Lock()
+	p.actionError, p.actionOutcome = "response lost", "uncertain"
+	p.mu.Unlock()
+	input := previewAction(t, b, s.ID, "native")
+	if _, err := b.Recover("owner", s.ID, input); err == nil {
+		t.Fatal("lost reply was reported as consumed")
+	}
+	if err := b.MarkCleanShutdown(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next, worker := reopen(t, b)
+	if err := next.Restore(); err != nil {
+		t.Fatal(err)
+	}
+	syncRestored(t, next, s.ID)
+
+	intentOutcome := func(want string) {
+		t.Helper()
+		view, err := next.RecoverySummary("owner", s.ID)
+		if err != nil || view.State.Intent == nil || view.State.Intent.ID != input.ID || view.State.Intent.Outcome != want {
+			t.Fatalf("intent outcome = %+v, want %s, %v", view.State.Intent, want, err)
+		}
+	}
+	intentOutcome("uncertain")
+	wantReceipt := recovery.ActionReceiptQuery{ID: input.ID, Instance: input.Instance}
+	worker.mu.Lock()
+	queried := worker.receiptFor
+	worker.mu.Unlock()
+	if queried == nil || *queried != wantReceipt {
+		t.Fatalf("poll did not specifically ask for the original worker receipt: %+v", queried)
+	}
+	receipt := recovery.Event{Kind: "control", Mode: recovery.ActionConsumedControl, SessionID: input.ID, Instance: input.Instance}
+	signed := func(event recovery.Event) *recovery.Event {
+		t.Helper()
+		packet, err := recovery.SignedPacket(event, worker.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoder recovery.Decoder
+		_, events := decoder.Feed(packet)
+		return &events[0]
+	}
+	wrongID := receipt
+	wrongID.SessionID = "different-action"
+	for _, scenario := range []struct {
+		receipt  *recovery.Event
+		mode     string
+		instance string
+	}{
+		{nil, "consumed", input.Instance},
+		{&receipt, "consumed", input.Instance},
+		{signed(wrongID), "consumed", input.Instance},
+		{signed(receipt), "waiting", input.Instance},
+		{signed(receipt), "active", "replacement-worker"},
+	} {
+		worker.mu.Lock()
+		worker.actionReceipt, worker.mode, worker.controlInstance = scenario.receipt, scenario.mode, scenario.instance
+		worker.mu.Unlock()
+		syncRestored(t, next, s.ID)
+		intentOutcome("uncertain")
+	}
+	worker.mu.Lock()
+	worker.actionReceipt, worker.mode, worker.controlInstance = signed(receipt), "consumed", input.Instance
+	worker.mu.Unlock()
+	restoreSave := blockSessionSave(t, next.store)
+	syncRestored(t, next, s.ID)
+	restoreSave()
+	intentOutcome("uncertain")
+	syncRestored(t, next, s.ID)
+	intentOutcome("consumed")
+	saved := readDocument(t, next)
+	if intent := saved.Sessions[0].Recovery.Intent; intent == nil || intent.ID != input.ID || intent.Outcome != "consumed" {
+		t.Fatalf("consumed receipt not persisted: %+v", intent)
+	}
+	worker.mu.Lock()
+	actions := worker.actions
+	worker.mu.Unlock()
+	if actions != 0 {
+		t.Fatalf("readback dispatched %d recovery actions", actions)
 	}
 }
 
