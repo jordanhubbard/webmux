@@ -12,6 +12,19 @@ var ErrManagedAttachment = errors.New("Managed coding jobs must reconnect throug
 // arguments are server-derived and use only the supervisor input socket. The
 // guard is consumed by this launch; saved argv never authorizes restoration.
 func (b *Broker) EnsureManagedAttachment(owner, thread, binding string, argv []string, directory string, guard func() error) (Session, error) {
+	return b.ensureManagedAttachment(owner, thread, binding, nil, argv, directory, guard)
+}
+
+// RebindManagedAttachment reuses a disconnected viewer only after the caller
+// verifies a durable replacement of its exact previous worker.
+func (b *Broker) RebindManagedAttachment(owner, thread, binding string, previous []string, argv []string, directory string, guard func() error) (Session, error) {
+	if len(previous) == 0 || slices.Contains(previous, "") || slices.Contains(previous, binding) {
+		return Session{}, ErrManagedAttachment
+	}
+	return b.ensureManagedAttachment(owner, thread, binding, previous, argv, directory, guard)
+}
+
+func (b *Broker) ensureManagedAttachment(owner, thread, binding string, previous []string, argv []string, directory string, guard func() error) (Session, error) {
 	if owner == "" || thread == "" || binding == "" || len(argv) < 2 || !filepath.IsAbs(argv[0]) || !filepath.IsAbs(directory) || guard == nil {
 		return Session{}, ErrManagedAttachment
 	}
@@ -26,14 +39,27 @@ func (b *Broker) EnsureManagedAttachment(owner, thread, binding string, argv []s
 		return Session{}, ErrClosed
 	}
 	var selected *entry
+	var rebind bool
 	for _, id := range b.order {
 		e := b.entries[id]
 		if e.value.Owner == owner && e.value.ManagedThread == thread {
-			if selected != nil || e.value.ManagedBinding != binding || !slices.Equal(e.value.ExecArgv, argv) || e.value.ExecCwd != directory {
+			current := e.value.ManagedBinding == binding && slices.Equal(e.value.ExecArgv, argv)
+			rebind = slices.Contains(previous, e.value.ManagedBinding) && e.run == nil && e.value.State == "disconnected"
+			if selected != nil || e.value.ExecCwd != directory || !current && !rebind {
 				b.mu.Unlock()
 				return Session{}, ErrManagedAttachment
 			}
 			selected = e
+		}
+	}
+	if rebind {
+		original := selected.value
+		selected.value.ManagedBinding = binding
+		selected.value.ExecArgv = slices.Clone(argv)
+		if err := b.persistLocked(); err != nil {
+			selected.value = original
+			b.mu.Unlock()
+			return Session{}, err
 		}
 	}
 	if selected == nil {

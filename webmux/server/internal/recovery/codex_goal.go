@@ -66,6 +66,27 @@ func readCodexGoal(parent context.Context, a Activity, home string, publish bool
 	if _, err := configuredNativeCLI(parent, "codex", a.Configuration); err != nil {
 		return nil, err
 	}
+	return readCodexGoalStore(parent, a.NativeSessionID, home, publish)
+}
+
+// CodexManagedGoalPreventsReopen uses a caller-qualified executable to identify
+// a supported durable store. This is an early refusal only. Missing or unknown
+// evidence leaves the decision to the managed worker's native checks.
+func CodexManagedGoalPreventsReopen(ctx context.Context, binary, directory, home, thread string) bool {
+	version, err := cliTextContext(ctx, directory, binary, false, "--version")
+	if err != nil {
+		return false
+	}
+	switch version {
+	case "codex-cli 0.172.0", "codex-cli 0.174.0", "codex-cli 0.177.0", "codex-cli 0.177.1", "codex-cli 0.177.3":
+	default:
+		return false
+	}
+	goal, err := readCodexGoalStore(ctx, thread, home, false)
+	return err == nil && goal.Status != "paused" && goal.Status != "complete"
+}
+
+func readCodexGoalStore(parent context.Context, thread, home string, publish bool) (*NativeGoalState, error) {
 	ctx, cancel := context.WithTimeout(parent, 2*time.Second)
 	defer cancel()
 	root, err := filepath.EvalSymlinks(home)
@@ -150,9 +171,9 @@ func readCodexGoal(parent context.Context, a Activity, home string, publish bool
 		if err := row.Scan(&goal.ThreadID, &goal.ID, &goal.Status, &goal.CreatedAt, &goal.UpdatedAt); err != nil {
 			return goal, err
 		}
-		return goal, goal.validate(a.NativeSessionID)
+		return goal, goal.validate(thread)
 	}
-	goal, err := readGoal(tx.QueryRowContext(ctx, lookup, a.NativeSessionID))
+	goal, err := readGoal(tx.QueryRowContext(ctx, lookup, thread))
 	if err != nil {
 		return nil, errors.New("native goal row unavailable or invalid")
 	}
@@ -169,7 +190,7 @@ func readCodexGoal(parent context.Context, a Activity, home string, publish bool
 		if err := tx.Rollback(); err != nil {
 			return nil, err
 		}
-		fresh, err := readGoal(db.QueryRowContext(ctx, lookup, a.NativeSessionID))
+		fresh, err := readGoal(db.QueryRowContext(ctx, lookup, thread))
 		if err != nil || fresh != goal || store.verify() != nil {
 			return nil, errors.New("native goal store changed during publication")
 		}

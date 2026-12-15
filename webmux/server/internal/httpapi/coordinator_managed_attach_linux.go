@@ -48,12 +48,24 @@ func (s *Server) openManagedThreadPane(ctx context.Context, owner, thread string
 	if err = guard(); err != nil {
 		return empty, err
 	}
-	worker, err := native.ReattachManagedWorker(ctx, native.ManagedAttachment{Peer: native.ManagedPeer{PID: claim.PID, StartTicks: claim.StartTicks, BinarySHA256: claim.BinarySHA256, Domain: claim.Domain}, Socket: claim.Socket, NativeHome: claim.NativeHome, Supervisor: workersupervisor.Ticket{ID: claim.SupervisorID, Directory: claim.SupervisorDirectory}})
+	attach := func(c plane.ManagedExecution) (*native.ManagedWorker, error) {
+		return native.ReattachManagedWorker(ctx, native.ManagedAttachment{
+			Peer:   native.ManagedPeer{PID: c.PID, StartTicks: c.StartTicks, BinarySHA256: c.BinarySHA256, Domain: c.Domain},
+			Socket: c.Socket, NativeHome: c.NativeHome,
+			Supervisor: workersupervisor.Ticket{ID: c.SupervisorID, Directory: c.SupervisorDirectory},
+		})
+	}
+	worker, err := attach(claim)
 	if err != nil {
-		if worker != nil {
-			worker.Close()
+		replacement, recoveryErr := s.replaceIdleManagedWorker(ctx, claim, key, guard)
+		if recoveryErr != nil {
+			return empty, recoveryErr
 		}
-		return empty, err
+		claim = replacement
+		worker, err = attach(claim)
+		if err != nil {
+			return empty, err
+		}
 	}
 	defer worker.Close()
 	reservations := []native.ReservationSource{}
@@ -80,13 +92,28 @@ func (s *Server) openManagedThreadPane(ctx context.Context, owner, thread string
 	// No shell interprets these arguments. Only non-secret local home paths are
 	// supplied; the official client reads its own local provider configuration.
 	argv := []string{"/usr/bin/env", "HOME=" + launch.AccountHome, "CODEX_HOME=" + launch.NativeHome, launch.Binary, "resume", "--remote", "unix://" + launch.Socket, claim.Thread}
-	pane, err := s.sessions.EnsureManagedAttachment(owner, claim.Thread, migrationConfiguration(claim), argv, claim.Directory, func() error {
+	recheck := func() error {
 		if err := current(); err != nil {
 			return err
 		}
 		_, err := worker.InteractiveArguments(ctx)
 		return err
-	})
+	}
+	previous, err := s.sessionCoord.service.ManagedReviewPredecessors(claim)
+	if err != nil {
+		return empty, err
+	}
+	var pane session.Session
+	if len(previous) != 0 {
+		bindings := make([]string, 0, len(previous))
+		for _, predecessor := range previous {
+			bindings = append(bindings, migrationConfiguration(predecessor))
+		}
+		pane, err = s.sessions.RebindManagedAttachment(owner, claim.Thread, migrationConfiguration(claim),
+			bindings, argv, claim.Directory, recheck)
+	} else {
+		pane, err = s.sessions.EnsureManagedAttachment(owner, claim.Thread, migrationConfiguration(claim), argv, claim.Directory, recheck)
+	}
 	if err != nil || pane.Title != "Managed Codex" {
 		return pane, err
 	}
