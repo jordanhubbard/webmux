@@ -50,8 +50,8 @@ func TestThisProcessObservationIsAlive(t *testing.T) {
 	if observed.BootID != currentBootID() {
 		t.Fatalf("boot id changed: %q vs %q", observed.BootID, currentBootID())
 	}
-	if runtime.GOOS == "linux" && (started == "" || observed.BootID == "") {
-		t.Fatal("linux did not expose a process start time and boot id")
+	if (runtime.GOOS == "linux" || runtime.GOOS == "darwin") && (started == "" || observed.BootID == "") {
+		t.Fatalf("%s did not expose a process start time and boot id", runtime.GOOS)
 	}
 	dead := observeProcess(unusedPID(t))
 	if dead.Alive {
@@ -65,6 +65,12 @@ func TestCheckpointRecordsResumeIdentity(t *testing.T) {
 	body := string(readSessions(t, b))
 	if !strings.Contains(body, "phase: running") || !strings.Contains(body, "checkpoint_at:") {
 		t.Fatalf("lifecycle checkpoint missing:\n%s", body)
+	}
+	if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
+		lifecycle := readDocument(t, b).Lifecycle
+		if lifecycle.BootID == "" || lifecycle.StartedAt == "" {
+			t.Fatal("lifecycle checkpoint omitted the boot or process identity")
+		}
 	}
 	for _, want := range []string{"/workspace", "cadc08a9-0d73-4b44-af10-084a60b44f5b", "process-state", "prior-shell", providerSessionName(s.ID)} {
 		if !strings.Contains(body, want) {
