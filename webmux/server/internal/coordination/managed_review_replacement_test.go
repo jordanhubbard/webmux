@@ -3,9 +3,10 @@ package coordination
 import (
 	"errors"
 	"strings"
-
-	bolt "go.etcd.io/bbolt"
 	"testing"
+
+	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
+	bolt "go.etcd.io/bbolt"
 )
 
 func TestManagedIdleReplacementKeepsExactPredecessorAcrossRestart(t *testing.T) {
@@ -77,21 +78,21 @@ func TestManagedIdleReplacementKeepsExactPredecessorAcrossRestart(t *testing.T) 
 	next.NativeInstance = strings.Repeat("9", 64)
 	foreign := next
 	foreign.Owner = "foreign"
-	if err := s.ReplaceIdleManagedExecution(old, foreign, verifiedProject, taskID, taskRevision); !errors.Is(err, ErrManagedExecutionConflict) {
+	if err := s.ReplaceIdleManagedExecution(old, foreign, verifiedProject, taskID, taskRevision, workersupervisor.WorkerExit{}); !errors.Is(err, ErrManagedExecutionConflict) {
 		t.Fatal("replacement accepted a foreign owner")
 	}
 	sameBoot := next
 	sameBoot.Domain.Boot = old.Domain.Boot
-	if err := s.ReplaceIdleManagedExecution(old, sameBoot, verifiedProject, taskID, taskRevision); !errors.Is(err, ErrManagedExecutionConflict) {
+	if err := s.ReplaceIdleManagedExecution(old, sameBoot, verifiedProject, taskID, taskRevision, workersupervisor.WorkerExit{}); !errors.Is(err, ErrManagedExecutionConflict) {
 		t.Fatal("replacement accepted the old worker's boot")
 	}
-	if err := s.ReplaceIdleManagedExecution(old, next, verifiedProject, "different-goal", taskRevision); !errors.Is(err, ErrManagedExecutionConflict) {
+	if err := s.ReplaceIdleManagedExecution(old, next, verifiedProject, "different-goal", taskRevision, workersupervisor.WorkerExit{}); !errors.Is(err, ErrManagedExecutionConflict) {
 		t.Fatal("replacement authorized a different goal", err)
 	}
-	if err := s.ReplaceIdleManagedExecution(old, next, verifiedProject, taskID, taskRevision); err != nil {
+	if err := s.ReplaceIdleManagedExecution(old, next, verifiedProject, taskID, taskRevision, workersupervisor.WorkerExit{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceIdleManagedExecution(old, next, verifiedProject, taskID, taskRevision); !errors.Is(err, ErrManagedExecutionConflict) {
+	if err := s.ReplaceIdleManagedExecution(old, next, verifiedProject, taskID, taskRevision, workersupervisor.WorkerExit{}); !errors.Is(err, ErrManagedExecutionConflict) {
 		t.Fatal("replacement accepted a stale original")
 	}
 	if err := s.Close(); err != nil {
@@ -112,7 +113,7 @@ func TestManagedIdleReplacementKeepsExactPredecessorAcrossRestart(t *testing.T) 
 	third.Socket = "/private/third/native.sock"
 	third.SupervisorID, third.SupervisorDirectory = strings.Repeat("3", 32), "/private/third"
 	third.NativeInstance = strings.Repeat("8", 64)
-	if err := s.ReplaceIdleManagedExecution(next, third, verifiedProject, taskID, taskRevision); err != nil {
+	if err := s.ReplaceIdleManagedExecution(next, third, verifiedProject, taskID, taskRevision, workersupervisor.WorkerExit{}); err != nil {
 		t.Fatal(err)
 	}
 	history, err := s.ManagedReviewPredecessors(third)

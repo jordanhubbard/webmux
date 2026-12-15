@@ -1,4 +1,4 @@
-// Real UI only: no route mocks or direct recovery API calls.
+// Read the real recovery status. Only the browser's Recover button can change it.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -44,20 +44,17 @@ try {
   await page.goto(url.href, { waitUntil: 'domcontentloaded' });
   const tile = page.getByTestId(`tile-cell-${session}`);
   await expect(tile.locator('.xterm-screen')).toBeVisible();
-  const previewResponse = page.waitForResponse(response =>
-    new URL(response.url()).pathname === endpoint && response.request().method() === 'GET');
-  await tile.getByRole('button', { name: 'Recover work', exact: true }).click();
-  const response = await previewResponse;
+  const recover = tile.getByRole('button', { name: 'Recover work', exact: true });
+  await expect(recover).toBeEnabled();
+  const response = await page.request.get(new URL(`${endpoint}?view=summary`, url).href);
   assert.ok(response.ok());
   const preview = await response.json();
   assert.equal(preview.state.task.status, 'complete');
   assert.equal(preview.state.activity.cli, 'codex');
+  assert.ok(preview.state.activity.native_session_id);
   assert.equal(preview.waiting, true);
   assert.equal(preview.can_resume_cli, true);
-  const dialog = page.getByRole('dialog', { name: 'Recover work', exact: true });
-  await expect(dialog.getByText('Completed provider task', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('Manual recovery remains available.', { exact: true })).toBeVisible();
-  assert.equal(posts.length, 0, 'opening the preview submitted recovery');
+  assert.equal(posts.length, 0, 'the browser submitted recovery before the click');
   writeFileSync(join(controlRoot, 'manual-preview-ready.json'), JSON.stringify({
     completedTaskPreview: true, manualRecoveryAvailable: true, previewRecoveryPosts: 0,
   }), { flag: 'wx', mode: 0o600 });
@@ -66,20 +63,32 @@ try {
     assert.ok(!stopping && Date.now() < gateDeadline, 'manual preview gate expired');
     await delay(100);
   }
+  assert.equal(posts.length, 0, 'the browser submitted recovery before the click');
+  const clickPreviewResponse = page.waitForResponse(value =>
+    new URL(value.url()).pathname === endpoint && value.request().method() === 'GET');
   const actionResponse = page.waitForResponse(value =>
     new URL(value.url()).pathname === endpoint && value.request().method() === 'POST');
-  await dialog.getByRole('button', { name: 'Resume codex conversation', exact: true }).click();
-  const action = await actionResponse;
+  await recover.click();
+  const [clickPreview, action] = await Promise.all([clickPreviewResponse, actionResponse]);
+  assert.ok(clickPreview.ok());
+  const clickState = await clickPreview.json();
+  assert.equal(clickState.state.task.status, 'complete');
+  assert.equal(clickState.state.activity.native_session_id, preview.state.activity.native_session_id);
+  assert.equal(clickState.waiting, true);
+  assert.equal(clickState.can_resume_cli, true);
+  assert.equal(clickState.host_revision, preview.host_revision);
+  assert.equal(clickState.instance, preview.instance);
   assert.ok(action.ok());
   assert.equal((await action.json()).outcome, 'consumed');
   assert.equal(posts.length, 1);
   assert.equal(posts[0].kind, 'native');
-  assert.equal(posts[0].confirm, false);
+  assert.equal(posts[0].confirm, true);
   assert.equal(posts[0].context, undefined);
-  assert.equal(posts[0].revision, preview.state.revision);
-  assert.equal(posts[0].host_revision, preview.host_revision);
-  assert.equal(posts[0].instance, preview.instance);
-  await expect(dialog).toHaveCount(0);
+  assert.equal(posts[0].revision, clickState.state.revision);
+  assert.equal(posts[0].host_revision, clickState.host_revision);
+  assert.equal(posts[0].instance, clickState.instance);
+  await expect(tile.getByText('Opening the saved conversation in the terminal.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Recover work', exact: true })).toHaveCount(0);
   console.log(JSON.stringify({
     completedTaskPreview: true, manualRecoveryAvailable: true,
     previewRecoveryPosts: 0, explicitNativeRecoveryPosts: 1,

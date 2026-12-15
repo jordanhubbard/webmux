@@ -313,9 +313,37 @@ func TestWaitingSocketCancellationKeepsConsumedReceiptAfterLostReply(t *testing.
 	}
 	// The approved intent may commit after its caller stops waiting. Its lost
 	// reply must not let a reconnect execute it again.
+	recording := false
+	query := &ActionReceiptQuery{ID: request.Action.ID, Instance: request.Action.Instance}
+	policy := RPCRequest{Protocol: 1, Operation: "policy", SessionID: testHostSession, Key: testHostKey, Recording: &recording, ReceiptFor: query}
+	observation := HostRPC(context.Background(), policy)
+	receipt := observation.ActionReceipt
+	if observation.Error != "" || receipt == nil || receipt.Mode != ActionConsumedControl ||
+		receipt.SessionID != query.ID || receipt.Instance != query.Instance || !Verify(*receipt, testHostKey) {
+		t.Fatalf("policy poll did not return the original signed receipt: %+v", observation)
+	}
+	wrong := policy
+	wrong.ReceiptFor = &ActionReceiptQuery{ID: query.ID, Instance: "different-worker"}
+	if reply := HostRPC(context.Background(), wrong); reply.Error != "" || reply.ActionReceipt != nil {
+		t.Fatalf("policy poll reported a receipt for another worker: %+v", reply)
+	}
+	legacy := policy
+	legacy.ReceiptFor = nil
+	if reply := HostRPC(context.Background(), legacy); reply.Error != "" || reply.ActionReceipt != nil {
+		t.Fatalf("unsolicited receipt to legacy caller: %+v", reply)
+	}
 	reply := HostRPC(context.Background(), request)
 	if reply.Error != "" || reply.Outcome != "consumed" || len(hostSnapshot(t).Consumed) != 1 {
 		t.Fatalf("lost reply permitted another execution: %+v", reply)
+	}
+	if _, err := updateHostState(testHostSession, testHostKey, false, func(s *HostState) error {
+		s.Control.Mode = "waiting"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if reply := HostRPC(context.Background(), policy); reply.Error != "" || reply.ActionReceipt != nil {
+		t.Fatalf("waiting worker was allowed to clear an uncertain receipt: %+v", reply)
 	}
 }
 

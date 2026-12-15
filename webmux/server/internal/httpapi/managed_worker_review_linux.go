@@ -52,8 +52,13 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 		Command: []string{launch.Binary, "app-server", "--listen", "unix://" + old.Socket},
 		Dir:     launch.Directory, Environment: map[string]string{"HOME": launch.AccountHome, "CODEX_HOME": launch.NativeHome},
 	}
-	if err := workersupervisor.PreviousBoot(ticket, spec, old.BinarySHA256, old.Domain); err != nil {
-		return empty, err
+	var exit workersupervisor.WorkerExit
+	sameBoot := workersupervisor.PreviousBoot(ticket, spec, old.BinarySHA256, old.Domain) != nil
+	if sameBoot {
+		exit, err = workersupervisor.VerifyWorkerExit(ctx, ticket, spec, old.BinarySHA256, old.Domain)
+		if err != nil {
+			return empty, err
+		}
 	}
 	if err := native.QualifyManagedLaunch(launch); err != nil {
 		return empty, err
@@ -66,6 +71,11 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 		fresh, err := handoffpolicy.Load(s.store, old.Owner)
 		if ctx.Err() != nil || err != nil || fresh.Revision != policy.Revision || current() != nil {
 			return errCodexUnavailable
+		}
+		if sameBoot {
+			if _, err := workersupervisor.VerifyWorkerExit(ctx, ticket, spec, old.BinarySHA256, old.Domain); err != nil {
+				return err
+			}
 		}
 		return s.sessionCoord.service.IdleManagedReplacementAllowed(old, verifiedProject)
 	}
@@ -90,7 +100,7 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 	var result plane.ManagedExecution
 	var failure error
 	admitted, err := s.store.AdmitOriginalResult(ctx, intent, func() (string, error) {
-		result, failure = s.openIdleManagedReplacement(ctx, old, launch, *profile.NativeUID, profile, verifiedProject, guard)
+		result, failure = s.openIdleManagedReplacement(ctx, old, launch, *profile.NativeUID, profile, verifiedProject, exit, guard)
 		if failure != nil {
 			return "", failure
 		}
@@ -108,7 +118,7 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 	return result, nil
 }
 
-func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.ManagedExecution, launch native.ManagedLaunch, uid uint32, profile codexRuntimeProfile, verifiedProject string, current func() error) (plane.ManagedExecution, error) {
+func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.ManagedExecution, launch native.ManagedLaunch, uid uint32, profile codexRuntimeProfile, verifiedProject string, exit workersupervisor.WorkerExit, current func() error) (plane.ManagedExecution, error) {
 	var empty plane.ManagedExecution
 	if err := current(); err != nil {
 		return empty, err
@@ -167,7 +177,7 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 			return empty, errCodexUnavailable
 		}
 	}
-	if err := s.sessionCoord.service.ReplaceIdleManagedExecution(old, result, verifiedProject, snapshot.TaskID, snapshot.Revision); err != nil {
+	if err := s.sessionCoord.service.ReplaceIdleManagedExecution(old, result, verifiedProject, snapshot.TaskID, snapshot.Revision, exit); err != nil {
 		return empty, err
 	}
 	return result, nil
