@@ -108,6 +108,11 @@ func TestMain(m *testing.M) {
 		switch os.Args[2] {
 		case "timeout":
 			time.Sleep(time.Minute)
+		case "phase-timeout":
+			traceCodexObservation(os.Stderr, codexWorkerHandleTable)
+			traceCodexObservation(os.Stderr, codexWorkerFileName)
+			fmt.Fprintln(os.Stderr, "untrusted helper stderr")
+			time.Sleep(time.Minute)
 		case "overflow":
 			fmt.Print(strings.Repeat(" ", (64<<10)+1))
 			fmt.Print(`{}`)
@@ -325,6 +330,7 @@ func codexFixture(t *testing.T, root, project, id string) string {
 func TestWindowsCodexOwnedJournal(t *testing.T) {
 	root, project := t.TempDir(), t.TempDir()
 	t.Setenv("CODEX_HOME", root)
+	t.Setenv(codexObservationDiagnostics, "1")
 	id := "01a1c268-92c8-7393-bfc3-e387e33d52b9"
 	file := codexFixture(t, root, project, id)
 	// A newer, closed journal in the same directory must never be selected.
@@ -336,7 +342,7 @@ func TestWindowsCodexOwnedJournal(t *testing.T) {
 	}
 	defer closer.Close()
 	pin := closer.(*codexProcessPin)
-	files, scanErr := windowsCodexFiles(pin.identity)
+	files, scanErr := windowsCodexFiles(pin.identity, nil)
 	if scanErr != nil {
 		t.Fatalf("direct metadata scan: %v", scanErr)
 	}
@@ -390,7 +396,7 @@ func TestWindowsCodexRejectsStaleCreationAndExitedProcess(t *testing.T) {
 	} {
 		identity := pin.identity
 		identity.Created = stale.created
-		files, err := windowsCodexFiles(identity)
+		files, err := windowsCodexFiles(identity, nil)
 		var failure *codexObservationError
 		if len(files) != 0 || !errors.As(err, &failure) || failure.operation != stale.phase {
 			t.Fatalf("stale lifetime: got %d paths and %v, want %s", len(files), err, stale.phase)
@@ -436,7 +442,7 @@ func TestWindowsCodexMetadataDuplicateCannotReadOrWriteData(t *testing.T) {
 			if err := windows.WriteFile(duplicate, []byte("X"), &n, nil); err != windows.ERROR_ACCESS_DENIED {
 				t.Fatalf("metadata duplicate write: %v", err)
 			}
-			if got, err := codexHandlePath(windows.CurrentProcess(), row); err != nil || got == "" {
+			if got, err := codexHandlePath(windows.CurrentProcess(), row, nil); err != nil || got == "" {
 				t.Fatal("metadata query failed", got, err)
 			}
 			return
@@ -470,6 +476,46 @@ func TestWindowsCodexWorkerDeadlineAndInvalidResults(t *testing.T) {
 				t.Fatal("worker cleanup killed target")
 			}
 		})
+	}
+}
+
+func TestWindowsCodexWorkerDeadlineReportsLastPhase(t *testing.T) {
+	t.Setenv(codexObservationDiagnostics, "1")
+	pin, err := pinCodexProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pin.Close()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.CreateTemp(t.TempDir(), "journal-worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	stderr := os.Stderr
+	os.Stderr = log
+	defer func() { os.Stderr = stderr }()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if files := pin.filesCommand(ctx, executable, "--codex-file-worker-fixture", "phase-timeout"); len(files) != 0 {
+		t.Fatal("timed-out worker supplied file evidence")
+	}
+	if !processAlive(pin.handle) {
+		t.Fatal("worker cleanup killed target")
+	}
+	if _, err := log.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(data), "Codex journal observation failed: phase=file-name deadline=true elapsed_ms=") ||
+		strings.Contains(string(data), "untrusted helper stderr") {
+		t.Fatalf("wrong bounded diagnostic: %q", data)
 	}
 }
 
@@ -542,7 +588,7 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer pin.Close()
-		if files, err := windowsCodexFiles(pin.identity); err == nil || len(files) > 0 {
+		if files, err := windowsCodexFiles(pin.identity, nil); err == nil || len(files) > 0 {
 			t.Fatal("partial handle scan accepted", files, err)
 		}
 	})
