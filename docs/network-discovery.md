@@ -443,6 +443,25 @@ participation, managed agents and the complete restart and failure controls.
 
 ### Discovered native agent pair
 
+For two managed Codex workers on native Linux, run
+`TestOfficialManagedCodexAcrossEnrolledNodes` with
+`WEBMUX_MANAGED_PEER_INTERFACE` set to the LAN interface on each host. Use
+separate private fixture homes, a stock Codex CLI, and the same temporary
+`credential` file and manifest exchange as the ordinary-agent fixture below.
+Set `WEBMUX_MANAGED_PEER_ROLE` to `sender` and `recipient`,
+`WEBMUX_MANAGED_PEER_DIR` to the private control directory, and
+`WEBMUX_MANAGED_PEER_BIND` to the concrete address on that interface.
+`WEBMUX_MANAGED_NATIVE_PROBE=owner-fixture`, `WEBMUX_CODEX_BINARY`,
+`WEBMUX_MANAGED_BINARY_SHA256` and `WEBMUX_NATIVE_FIXTURE_ROOT` select the
+isolated managed fixture and its provider binary.
+
+The managed fixture verifies that discovery alone leaves the peer directory
+empty and that unauthenticated session inventory returns HTTP 401. It enrolls
+the observed endpoint and verifies the pinned node and account, then exercises
+project visibility, overlapping ownership, an acknowledged handoff, shared
+reservation fencing and unavailable-peer refusal. Both workers use the
+coordination grant provisioned at launch, without a browser session.
+
 Run the opt-in `TestCoordinationNativePairHost` fixture on separate authorized
 hosts with isolated WebMux homes. Build the native HTTP API test binary and
 production WebMux helper for each host. Put the same temporary grant in a file
