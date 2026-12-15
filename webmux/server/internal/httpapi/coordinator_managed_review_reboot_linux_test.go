@@ -196,10 +196,16 @@ enabled = false
 	}
 	admin := responseToken(t, request(h, "POST", "/api/auth/login", `{"username":"owner","password":"managed-review-fixture-password"}`, ""))
 	if activeControl {
-		reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
-		requireStatus(t, reply, http.StatusConflict)
-		if !strings.Contains(reply.Body.String(), "active or queued work") {
-			t.Fatal("recovery did not report the active goal refusal")
+		for attempt := 0; attempt < 2; attempt++ {
+			reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
+			requireStatus(t, reply, http.StatusConflict)
+			if !strings.Contains(reply.Body.String(), "active or queued work") {
+				t.Fatal("recovery did not report the active goal refusal")
+			}
+		}
+		replacement := filepath.Join(filepath.Dir(seed.Claim.SupervisorDirectory), "review-"+seed.Claim.Revision()[:24])
+		if _, err := os.Lstat(replacement); !os.IsNotExist(err) {
+			t.Fatal("refused recovery created a replacement supervisor directory", err)
 		}
 		claims, err := s.sessionCoord.service.ManagedExecutions("owner")
 		if err != nil || len(claims) != 1 || claims[0] != seed.Claim {
@@ -213,7 +219,7 @@ enabled = false
 		if requests.Load() != 0 {
 			t.Fatal("refused recovery reached the model", requests.Load())
 		}
-		t.Log("active post-reboot recovery refused before native resume; original pane and claim retained; zero inference requests")
+		t.Log("active post-reboot recovery refused before supervisor launch; original pane and claim retained; zero inference requests")
 		return
 	}
 	for attempt := 0; attempt < 2; attempt++ {

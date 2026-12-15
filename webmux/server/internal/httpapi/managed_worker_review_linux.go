@@ -13,6 +13,7 @@ import (
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/executiondomain"
 	"github.com/jordanhubbard/webmux/server/internal/handoffpolicy"
+	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
@@ -59,6 +60,9 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 	}
 	if err := guard(); err != nil {
 		return empty, err
+	}
+	if recovery.CodexManagedGoalPreventsReopen(ctx, launch.Binary, launch.Directory, launch.NativeHome, old.Thread) {
+		return empty, errManagedReviewNotIdle
 	}
 	if _, err := s.store.InitializeOriginalOperations(ctx); err != nil {
 		return empty, err
