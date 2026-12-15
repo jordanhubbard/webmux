@@ -253,7 +253,7 @@ export function TopBar({
           }}
           onMouseDown={e => e.preventDefault()}
           onClick={() => onGlobalLockChange(!globalLock)}
-          title={globalLock ? 'Lock: ON — close buttons disabled' : 'Lock: OFF — windows can be closed'}
+          title={globalLock ? 'Lock: ON — protects terminals from accidental removal' : 'Lock: OFF — windows can be closed'}
         >
           {globalLock ? '\ud83d\udd12 Locked' : '\ud83d\udd13 Unlocked'}
         </button>

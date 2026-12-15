@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+var errManagedReviewNotIdle = errors.New("managed conversation still has work")
+
 func (s *Server) registerManagedAttachments(mux *router) {
 	mux.Handle("POST /api/coordinator/managed-threads/{id}/attach", s.protected(true, s.coordinatorHandler(s.attachManagedThread)))
 }
@@ -36,6 +38,10 @@ func (s *Server) attachManagedThreadResponse(w http.ResponseWriter, r *http.Requ
 	defer cancel()
 	pane, err := s.openManagedThreadPane(ctx, owner, thread)
 	if err != nil {
+		if errors.Is(err, errManagedReviewNotIdle) {
+			writeError(w, http.StatusConflict, "The saved Codex task still has active or queued work. Its state was preserved.")
+			return
+		}
 		if errors.Is(err, plane.ErrManagedExecutionConflict) || errors.Is(err, plane.ErrTaskConflict) || errors.Is(err, session.ErrManagedAttachment) {
 			writeError(w, 409, "Input is fenced on this host. Check the job's migration status or reconnect on its current execution host.")
 			return

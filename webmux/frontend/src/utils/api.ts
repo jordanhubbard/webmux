@@ -367,8 +367,8 @@ export const api = {
     request<{ outcome: 'stopped' | 'uncertain'; message?: string; session: Session }>(`/sessions/${id}/local-stop`, { method: 'POST', body: JSON.stringify(action) }),
   createSession: (req: CreateSessionRequest) =>
     request<Session>('/sessions', { method: 'POST', body: JSON.stringify(req) }),
-  deleteSession: (id: string) =>
-    request<void>(`/sessions/${id}`, { method: 'DELETE' }),
+  deleteSession: (id: string, preserveRecovery = false) =>
+    request<void>(`/sessions/${id}${preserveRecovery ? '?preserve_recovery=true' : ''}`, { method: 'DELETE' }),
   getExternalAttachment: (id: string) => request<ExternalTmuxPreview>(`/session-external-attachments/${id}`),
   reconnectInactiveSession: (id: string) => request<Session>(`/sessions/${encodeURIComponent(id)}/reconnect`, {
     method: 'POST', body: JSON.stringify({ onlyIfInactive: true }),

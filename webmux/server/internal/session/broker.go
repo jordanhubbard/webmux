@@ -932,6 +932,7 @@ type deleteSource string
 
 const (
 	deleteRequested            deleteSource = "request"
+	deleteWindowRequested      deleteSource = "window_close"
 	deleteAgentAccessRevoked   deleteSource = "agent_access_revoked"
 	deleteDuplicateAgentAttach deleteSource = "duplicate_agent_attach"
 	deleteSlaveReset           deleteSource = "slave_reset"
@@ -951,6 +952,11 @@ func (b *Broker) Delete(owner, id string) error {
 	return b.deleteSession(owner, id, deleteRequested, 1000, "Session deleted")
 }
 
+// DeleteWindow protects recovery even if the browser has stale session data.
+func (b *Broker) DeleteWindow(owner, id string) error {
+	return b.deleteSession(owner, id, deleteWindowRequested, 1000, "Session deleted")
+}
+
 func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, reason string) error {
 	started := time.Now()
 	b.mu.Lock()
@@ -963,6 +969,16 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 	if err != nil {
 		b.mu.Unlock()
 		return err
+	}
+	if source == deleteWindowRequested {
+		state := e.value.Recovery
+		r := e.run
+		if (state != nil && (state.Pending || state.Disposition == "waiting" || state.Disposition == "native-recovery-failed")) ||
+			(r != nil && (r.restarting.Load() || (r.recoveryControl != nil && r.recoveryControl.Mode == "waiting"))) {
+			b.mu.Unlock()
+			return ErrRecoveryWaiting
+		}
+		source = deleteRequested
 	}
 	if ordinaryLocal(e.value) && e.value.LocalOwnerManaged && (e.value.LocalStop == nil || e.value.LocalStop.Outcome != "stopped" || e.value.LocalOwner == nil || e.value.LocalStop.Target != *e.value.LocalOwner) {
 		b.mu.Unlock()

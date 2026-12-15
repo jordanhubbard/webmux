@@ -18,15 +18,21 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
+	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
+	"github.com/jordanhubbard/webmux/server/internal/discovery"
 )
 
 // Run concurrently on two native Linux hosts. Exchange their ephemeral
 // manifest.json files as peer.json over the private fixture control channel.
+// Set WEBMUX_MANAGED_PEER_INTERFACE on both hosts to exercise mDNS enrollment.
 func TestOfficialManagedCodexAcrossEnrolledNodes(t *testing.T) {
 	role, dir, ip := os.Getenv("WEBMUX_MANAGED_PEER_ROLE"), os.Getenv("WEBMUX_MANAGED_PEER_DIR"), net.ParseIP(os.Getenv("WEBMUX_MANAGED_PEER_BIND"))
 	if role == "" {
@@ -37,11 +43,11 @@ func TestOfficialManagedCodexAcrossEnrolledNodes(t *testing.T) {
 	}
 	secret := nodeNetworkSecret(t, dir)
 	deterministicCoordinationGit(t)
-	runOfficialManagedSourceCreationAndRestart(t, false, false, func(s *Server, claim plane.ManagedExecution, server string) {
+	runOfficialManagedSourceCreationAndRestart(t, false, false, func(s *Server, claim plane.ManagedExecution, server string, restart func() *Server) {
 		ctx, cancel := context.WithTimeout(t.Context(), 110*time.Second)
 		defer cancel()
 		requireManagedSourceGrant(t, ctx, s, claim)
-		local, peer := enrollManagedPeerFixture(t, ctx, s, dir, ip, secret)
+		local, peer, serveController := enrollManagedPeerFixture(t, ctx, s, dir, ip, secret)
 		s.StartSessionCoordination()
 		if len(s.sessions.List(claim.Owner)) != 0 || !claim.Coordination {
 			t.Fatal("the managed worker requires a viewer or was not granted access")
@@ -107,11 +113,42 @@ func TestOfficialManagedCodexAcrossEnrolledNodes(t *testing.T) {
 				t.Fatalf("recipient could acquire the sender's live reservation: %#v", busy)
 			}
 			t.Log("verified local contention with the remote reservation")
-			for _, action := range []string{"delivered", "acknowledge", "complete"} {
+			for _, action := range []string{"delivered", "acknowledge"} {
 				if result := act(plane.Request{ID: "native-pair-" + action, Action: action, Record: handoff.ID}); result.Record != handoff.ID {
 					t.Fatalf("recipient did not receipt the original handoff: %#v", result)
 				}
 			}
+			originalPin := pinnedPeer(t, s).Identity
+			serveController(nil)
+			fresh := restart()
+			serveController(fresh)
+			fresh.StartSessionCoordination()
+			managedPeerWait(t, ctx, "automatic managed access refresh after controller restart", func() bool {
+				access, err := coordinationclient.Load()
+				return err == nil && access.Endpoint == fresh.sessionCoord.endpoint
+			})
+			requireManagedSourceGrant(t, ctx, fresh, claim)
+			retained, err := fresh.sessionCoord.service.ManagedExecutions(claim.Owner)
+			if err != nil || len(retained) != 1 || retained[0] != claim || !reflect.DeepEqual(pinnedPeer(t, fresh).Identity, originalPin) {
+				t.Fatal("recipient restart changed the managed execution or pinned peer", err)
+			}
+			restored := 0
+			for _, item := range view().Inbox {
+				if item.ID == handoff.ID && item.From == handoff.From && item.To == handoff.To && item.Acknowledged != nil && item.Completed == nil {
+					restored++
+				}
+			}
+			if restored != 1 {
+				t.Fatal("recipient did not retain one acknowledged handoff")
+			}
+			stillBusy := act(plane.Request{ID: "native-pair-restarted-busy", Action: "reserve", Resource: resource})
+			if stillBusy.Status != "busy" || stillBusy.Lease != nil || stillBusy.Fence != busy.Fence {
+				t.Fatal("recipient restart lost the original reservation fence")
+			}
+			if completed := act(plane.Request{ID: "native-pair-complete", Action: "complete", Record: handoff.ID}); completed.Record != handoff.ID {
+				t.Fatal("restarted recipient did not complete the original handoff")
+			}
+			t.Log("recipient controller restart retained the managed worker, peer pin, acknowledged handoff and active fence")
 			managedPeerWait(t, ctx, "released shared reservation", func() bool {
 				for _, row := range view().Resources {
 					if row.ID == resource {
@@ -203,7 +240,7 @@ func managedPeerWait(t *testing.T, ctx context.Context, phase string, check func
 	t.Log("verified " + phase)
 }
 
-func enrollManagedPeerFixture(t *testing.T, ctx context.Context, s *Server, dir string, ip net.IP, secret string) (local, peer string) {
+func enrollManagedPeerFixture(t *testing.T, ctx context.Context, s *Server, dir string, ip net.IP, secret string) (local, peer string, serveController func(*Server)) {
 	t.Helper()
 	local, err := s.coordinationNode()
 	if err != nil {
@@ -215,6 +252,26 @@ func enrollManagedPeerFixture(t *testing.T, ctx context.Context, s *Server, dir 
 	}
 	now := time.Now()
 	cert := &x509.Certificate{SerialNumber: big.NewInt(now.UnixNano()), NotBefore: now.Add(-time.Minute), NotAfter: now.Add(5 * time.Minute), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IPAddresses: []net.IP{ip}}
+	var hostname string
+	if iface := os.Getenv("WEBMUX_MANAGED_PEER_INTERFACE"); iface != "" {
+		hostname, err = os.Hostname()
+		if err != nil {
+			t.Fatal(err)
+		}
+		hostname = strings.TrimSuffix(strings.ToLower(hostname), ".")
+		if !strings.HasSuffix(hostname, ".local") {
+			hostname += ".local"
+		}
+		cert.DNSNames = []string{hostname}
+		policy, err := discovery.LoadNodePolicy(s.store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy.Browse, policy.Advertise, policy.Interfaces = true, true, []string{iface}
+		if err := s.store.WriteConfig("node-discovery.yaml", policy); err != nil {
+			t.Fatal(err)
+		}
+	}
 	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
 	if err != nil {
 		t.Fatal(err)
@@ -223,11 +280,32 @@ func enrollManagedPeerFixture(t *testing.T, ctx context.Context, s *Server, dir 
 	if err != nil {
 		t.Fatal(err)
 	}
-	serv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	var handler atomic.Pointer[http.Handler]
+	original := s.Handler()
+	handler.Store(&original)
+	serv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		active := handler.Load()
+		if active == nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		(*active).ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 5 * time.Second}
 	t.Cleanup(func() { serv.Close() })
 	go func() {
 		_ = serv.Serve(tls.NewListener(listener, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}))
 	}()
+	startDiscovery := func(controller *Server) {
+		if hostname == "" {
+			return
+		}
+		select {
+		case <-controller.StartNodeDiscovery(hostname, 0, listener.Addr().(*net.TCPAddr).Port, ip.String()):
+		case <-ctx.Done():
+			t.Fatal("private listener discovery did not start")
+		}
+	}
+	startDiscovery(s)
 	manifest := nodeNetworkManifest{Original: "https://" + listener.Addr().String(), NodeID: local, Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))}
 	raw, _ := json.Marshal(manifest)
 	if err := os.WriteFile(filepath.Join(dir, "manifest.tmp"), raw, 0600); err != nil {
@@ -252,22 +330,56 @@ func enrollManagedPeerFixture(t *testing.T, ctx context.Context, s *Server, dir 
 		t.Fatal("missing the remote fixture TLS root")
 	}
 	grant := serverGrant{ID: "pair", Owner: "owner", Credential: secret, Coordination: true, CoordinationMessages: true, CoordinationReservations: true, SourceNode: remote.NodeID, SourceOwner: "owner"}
-	federationConfig(t, s, serverDirectory{Version: 1, Grants: []serverGrant{grant}, Servers: []serverPeer{{ID: "remote", Name: "Native managed peer", URL: remote.Original, Credential: secret}}})
+	federationConfig(t, s, serverDirectory{Version: 1, Grants: []serverGrant{grant}})
 	admin := token(t, s, "owner")
+	h := s.Handler()
+	endpoint := remote.Original
+	save := map[string]any{"name": "Native managed peer", "url": endpoint, "credential": secret}
+	if hostname != "" {
+		endpoint = nativePairDiscoveredEndpoint(t, s, h, admin, nativePairManifest{URL: remote.Original, Node: remote.NodeID})
+		save["url"], save["expected_node_id"] = endpoint, remote.NodeID
+		// The discovery assertion matches the exact fixture address. Use that
+		// address for the unauthenticated control without relying on host DNS.
+		client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: s.peerRoots}}, Timeout: 5 * time.Second}
+		defer client.CloseIdleConnections()
+		resp, err := client.Get(remote.Original + "/api/sessions")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("discovery without a grant returned HTTP %d for session inventory", resp.StatusCode)
+		}
+		t.Log("verified exact discovery candidate and unauthenticated session refusal")
+	}
+	requireStatus(t, request(h, "PUT", "/api/servers/remote", directoryJSON(save), admin), http.StatusNoContent)
 	enrollment, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
 	var previous int
 	managedPeerWait(t, enrollment, "pinned TLS peer enrollment", func() bool {
-		out := request(s.Handler(), "POST", "/api/servers/remote/verify-identity", "{}", admin)
+		out := request(h, "POST", "/api/servers/remote/verify-identity", "{}", admin)
 		if out.Code != 204 && out.Code != previous {
 			t.Logf("peer enrollment HTTP %d: %s", out.Code, out.Body.String())
 			previous = out.Code
 		}
 		return out.Code == 204
 	})
-	body := directoryJSON(map[string]any{"name": "Native managed peer", "url": remote.Original, "coordination_owner": "owner", "coordination_messages": true, "coordination_reservations": true})
-	requireStatus(t, request(s.Handler(), "PUT", "/api/servers/remote", body, admin), 204)
-	return local, remote.NodeID
+	body := directoryJSON(map[string]any{"name": "Native managed peer", "url": endpoint, "coordination_owner": "owner", "coordination_messages": true, "coordination_reservations": true})
+	requireStatus(t, request(h, "PUT", "/api/servers/remote", body, admin), http.StatusNoContent)
+	pin := pinnedPeer(t, s).Identity
+	if pin.NodeID != remote.NodeID || pin.Owner != "owner" {
+		t.Fatal("enrollment did not pin the fixture peer and account")
+	}
+	return local, remote.NodeID, func(controller *Server) {
+		if controller == nil {
+			handler.Store(nil)
+			return
+		}
+		controller.peerRoots = s.peerRoots
+		startDiscovery(controller)
+		replacement := controller.Handler()
+		handler.Store(&replacement)
+	}
 }
 
 func managedPeerNativeTool(t *testing.T, ctx context.Context, claim plane.ManagedExecution, server string) func(string, any, any) {

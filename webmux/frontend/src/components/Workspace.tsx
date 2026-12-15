@@ -6,7 +6,7 @@ import { WorkspaceOverview, type WorkspaceOverviewTile } from './WorkspaceMinima
 import { LocalTerminalCloseDialog } from './LocalTerminalCloseDialog';
 import { ExternalAttachmentDialog } from './ExternalAttachmentDialog';
 import { ConnectionDialog } from './ConnectionDialog';
-import { api, type ExternalTmuxPreview } from '../utils/api';
+import { ApiError, api, type ExternalTmuxPreview } from '../utils/api';
 import { installGridWheel, panGridWheel } from '../utils/gridWheel';
 import { revealSessionPane } from '../utils/revealSession';
 import { useElementSize, useTouchLikeViewport } from '../utils/viewport';
@@ -332,6 +332,22 @@ export function Workspace({
     [pendingSplit, setFocusedSessionId],
   );
 
+  const handleToggleCollapse = useCallback((sessionId: string, nextMinimized?: boolean) => {
+    const minimized = nextMinimized ?? !collapsedSessionsRef.current.has(sessionId);
+    void api
+      .setMinimized(sessionId, minimized)
+      .then(() => {
+        setCollapsedSessions(previous => {
+          const next = new Set(previous);
+          if (minimized) next.add(sessionId);
+          else next.delete(sessionId);
+          return next;
+        });
+        setSessions(previous => previous.map(session => (session.id === sessionId ? { ...session, minimized } : session)));
+      })
+      .catch(err => setOperationError(`Could not change session visibility: ${String(err)}`));
+  }, []);
+
   const handleClose = useCallback(
     (id: string) => {
       const value = sessions.find(session => session.id === id);
@@ -340,12 +356,19 @@ export function Workspace({
         return;
       }
       api
-        .deleteSession(id)
+        .deleteSession(id, true)
         .then(() => api.getSessions())
         .then(setSessions)
-        .catch(err => setOperationError(`Could not delete session: ${String(err)}`));
+        .catch(err => {
+          if (err instanceof ApiError && err.status === 409 &&
+              (err.body as { code?: string } | null)?.code === 'session-recovery-waiting') {
+            handleToggleCollapse(id, true);
+          } else {
+            setOperationError(`Could not delete session: ${String(err)}`);
+          }
+        });
     },
-    [sessions],
+    [handleToggleCollapse, sessions],
   );
 
   const handleReconnect = useCallback(
@@ -449,22 +472,6 @@ export function Workspace({
       next.add(sessionId);
       return next;
     });
-  }, []);
-
-  const handleToggleCollapse = useCallback((sessionId: string) => {
-    const minimized = !collapsedSessionsRef.current.has(sessionId);
-    void api
-      .setMinimized(sessionId, minimized)
-      .then(() => {
-        setCollapsedSessions(previous => {
-          const next = new Set(previous);
-          if (minimized) next.add(sessionId);
-          else next.delete(sessionId);
-          return next;
-        });
-        setSessions(previous => previous.map(session => (session.id === sessionId ? { ...session, minimized } : session)));
-      })
-      .catch(err => setOperationError(`Could not change session visibility: ${String(err)}`));
   }, []);
 
   const handleRevealSession = useCallback(

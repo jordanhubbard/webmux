@@ -1,0 +1,265 @@
+{
+  "format": 1,
+  "purpose": "Exact recovery data for quiescent managed workspaces; no implementation integration claim",
+  "host": "sparky",
+  "repository": "jordanhubbard/webmux",
+  "bundle_sha256": "95d03c1f31f1b23a1acc4fee0a4a6910928b74bff20599fe753e5c51fc46d69e",
+  "contexts": [
+    {
+      "identity": "bc2e5a3859a6",
+      "head": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "index_sha256": "6929c60e70835464eb4696f9d893e5f99a51f2043c293dc3c9abce809e65822c",
+      "index_tree": "d3be48f75a3b69a0ab69c00e32627c6c562eb9cd",
+      "working_tree": "f09f6c12814dc31d0102d13a1882cca3282ffb77",
+      "status_z": " M webmux/server/internal/codexruntime/metadata_unix.go\u0000 M webmux/server/internal/codexruntime/metadata_unix_test.go\u0000?? .local/qualification/codexruntime-darwin-arm64-r2.test\u0000?? .local/qualification/codexruntime-darwin-arm64.test\u0000?? .local/qualification/codexruntime-linux-amd64.test\u0000?? .local/qualification/frontend-active.tar\u0000?? .local/qualification/frontend-active/assets/index-5PUbCyL1.css\u0000?? .local/qualification/frontend-active/assets/index-CNNS7jCe.js\u0000?? .local/qualification/frontend-active/assets/novnc-CDzVFeD5.js\u0000?? .local/qualification/frontend-active/assets/xterm-B5LH8GIb.css\u0000?? .local/qualification/frontend-active/assets/xterm-DZ21y8cg.js\u0000?? .local/qualification/frontend-active/favicon.svg\u0000?? .local/qualification/frontend-active/index.html\u0000?? .local/qualification/frontend-active/themes/Amber.itermcolors\u0000?? .local/qualification/frontend-active/themes/Borland.itermcolors\u0000?? .local/qualification/frontend-active/themes/index.json\u0000?? .local/qualification/idle-notifications-after.log\u0000?? .local/qualification/idle-notifications-before.log\u0000?? .local/qualification/native-candidate-metadata-probe.log\u0000?? .local/qualification/native-catalog-race-final-r2.log\u0000?? .local/qualification/native-catalog-race-final.log\u0000?? .local/qualification/native-catalog-race.log\u0000?? .local/qualification/native-ddadd505.bundle\u0000?? .local/qualification/native-httpapi-full.log\u0000?? .local/qualification/release-ddadd505-r1/first-build/build-darwin-arm64.log\u0000?? .local/qualification/release-ddadd505-r1/first-build/build-linux-amd64.log\u0000?? .local/qualification/release-ddadd505-r1/first-build/build-linux-arm64.log\u0000?? .local/qualification/release-ddadd505-r1/first-build/webmux-darwin-arm64\u0000?? .local/qualification/release-ddadd505-r1/first-build/webmux-linux-amd64\u0000?? .local/qualification/release-ddadd505-r1/first-build/webmux-linux-arm64\u0000?? .local/qualification/release-ddadd505-r1/webmux-darwin-arm64\u0000?? .local/qualification/release-ddadd505-r1/webmux-linux-amd64\u0000?? .local/qualification/release-ddadd505-r1/webmux-linux-arm64\u0000?? webmux/server/internal/codexruntime/idle_notifications_unix_test.go\u0000",
+      "head_publicly_retained": true,
+      "index_public_commit": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "working_public_commit": null,
+      "files": [
+        {
+          "path": ".local/qualification/codexruntime-darwin-arm64-r2.test",
+          "mode": "100755",
+          "blob": "0a6dc1ca6b3cc27e575b641f9276cad67851e54f",
+          "sha256": "1a5c185356126a783cd41eb2d72d3f1069f23e12a1631584579bbe8a773ec8cc",
+          "size": 11663138
+        },
+        {
+          "path": ".local/qualification/codexruntime-darwin-arm64.test",
+          "mode": "100755",
+          "blob": "c14ac6094039343949636f8048faa5783b5fce8c",
+          "sha256": "439a8ab183299738e8aab79a639bd8cc909cf1ce8328f0c84cb49aabe794e59d",
+          "size": 11663138
+        },
+        {
+          "path": ".local/qualification/codexruntime-linux-amd64.test",
+          "mode": "100755",
+          "blob": "3f6ae2f3e84f33fec8bfb3849e1689fa44b4775d",
+          "sha256": "33ac1af5a5f9f03bdc15f057f5328cd51e44ed3ef1f7ef9a5b4b1852c19a5821",
+          "size": 12338136
+        },
+        {
+          "path": ".local/qualification/frontend-active.tar",
+          "mode": "100644",
+          "blob": "2ca338bc7bf182d74140980ca12f43a3d0fb97f4",
+          "sha256": "798ca3ae386c274cb86bed09211ad6dc59a1d6ee9249d3e4e5d085417666f492",
+          "size": 1269760
+        },
+        {
+          "path": ".local/qualification/frontend-active/assets/index-5PUbCyL1.css",
+          "mode": "100644",
+          "blob": "04bf4b81f7a80dd63964305eec816b9dc0d45a46",
+          "sha256": "ce907a23502d446f0c61f0b1ab6f6780f603b8d107680ec207d297f8981539e6",
+          "size": 21887
+        },
+        {
+          "path": ".local/qualification/frontend-active/assets/index-CNNS7jCe.js",
+          "mode": "100644",
+          "blob": "51b7cd7e3c0ca5bd56b80d159897f80be323ec90",
+          "sha256": "1dca4ed955c6312d860d5bbdffedef357ccf13286b9abf351a7f28c7c9e390d4",
+          "size": 646922
+        },
+        {
+          "path": ".local/qualification/frontend-active/assets/novnc-CDzVFeD5.js",
+          "mode": "100644",
+          "blob": "7fbce8d024bd8379dc5bae8bbe1040029ee3897f",
+          "sha256": "1f10fed97e30fb6b3968c3d71e619daa9714fa12433d8be1a205805061250e88",
+          "size": 187383
+        },
+        {
+          "path": ".local/qualification/frontend-active/assets/xterm-B5LH8GIb.css",
+          "mode": "100644",
+          "blob": "b5a125d37163562ff39ac6a60daff7052cf84085",
+          "sha256": "15c2f3681b0ca2bae719cc7a7ffd318f45189c9795d1a340a2288fa2df12d2ed",
+          "size": 3575
+        },
+        {
+          "path": ".local/qualification/frontend-active/assets/xterm-DZ21y8cg.js",
+          "mode": "100644",
+          "blob": "d4b2e6aa428bf5524dff38fa16cf7cb9e5466974",
+          "sha256": "23e6994e053079dc65387a0b49ad497780884d9d4e6ddf38fb782f8df0daa04a",
+          "size": 366618
+        },
+        {
+          "path": ".local/qualification/frontend-active/favicon.svg",
+          "mode": "100644",
+          "blob": "7f41073f9c1609fe8f735c16b8c6d3e007aca0e8",
+          "sha256": "03d993c42c6095040b2fba582b043121a0fd4c21a674953193360e1f3db63c6a",
+          "size": 318
+        },
+        {
+          "path": ".local/qualification/frontend-active/index.html",
+          "mode": "100644",
+          "blob": "1eb1b7cbbb0a12074546cdfa5affcfcf53295a99",
+          "sha256": "dba5d2519f359c2cdc620afadf17f062721275a80f36aee9ba973037e5fe4b23",
+          "size": 1057
+        },
+        {
+          "path": ".local/qualification/frontend-active/themes/Amber.itermcolors",
+          "mode": "100644",
+          "blob": "5062be49c5bf2e8467d935ae9196e25a32294941",
+          "sha256": "99ad102a53a19ea8aa7711925729ae421178a21595419f5f91e04416cd93c893",
+          "size": 7175
+        },
+        {
+          "path": ".local/qualification/frontend-active/themes/Borland.itermcolors",
+          "mode": "100644",
+          "blob": "67dc0a9e5392aa2d40f0f6462cee57711a4f219b",
+          "sha256": "6952b05537fafdf4619c4f6d8775fc7a5f147d36ae125e2fdbe963b079d96957",
+          "size": 7440
+        },
+        {
+          "path": ".local/qualification/frontend-active/themes/index.json",
+          "mode": "100644",
+          "blob": "77cdac4688728b23f703dd9d68942eb9ac363723",
+          "sha256": "11571c3aeac82094dd84f1169f340e426350698e02bcd42acef3374d6df0da3a",
+          "size": 133
+        },
+        {
+          "path": ".local/qualification/idle-notifications-after.log",
+          "mode": "100644",
+          "blob": "69589fecb6dbc85f70a3953546e81d308bd1ae44",
+          "sha256": "e83d5e7d0bbcec114d17cc9ced3d37c8abfec7045f9b9d1455af8f3a5287bc7b",
+          "size": 73
+        },
+        {
+          "path": ".local/qualification/idle-notifications-before.log",
+          "mode": "100644",
+          "blob": "bb38ca789cc0d7d19075aa32e2c61c8bb4b93bc4",
+          "sha256": "456d73b8e024cf06d9cdd83b3648a65caf91399920352be26d43cf4241e0fc36",
+          "size": 273
+        },
+        {
+          "path": ".local/qualification/native-candidate-metadata-probe.log",
+          "mode": "100644",
+          "blob": "36781844bcb304cbc7c5ae7f6d52fb01f77a457a",
+          "sha256": "8b449d0fa380073d4c9c5ee1a2967a98f6df44cd37093c71df87c53b66f8da91",
+          "size": 332
+        },
+        {
+          "path": ".local/qualification/native-catalog-race-final-r2.log",
+          "mode": "100644",
+          "blob": "f08a506a2ee96cda20dcac90c98c3e1323ecdde9",
+          "sha256": "98db28f98702a695a92425af7021fa952a96e670faf49b9adf24644c8cbf71c1",
+          "size": 73
+        },
+        {
+          "path": ".local/qualification/native-catalog-race-final.log",
+          "mode": "100644",
+          "blob": "f89df30fc71008333baa07718d502b3e4c97c12f",
+          "sha256": "0af085684bcbe349fa07bf6deba9728b98822650c08ade7769b6c07d6f4b2011",
+          "size": 73
+        },
+        {
+          "path": ".local/qualification/native-catalog-race.log",
+          "mode": "100644",
+          "blob": "ce26c51c6f83c9bf612bc4077432c90f3d0e4e1d",
+          "sha256": "dd20d92692cd8580bd27bc9666abb06ebdf254128749482674803a91a99b4041",
+          "size": 73
+        },
+        {
+          "path": ".local/qualification/native-ddadd505.bundle",
+          "mode": "100644",
+          "blob": "955deaafa1f138beae2809fe5903a6b77b5b7da9",
+          "sha256": "78c93381bf29b1fe24e55d3d7a862d8f72b206e19fb7a7ce84bd02c4a7ed4c51",
+          "size": 4767
+        },
+        {
+          "path": ".local/qualification/native-httpapi-full.log",
+          "mode": "100644",
+          "blob": "a5677beb2e172cc5dd685451ace06ac425bb1932",
+          "sha256": "ea64a71bc2dc0c6720af1cc59301eba644aa6dc1cf4e5c0981bce05437233327",
+          "size": 168
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/first-build/build-darwin-arm64.log",
+          "mode": "100644",
+          "blob": "ce86a7d5d88f15a49f72887823de431a170693b7",
+          "sha256": "07c1e8ec043fdbe0743dce1c450a5442140fcf748592ee874584e32c00cf104b",
+          "size": 53
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/first-build/build-linux-amd64.log",
+          "mode": "100644",
+          "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/first-build/build-linux-arm64.log",
+          "mode": "100644",
+          "blob": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/first-build/webmux-darwin-arm64",
+          "mode": "100755",
+          "blob": "5a76e59a9b8a2b6af642363861c83d3a511970dc",
+          "sha256": "c2c2bd17a09911b22677edf416325c6e2a3d8ac12c1c45730b4fc793914cba3f",
+          "size": 26168146
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/first-build/webmux-linux-amd64",
+          "mode": "100755",
+          "blob": "b32e369dacb4b697096175f0aee6718c6b265b4f",
+          "sha256": "1f4ab16117928b7eb9f34dc5a409e37bd9a254dcaf968fc90d19232dfd19fe9b",
+          "size": 27316593
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/first-build/webmux-linux-arm64",
+          "mode": "100755",
+          "blob": "12953eaa22984ce0243303f94e13c76c4c8811af",
+          "sha256": "2e6008fdfee270090dc3085a49cf397f8f86213c83c13dd8a4698e1488a1a6a9",
+          "size": 25427138
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/webmux-darwin-arm64",
+          "mode": "100755",
+          "blob": "907b144e64ea8ae9209cf128c996f89b050b33f1",
+          "sha256": "7c01d086f2634fe8ad8049951293643ef97e8b2df8653c1f0d6f42bf49c03ecf",
+          "size": 26168146
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/webmux-linux-amd64",
+          "mode": "100755",
+          "blob": "0f17f0d12544529ffc141db72b1a37fd46df7836",
+          "sha256": "37847ae2d6474fdee0e4dafa9e19fcccda4e635552153adacc44002740a16a2e",
+          "size": 27316593
+        },
+        {
+          "path": ".local/qualification/release-ddadd505-r1/webmux-linux-arm64",
+          "mode": "100755",
+          "blob": "3ce2e3e5e62f84db6b4a9ede8379202bf31c4a52",
+          "sha256": "a14ada1906cb6ef8bd184fc2714eef3909b1addd80c5372a1fa68ff3461106c8",
+          "size": 25427138
+        },
+        {
+          "path": "webmux/server/internal/codexruntime/idle_notifications_unix_test.go",
+          "mode": "100644",
+          "blob": "c61626440a911d88fec892befdaad62090e3c40c",
+          "sha256": "17e0a29090f907730c9b6b85f5de31f711833ed0d0bf0bf7816091691ef27a94",
+          "size": 6403
+        },
+        {
+          "path": "webmux/server/internal/codexruntime/metadata_unix.go",
+          "mode": "100644",
+          "blob": "a3a26c0e1f71d48f80f3a64126ff8175ff464d5b",
+          "sha256": "2bb2d013096748d28fd1c8d3ccebf923bfb6e009e62b048f1a84e925553a718b",
+          "size": 14571
+        },
+        {
+          "path": "webmux/server/internal/codexruntime/metadata_unix_test.go",
+          "mode": "100644",
+          "blob": "13a3aa4f3b5384b2e44e1361c62bcc401957891e",
+          "sha256": "ba0b3dcbe4fb0429c97b5e669d5f4f1e9b7a18fb615d441c365f6ac6e68d5f86",
+          "size": 10893
+        }
+      ],
+      "deleted": [],
+      "working_recovery_commit": "5e1dfe4040b9b2ecece913870a8a97f7e2a702a7"
+    }
+  ],
+  "new_refs": [
+    "refs/recovery/sparky/bc2e5a3859a6/working"
+  ]
+}

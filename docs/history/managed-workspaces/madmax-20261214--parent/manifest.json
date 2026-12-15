@@ -1,0 +1,552 @@
+{
+  "format": 1,
+  "purpose": "Exact recovery data for quiescent managed workspaces; no implementation integration claim",
+  "host": "madmax",
+  "repository": "jordanhubbard/webmux",
+  "bundle_sha256": "2a260f30e25fd342492d0add6cf74eadec6c4ea7f13eba713f0835ed160029d9",
+  "contexts": [
+    {
+      "identity": "af9f1ca550bd",
+      "head": "7f8f22ebc1986f2b35a4e16c5e670b8f3e3a4500",
+      "index_sha256": "2aef5c882cd7c5c70c2da74069e926042825672a3037f4be9be5dd0cbaa3007d",
+      "index_tree": "506773792aefa2a0d9a44bb9d64ecbdd67faa65b",
+      "working_tree": "506773792aefa2a0d9a44bb9d64ecbdd67faa65b",
+      "status_z": "",
+      "head_publicly_retained": true,
+      "index_public_commit": "7f8f22ebc1986f2b35a4e16c5e670b8f3e3a4500",
+      "working_public_commit": "7f8f22ebc1986f2b35a4e16c5e670b8f3e3a4500",
+      "files": [],
+      "deleted": [],
+      "local_refs": [
+        {
+          "ref": "refs/heads/archive/915-flattened-pull-20261201",
+          "oid": "81c337af4947f69774cf8c25d7d895b116c743cd",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/archive/915-merged-before-rebase-20261201",
+          "oid": "9f992f4e34976ebbcc74bab4047f0ab305f78bc2",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/archive/pr809-before-rebase-20261129",
+          "oid": "4804e10586b996457c389660728c7f67df192f32",
+          "publicly_retained": false,
+          "recovery_ref": "refs/recovery/madmax/af9f1ca550bd/local/f62eb3e34dc62e28"
+        },
+        {
+          "ref": "refs/heads/cleanup/846-retired-coordinators",
+          "oid": "4921d4bc4b57213ddc97e17546ef8d791cf0c04d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/cleanup/native-coordination-988",
+          "oid": "dda75dec466e3e7410170b22dcec6beeb7110b68",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/codex/902-saved-connection-view-20261201",
+          "oid": "97599fdb8265b7876eeaea312e79f77bee0ca8be",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/codex/902-visible-presentation-20261201",
+          "oid": "cc0689abb26eacc26772fb0d60bb578e32f7101a",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/codex/integrate-895-902-20261201",
+          "oid": "3a9b238001aaefb4469083b5595420e0137a2cb0",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/codex/post849-integration-qualification",
+          "oid": "9b00f667c0023f36ce799db61e1cbe5e3087e39c",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/codex/windows-ownership-837-qualification",
+          "oid": "df3c9d8174ade78f71f0998707251ea90300f825",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/codex/windows-repository-855-qualification",
+          "oid": "df3c9d8174ade78f71f0998707251ea90300f825",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/codex/worker-mac-848-qualification",
+          "oid": "df3c9d8174ade78f71f0998707251ea90300f825",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/deploy/fleet-980",
+          "oid": "cf60cc675f8df70c2cc124a5b9b321bcc20015af",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/deploy/fleet-items-980",
+          "oid": "31ce1ccc278a131d1ce1daa8e434281b5e79d8fc",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnose/110-auth-handoff-phases",
+          "oid": "c350933596ce4922274f88f070d7959104bdac18",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnose/816-peer-metadata-scope",
+          "oid": "8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+          "publicly_retained": false,
+          "recovery_ref": "refs/recovery/madmax/af9f1ca550bd/local/202ba3f086a17407"
+        },
+        {
+          "ref": "refs/heads/diagnose/834-reservation-phases",
+          "oid": "ac18b54b31a26f5ba62631796eb82cbe08e5a935",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnose/844-admission-phases",
+          "oid": "8c309ca6fd52890301b89557fc29f17241bbada2",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnose/844-coordination-waits",
+          "oid": "bfc77798021501609c55e27bbe08e1f6d8d8762d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnose/855-git-image-witness",
+          "oid": "0fb7f9eed6ac3dc94bb300139eb8cd8f5dc0420d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnose/957-homebrew-frontend-logs",
+          "oid": "4ba9b8be410409b3e836a1aed4e0497722de0bb9",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnose/977-accessible-navigation-count",
+          "oid": "3f7d619048f88169623bf8276e416ad01c37af7f",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnostics/834-reservation-reply",
+          "oid": "de2a1d1277f04a1dd26038b31acbd8abdea06e0a",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/diagnostics/browser-release-20261127",
+          "oid": "525c704bc34fefce1cf174f54da78ee443a48e27",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/780-qualified-native-toolchain",
+          "oid": "9b4d836e93fda59e55632479b23000c84717e9d5",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-additional-findings",
+          "oid": "9f175158ef65d937e2a2ae2aa739046b7b3c8c90",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-branch-reconciliation",
+          "oid": "9f361799083cc859f9f73a887528e30dcf56bfa4",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-cbc-qualification",
+          "oid": "6137067e67fb7bf91be0e33bbe1fe1a5ff2d7102",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-cluster-continuity-898",
+          "oid": "3eab9cc3a4e2d3cb334f677f5b11b0559de29e32",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-combined-admission",
+          "oid": "6271040b09fff52fc55904dac43c5a71491c81b1",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-current-native-evidence",
+          "oid": "43d7913b9e2e67c58ef63d8293f19fe095e68c5f",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-custody",
+          "oid": "68e9392732ed97e8ba6d1d044dc4a3e3be17912f",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-lifecycle-custody",
+          "oid": "64077354ecb0b2fa3175d46f7e885d541a5b4c6e",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-native-admission-map",
+          "oid": "428f300f2ec8b03ae12e0a1954f183f5f44c841c",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-presentation-902",
+          "oid": "9858c5cf12bd482c920611e5e4f3e36b42b71084",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-recovered-native-audit",
+          "oid": "9a1482b879c1e123b2c2d5807cf20609ddb9221d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-resume-checkpoint",
+          "oid": "46ec923cd19fecb3155a884f3b2022a20d14f84f",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/816-task-recovery-895",
+          "oid": "49356a1b6da2653b06cc0ee60ae4a99fec744a88",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/867-native-timer-qualification",
+          "oid": "02f93d0d13c4dc2bbfb2957a8aa402fffe32657f",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/965-refresh-evidence",
+          "oid": "c9d71ed26fc850060e2f68165b17835c08af2de3",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/docs/release-816-acceptance",
+          "oid": "38fb3393abe7a36e90f67d2635ecda2b5da5d8e0",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/evidence/803-before-fixture-clarification",
+          "oid": "b97d66c9d9857df113b595d16171863c10b5c0ef",
+          "publicly_retained": false,
+          "recovery_ref": "refs/recovery/madmax/af9f1ca550bd/local/6c02fc755308a5f4"
+        },
+        {
+          "ref": "refs/heads/feat/895-task-checkpoint-recovery",
+          "oid": "ebf3ee64c125c3253eee1d3de2bbfe67061a980c",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/110-local-tmux-input",
+          "oid": "1479282f9c7822e58ae1ad15cecc6d7f0330925e",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/264-native-typescript",
+          "oid": "fae5edd12f90c4d6df406e0f6092df338390244d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/464-external-binding",
+          "oid": "d00feb97efdc384ea347cb514056d8909aa92c40",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/754-strict-qualifier",
+          "oid": "2888af9ddc2ad0d72154b57fdf8a7698e5b7be77",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/813-upload-context",
+          "oid": "f3e9ddf36624df95bcbb54393aaf2653cf8b29aa",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/816-external-incarnation",
+          "oid": "db8f4e97a525c8d0ffb3fb50a60b412be431e6a4",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/816-native-status",
+          "oid": "446e44d3aaf9f5ba1f918c7727e90889a5799f87",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/828-browser-identity",
+          "oid": "a227c1519818ccac512f8ef483287b6a9b086fcd",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/832-winsw-stop",
+          "oid": "07b93e00e01171a08c1a17466bf01f1e33256140",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/832-wrapper-upgrade",
+          "oid": "7b777f01906bcc760216d347cf5262e0b24c900f",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/839-make-listener-restart",
+          "oid": "990c1aa8ef0fd577bf5472ab4231355dfd7138ac",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/842-apt-config-path",
+          "oid": "54caa2ddcca52c18f28c03a299c21830092f6ffa",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/900-usb-relay-release",
+          "oid": "1262b676ce73f23c9ebab5ea5759a17b49a9e7c2",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/905-node-build-floor",
+          "oid": "08f091bf50074a3bf524cb8369b88215abb05963",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/915-winsw-fetch",
+          "oid": "fb17c28e1b9b310da5ebb5cf807dac3f1752021b",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/916-keyring-readiness",
+          "oid": "4fdf17075662246d4ea9a74460e3ae3263e861de",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/942-codex-goal-0174",
+          "oid": "faa8925fa89c1aa3d53270f4ca43aeb9e78112ce",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/944-go-module-http1",
+          "oid": "ef87856ebf57040720a6704b4448ded811e4096b",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/948-build-preparation",
+          "oid": "fae5edd12f90c4d6df406e0f6092df338390244d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/950-apt-regression-controls",
+          "oid": "7e823ee69063c803e9dbb8d09de0120d0cc1817f",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/952-idle-notification-optout",
+          "oid": "f83f3ec9f724165a9e974a0a4bec35c3c8bf26ea",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/955-manual-owner-control",
+          "oid": "c7677782ae61c0d8e92f0194fc8d868ec5546b25",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/961-peer-native-reviews",
+          "oid": "22307edce7021c15a3e5c2fd0e9a3cb94167c45d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/964-discovery-fixture-isolation",
+          "oid": "8534546517ea753646619f3d82baa01822f205f2",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/965-listener-candidates",
+          "oid": "fc2617c8827f2fb08996deaf170c01b8d54116cd",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/965-peer-refresh",
+          "oid": "c9d71ed26fc850060e2f68165b17835c08af2de3",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/968-bound-service-source",
+          "oid": "62e6f34da60375da5205be9dd2d010167ba86f22",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/968-bound-unicast",
+          "oid": "ecc5a82d6f80be5aa185d2d465bfd0e590dbd38c",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/local-mac-boundary-991",
+          "oid": "d71f7b44fe4d4a0102e06142e767db0458819706",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/native-catalog-refresh-20261201",
+          "oid": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/puck-layout-collision",
+          "oid": "f585a80c176948cb1e0417c306b1d0b03eaccef0",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/puck-viewer-status",
+          "oid": "6b594b7a6b532e00c13cf251ffdfc3a1ae09404c",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/fix/toolbar-reboot-recovery",
+          "oid": "fcecde5b5929b858710a502da3ffb195ea60c9cf",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integrate/803-current-main",
+          "oid": "75f9ff0c9db38c3c3aa6bc475d4c1d166c46e626",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integrate/816-current-prs",
+          "oid": "985826082e0d2ca577f4959ee1d9b8663393da21",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integrate/816-vt-reserve",
+          "oid": "a5e7ad0aaf0edae1dc240c52a682b7debcfe2f28",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integrate/889-current-main",
+          "oid": "eff2287a23ac3c7f62100cd4d7d12378969fa13d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integrate/896-current-base",
+          "oid": "9714294defd2954af101acdfab060ea7b5cfb602",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integrate/924-current-main",
+          "oid": "9f84a4edbbb49badc2373443ab51ebd2ca5ce23e",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integrate/970-current-main",
+          "oid": "ecc5a82d6f80be5aa185d2d465bfd0e590dbd38c",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integrate/open-prs-20261129",
+          "oid": "e3be5d8f8767f4a8bcfe4fc9bff7d29b79497436",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/integration/803-native-bridge",
+          "oid": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/investigate/968-ipv6-endpoint",
+          "oid": "39e6969aa4ffbe261a97728c9f4ead5d4b4a8066",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/main",
+          "oid": "7f8f22ebc1986f2b35a4e16c5e670b8f3e3a4500",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr369",
+          "oid": "4c81d2f560386765495b73e4cbfd490d33b67b7e",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr372",
+          "oid": "7aa273e29b754567a24fb5b07e6759c4f66ade4d",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr373",
+          "oid": "de6f7b42e3428334ba646de0c6737ee91d1f9e8f",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr375",
+          "oid": "1574222f1355272c0538517d3be1d83aa083f2d5",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr377",
+          "oid": "726a9d502ea745b61514f91023e7637438e2bbe2",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr682",
+          "oid": "ee14971d698ed97fb594285f24bd1090e86a57ef",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr754",
+          "oid": "9ee6d49e1a70ccaa44ad235991aa896ff85bdcaf",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr809",
+          "oid": "df6c1be20d7487848bf91fbfd6f234b6748f7a90",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/merge/pr820",
+          "oid": "4bdcbca5803e584aa47427fbf5df3d5af1243712",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/qualify/631-mac-controller",
+          "oid": "0459afc4b890c2341201a1392aab2a271acfcf61",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/qualify/631-spoofed-announcement",
+          "oid": "bbb2771a0d583b9686a265464e3e3ae5cfb26473",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/qualify/880-native-policy-close",
+          "oid": "112dbf333e434fa1c399c82037ccce2def7a4ab1",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/release/execute-816",
+          "oid": "199c3bd880dea52160fa95fd5aa85e33d70ec7de",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/release/qualification-20261127",
+          "oid": "fc75e0cb6b32f5bc6a761e91656036d2186890d9",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/review/common-session-contract-20261129",
+          "oid": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/source-checkpoint/webmux-native-20261128-ccd0234d",
+          "oid": "525c704bc34fefce1cf174f54da78ee443a48e27",
+          "publicly_retained": true
+        },
+        {
+          "ref": "refs/heads/test/965-migration-after-refresh",
+          "oid": "4fb9dd6ba3bf832b9c2c63c729642dbdbd5172a4",
+          "publicly_retained": true
+        }
+      ]
+    }
+  ],
+  "new_refs": [
+    "refs/recovery/madmax/af9f1ca550bd/local/f62eb3e34dc62e28",
+    "refs/recovery/madmax/af9f1ca550bd/local/202ba3f086a17407",
+    "refs/recovery/madmax/af9f1ca550bd/local/6c02fc755308a5f4"
+  ]
+}

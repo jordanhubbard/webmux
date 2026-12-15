@@ -1,0 +1,104 @@
+{
+  "format": 1,
+  "purpose": "Exact recovery data for quiescent managed workspaces; no implementation integration claim",
+  "host": "meateater",
+  "repository": "jordanhubbard/webmux",
+  "bundle_sha256": "5a101e5f39fd176743520ab5fd94ea53ccabb2d9517d5c62ec1fa4311c426292",
+  "contexts": [
+    {
+      "identity": "85aba64195d9",
+      "head": "683653d64d0e01c90952fbc4938adb489910b221",
+      "index_sha256": "b6d70a899c3660035eec2e75eec6a1e3a9c78bf63256b8f6926a613578b3d393",
+      "index_tree": "020830ce31d60d8593f76da41b2c6458a2a178ab",
+      "working_tree": "020830ce31d60d8593f76da41b2c6458a2a178ab",
+      "status_z": "",
+      "head_publicly_retained": false,
+      "index_public_commit": null,
+      "working_public_commit": null,
+      "files": [],
+      "deleted": [],
+      "index_recovery_commit": "895649bf5bb385302b33d7957a1aa2cf40d234c0",
+      "working_recovery_commit": "895649bf5bb385302b33d7957a1aa2cf40d234c0",
+      "local_refs": [
+        {
+          "ref": "refs/heads/mac/agent_boris/task_d01f837a94894971bcc8a1ad6403d296-lease_4cedf8a7fbd3408fb5",
+          "oid": "683653d64d0e01c90952fbc4938adb489910b221",
+          "publicly_retained": false,
+          "recovery_ref": "refs/recovery/meateater/85aba64195d9/local/1fa2672a78657fa3"
+        },
+        {
+          "ref": "refs/heads/main",
+          "oid": "edb59e69d546020f87c460e87e28d3ce238da556",
+          "publicly_retained": true
+        }
+      ]
+    },
+    {
+      "identity": "3fa4de498a7b",
+      "head": "640e9cf3e6a6828440d51ed7b351c50787b3f126",
+      "index_sha256": "ce5cca018d08eb624327e6df08d3b3e935f06d76ee0b109daeb4c56eaaa6b21c",
+      "index_tree": "6aee03649de1720b9a18f075f5c034b5573c137a",
+      "working_tree": "6aee03649de1720b9a18f075f5c034b5573c137a",
+      "status_z": "",
+      "head_publicly_retained": false,
+      "index_public_commit": null,
+      "working_public_commit": null,
+      "files": [],
+      "deleted": [],
+      "index_recovery_commit": "7612aac571e3be3441049e5ce8c603e7b97b0265",
+      "working_recovery_commit": "7612aac571e3be3441049e5ce8c603e7b97b0265",
+      "local_refs": [
+        {
+          "ref": "refs/heads/mac/agent_boris/task_d01f837a94894971bcc8a1ad6403d296-lease_3fb8020f16c241e1bf",
+          "oid": "640e9cf3e6a6828440d51ed7b351c50787b3f126",
+          "publicly_retained": false,
+          "recovery_ref": "refs/recovery/meateater/3fa4de498a7b/local/8d1848a520f6673b"
+        },
+        {
+          "ref": "refs/heads/main",
+          "oid": "edb59e69d546020f87c460e87e28d3ce238da556",
+          "publicly_retained": true
+        }
+      ]
+    },
+    {
+      "identity": "a288915e5f1a",
+      "head": "2a0099ea6215937243c60eeb2d85842b79077a1e",
+      "index_sha256": "be2d74e4d775b77a337eff440f85ce64caa7aaf4ce8dbac33636f8d561f3370c",
+      "index_tree": "020830ce31d60d8593f76da41b2c6458a2a178ab",
+      "working_tree": "020830ce31d60d8593f76da41b2c6458a2a178ab",
+      "status_z": "",
+      "head_publicly_retained": false,
+      "index_public_commit": null,
+      "working_public_commit": null,
+      "files": [],
+      "deleted": [],
+      "index_recovery_commit": "94381415df9bf641f6a4e09f5cd3dd29bf686522",
+      "working_recovery_commit": "94381415df9bf641f6a4e09f5cd3dd29bf686522",
+      "local_refs": [
+        {
+          "ref": "refs/heads/mac/agent_boris/task_d01f837a94894971bcc8a1ad6403d296-lease_9f5416883344423686",
+          "oid": "2a0099ea6215937243c60eeb2d85842b79077a1e",
+          "publicly_retained": false,
+          "recovery_ref": "refs/recovery/meateater/a288915e5f1a/local/90758feade274e48"
+        },
+        {
+          "ref": "refs/heads/main",
+          "oid": "edb59e69d546020f87c460e87e28d3ce238da556",
+          "publicly_retained": true
+        }
+      ]
+    }
+  ],
+  "new_refs": [
+    "refs/recovery/meateater/85aba64195d9/original-head",
+    "refs/recovery/meateater/85aba64195d9/index",
+    "refs/recovery/meateater/3fa4de498a7b/original-head",
+    "refs/recovery/meateater/3fa4de498a7b/index",
+    "refs/recovery/meateater/a288915e5f1a/original-head",
+    "refs/recovery/meateater/a288915e5f1a/index",
+    "refs/recovery/meateater/85aba64195d9/local/1fa2672a78657fa3",
+    "refs/recovery/meateater/3fa4de498a7b/local/8d1848a520f6673b",
+    "refs/recovery/meateater/a288915e5f1a/local/90758feade274e48"
+  ]
+}
