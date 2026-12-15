@@ -132,6 +132,11 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return empty, err
 	}
+	lifetime, err := workersupervisor.HoldReviewLifetime(directory)
+	if err != nil {
+		return empty, err
+	}
+	defer lifetime.Close()
 	worker, ticket, err := native.StartSupervisedReviewWorker(ctx, launch, directory, discardKey)
 	if worker != nil {
 		defer worker.Close()
@@ -195,6 +200,9 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 	}
 	// After attempting the ledger write, registration may have committed even
 	// if the operation returns an error. Leave its worker for reconciliation.
+	if err := lifetime.BeginPublication(); err != nil {
+		return empty, err
+	}
 	publishing = true
 	if err := s.sessionCoord.service.ReplaceIdleManagedExecution(old, result, verifiedProject, snapshot.TaskID, snapshot.Revision, exit); err != nil {
 		return empty, err

@@ -38,6 +38,7 @@ type supervisor struct {
 	root             *os.Root
 	token            string
 	reviewDiscardSHA string
+	reviewOwner      *os.File
 	domain           lifetime
 	state            State
 	dirty            bool
@@ -244,10 +245,18 @@ func (s *supervisor) discardReview(key string) (State, error) {
 	if !hexadecimal(key, 16) || subtle.ConstantTimeCompare([]byte(s.reviewDiscardSHA), []byte(hex.EncodeToString(digest[:]))) != 1 {
 		return State{}, ErrInvalid
 	}
+	return s.discardUnpublishedReview()
+}
+
+func (s *supervisor) discardUnpublishedReview() (State, error) {
 	if s.state.Phase == "review-discarded" {
 		return s.snapshot()
 	}
-	if s.dirty || s.stopIssued || s.state.Phase != "running" || s.state.Binding != nil || s.state.InputFenced || s.state.Receipt != nil {
+	if s.reviewOwner == nil || s.dirty || s.stopIssued || s.state.Phase != "running" || s.state.Binding != nil || s.state.InputFenced || s.state.Receipt != nil {
+		return State{}, ErrRetained
+	}
+	info, err := s.reviewOwner.Stat()
+	if err != nil || info.Size() != 0 {
 		return State{}, ErrRetained
 	}
 	s.state.Phase = "review-discard-pending"
@@ -269,6 +278,25 @@ func (s *supervisor) discardReview(key string) (State, error) {
 		return State{}, err
 	}
 	return s.state, nil
+}
+
+// checkReviewOwner stops checking after acquiring the controller's lock. The
+// same descriptor then distinguishes a provisional review from publication.
+func (s *supervisor) checkReviewOwner() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := unix.Flock(int(s.reviewOwner.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EINTR) {
+		return false
+	}
+	if err == nil {
+		if state, err := s.discardUnpublishedReview(); err == nil && state.Phase == "review-discarded" {
+			s.finish.Do(func() { close(s.done) })
+		}
+	}
+	_ = s.reviewOwner.Close()
+	s.reviewOwner = nil
+	return true
 }
 
 func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -372,6 +400,14 @@ func Run(ctx context.Context, args []string) error {
 	if config.ReviewDiscardSHA != "" && (!hexadecimal(config.ReviewDiscardSHA, 32) || config.InputSocket == "") {
 		return ErrInvalid
 	}
+	var reviewOwner *os.File
+	if config.ReviewDiscardSHA != "" {
+		reviewOwner, err = observeReviewLifetime(root)
+		if err != nil {
+			return err
+		}
+		defer reviewOwner.Close()
+	}
 	if err = exclusive(directory, "started", []byte(config.ID)); err != nil {
 		return ErrRetained
 	}
@@ -403,7 +439,7 @@ func Run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer listener.Close()
-	s := &supervisor{ctx: ctx, directory: directory, root: root, token: config.Token, reviewDiscardSHA: config.ReviewDiscardSHA, domain: domain, state: state, done: make(chan struct{}), save: func(state State) error { return writeState(directory, state) }}
+	s := &supervisor{ctx: ctx, directory: directory, root: root, token: config.Token, reviewDiscardSHA: config.ReviewDiscardSHA, reviewOwner: reviewOwner, domain: domain, state: state, done: make(chan struct{}), save: func(state State) error { return writeState(directory, state) }}
 	if config.InputSocket != "" {
 		inputListener, err := net.Listen("unix", config.InputSocket)
 		if err != nil {
@@ -426,14 +462,31 @@ func Run(ctx context.Context, args []string) error {
 	}}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
-	select {
-	case <-ctx.Done():
-	case <-s.done:
-	case err := <-served:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return err
+	var reviewTicker *time.Ticker
+	var reviewTick <-chan time.Time
+	if reviewOwner != nil {
+		reviewTicker = time.NewTicker(100 * time.Millisecond)
+		defer reviewTicker.Stop()
+		reviewTick = reviewTicker.C
+	}
+serve:
+	for {
+		select {
+		case <-ctx.Done():
+			break serve
+		case <-s.done:
+			break serve
+		case <-reviewTick:
+			if s.checkReviewOwner() {
+				reviewTicker.Stop()
+				reviewTick = nil
+			}
+		case err := <-served:
+			if !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return nil
 		}
-		return nil
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
