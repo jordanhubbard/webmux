@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -42,6 +43,10 @@ func (s *Server) withCoordinationAdmission(ctx context.Context, request int64, n
 	}
 	started := time.Now()
 	timing, err := s.sessions.WithCoordinationSnapshotTiming(apply)
+	if errors.Is(err, plane.ErrLedgerWriterBusy) {
+		// The scoped view will wait outside the broker and try a new snapshot.
+		return err
+	}
 	// The authority interval includes its locks and DB transaction.
 	var broker, projection, authority, release time.Duration
 	if !snapshot.IsZero() {

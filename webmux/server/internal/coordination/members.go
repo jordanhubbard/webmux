@@ -292,6 +292,17 @@ func (s *Service) AgentView(node, token string, inputs []MemberInput, after uint
 }
 
 func (s *Service) AgentViewContext(ctx context.Context, node, token string, inputs []MemberInput, after uint64, timing *AgentViewTiming) (View, error) {
+	return s.agentView(ctx, node, token, inputs, after, timing, false)
+}
+
+// TryAgentView returns ErrLedgerWriterBusy without changing the ledger when
+// another transaction is active. The caller can release its broker snapshot
+// before waiting and retry with current session and capability evidence.
+func (s *Service) TryAgentView(ctx context.Context, node, token string, inputs []MemberInput, after uint64, timing *AgentViewTiming) (View, error) {
+	return s.agentView(ctx, node, token, inputs, after, timing, true)
+}
+
+func (s *Service) agentView(ctx context.Context, node, token string, inputs []MemberInput, after uint64, timing *AgentViewTiming, nonblocking bool) (View, error) {
 	if err := ctx.Err(); err != nil {
 		return View{}, err
 	}
@@ -310,7 +321,11 @@ func (s *Service) AgentViewContext(ctx context.Context, node, token string, inpu
 	}
 	var view View
 	var admitted error
-	err = db.Update(func(tx *bolt.Tx) error {
+	update := db.Update
+	if nonblocking {
+		update = db.tryUpdate
+	}
+	err = update(func(tx *bolt.Tx) error {
 		if timing != nil {
 			observedTx = tx
 			entered = time.Now()
