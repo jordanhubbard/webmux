@@ -209,6 +209,25 @@ func (c *Client) State(ctx context.Context) (State, error) {
 	return state, nil
 }
 
+// VerifyWorkerExit requires a response from the original supervisor. Unlike a
+// previous-boot check, disk records alone cannot establish same-boot loss.
+func VerifyWorkerExit(ctx context.Context, ticket Ticket, spec executiondomain.Spec, binary string, domain executiondomain.Identity) (WorkerExit, error) {
+	retained, err := Lookup(ticket.Directory, spec, binary)
+	if err != nil || retained != ticket {
+		return WorkerExit{}, ErrRetained
+	}
+	c, err := Open(ticket)
+	if err != nil {
+		return WorkerExit{}, err
+	}
+	defer c.Close()
+	state, err := c.call(ctx, "GET", "/v1/worker-exited", nil)
+	if err != nil || state.Domain != domain || state.Phase != "running" || state.Binding != nil || state.InputFenced || state.Receipt != nil {
+		return WorkerExit{}, ErrRetained
+	}
+	return WorkerExit{ticket: ticket, domain: domain}, nil
+}
+
 // FenceInput drains acknowledged external RPCs before a native pause. It never
 // changes the worker goal or treats client disappearance as a successful drain.
 func (c *Client) FenceInput(ctx context.Context, binding Binding) (State, error) {

@@ -162,6 +162,29 @@ func (d *Domain) Identity() Identity {
 	return d.identity
 }
 
+// VerifyExited observes removal of the cgroup pinned while this worker was
+// alive. A missing pathname or an empty but reusable cgroup cannot prove loss.
+func (d *Domain) VerifyExited(ctx context.Context) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.events == nil || d.attempted || d.freezeRequested {
+		return ErrUncertain
+	}
+	boot, err := d.boot()
+	if err != nil || boot != d.identity.Boot {
+		return ErrIdentity
+	}
+	if _, err := readEvents(d.events); !errors.Is(err, syscall.ENODEV) {
+		return ErrUncertain
+	}
+	p, err := properties(ctx, d.run, d.identity.Unit)
+	if err != nil || p["InvocationID"] != d.identity.Invocation || p["ActiveState"] != "failed" || p["ControlGroup"] != "" ||
+		p["Transient"] != "yes" || p["KillMode"] != "control-group" || p["Restart"] != "no" {
+		return ErrUncertain
+	}
+	return nil
+}
+
 func readEvents(file *os.File) (map[string]string, error) {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, err

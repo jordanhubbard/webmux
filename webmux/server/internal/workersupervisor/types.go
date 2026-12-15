@@ -43,6 +43,17 @@ type Ticket struct {
 	Directory string `json:"-"`
 }
 
+// WorkerExit is an authenticated observation from the original live supervisor.
+// It confers no authority to recover a fenced handoff or to replay work.
+type WorkerExit struct {
+	ticket Ticket
+	domain executiondomain.Identity
+}
+
+func (p WorkerExit) Matches(ticket Ticket, domain executiondomain.Identity) bool {
+	return ticket.ID != "" && p.ticket == ticket && p.domain == domain
+}
+
 // State contains no command line, environment, native authentication or local
 // capability token. Receipt is exposed only after its durable write succeeds.
 type State struct {

@@ -25,15 +25,18 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 )
 
-// Run seed and reopen on consecutive boots of the same disposable Linux guest.
-// The real supervisor entry point is served by this package's TestMain.
+// Run seed and reopen on consecutive boots of a disposable Linux guest. Use
+// same-boot after killing only the original fixture worker with its supervisor
+// still running, or lost-supervisor after stopping both. The real supervisor
+// entry point is served by TestMain.
 func TestManagedReviewAcrossLinuxReboot(t *testing.T) {
 	phase := os.Getenv("WEBMUX_MANAGED_REVIEW_REBOOT")
 	if phase == "" {
 		t.Skip("two-boot disposable managed recovery fixture")
 	}
 	root, binary, digest := os.Getenv("WEBMUX_NATIVE_FIXTURE_ROOT"), os.Getenv("WEBMUX_CODEX_BINARY"), os.Getenv("WEBMUX_MANAGED_BINARY_SHA256")
-	if (phase != "seed" && phase != "reopen") || !filepath.IsAbs(root) || !filepath.IsAbs(binary) || len(digest) != 64 {
+	lostSupervisor := phase == "lost-supervisor"
+	if (phase != "seed" && phase != "reopen" && phase != "same-boot" && !lostSupervisor) || !filepath.IsAbs(root) || !filepath.IsAbs(binary) || len(digest) != 64 {
 		t.Fatal("expected an explicit phase, absolute private paths and pinned native executable")
 	}
 	activeControl := os.Getenv("WEBMUX_MANAGED_REVIEW_ACTIVE") == "1"
@@ -226,12 +229,16 @@ enabled = false
 		t.Fatal(err)
 	}
 	admin := responseToken(t, request(h, "POST", "/api/auth/login", `{"username":"owner","password":"managed-review-fixture-password"}`, ""))
-	if activeControl {
+	if activeControl || lostSupervisor {
 		for attempt := 0; attempt < 2; attempt++ {
 			reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
-			requireStatus(t, reply, http.StatusConflict)
-			if !strings.Contains(reply.Body.String(), "active or queued work") {
-				t.Fatal("recovery did not report the active goal refusal")
+			if lostSupervisor {
+				requireStatus(t, reply, http.StatusServiceUnavailable)
+			} else {
+				requireStatus(t, reply, http.StatusConflict)
+				if !strings.Contains(reply.Body.String(), "active or queued work") {
+					t.Fatal("recovery did not report the active goal refusal")
+				}
 			}
 		}
 		replacement := filepath.Join(filepath.Dir(seed.Claim.SupervisorDirectory), "review-"+seed.Claim.Revision()[:24])
@@ -250,7 +257,7 @@ enabled = false
 		if requests.Load() != 0 {
 			t.Fatal("refused recovery reached the model", requests.Load())
 		}
-		t.Log("active post-reboot recovery refused before supervisor launch; original pane and claim retained; zero inference requests")
+		t.Logf("recovery refused before supervisor launch; original pane and claim retained; zero inference requests in %s", phase)
 		return
 	}
 	coordinationGit(t, work, "remote", "set-url", "origin", "https://example.test/team/different.git")
@@ -270,8 +277,10 @@ enabled = false
 		}
 	}
 	claims, err := s.sessionCoord.service.ManagedExecutions("owner")
-	if err != nil || len(claims) != 1 || claims[0].Domain.Boot == seed.Claim.Domain.Boot || claims[0].Thread != seed.Claim.Thread || claims[0].Project != "" {
-		t.Fatal("one replacement was not registered on the new boot", err)
+	if err != nil || len(claims) != 1 || claims[0].Domain == seed.Claim.Domain ||
+		(claims[0].Domain.Boot == seed.Claim.Domain.Boot) != (phase == "same-boot") ||
+		claims[0].Thread != seed.Claim.Thread || claims[0].Project != "" {
+		t.Fatal("one replacement was not registered on the expected boot", err)
 	}
 	before, err := s.sessionCoord.service.ManagedReviewPredecessors(claims[0])
 	if err != nil || len(before) != 1 || before[0] != seed.Claim {
@@ -281,7 +290,7 @@ enabled = false
 	if requests.Load() != 0 {
 		t.Fatal("recovery reached the model", requests.Load())
 	}
-	t.Log("verified original repository, pane and thread; one unscoped worker after reboot and zero inference requests")
+	t.Logf("verified original repository, pane and thread; one unscoped replacement and zero inference requests in %s", phase)
 }
 
 type managedReviewBootReceipt struct {
