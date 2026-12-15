@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -296,6 +297,13 @@ func RunOpenCodeViewerStart(planPath string, command []string) error {
 }
 
 func runOpenCodeSnapshotStart(planPath string, command []string, gate *os.File) error {
+	gateConnect := len(command) != 0 && command[0] == "--gate-startup-connect"
+	if gateConnect {
+		if gate != os.Stdin {
+			return errOpenCodeStartupConnect
+		}
+		command = command[1:]
+	}
 	if len(command) < 2 || !filepath.IsAbs(command[0]) {
 		return fmt.Errorf("%w (native command)", errOpenCodeSnapshotIsolation)
 	}
@@ -306,7 +314,7 @@ func runOpenCodeSnapshotStart(planPath string, command []string, gate *os.File) 
 	data, err := io.ReadAll(io.LimitReader(file, openCodeSnapshotPlanLimit+1))
 	file.Close()
 	var records []openCodeStartupVerification
-	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &records) != nil || len(records) == 0 {
+	if err != nil || len(data) > openCodeSnapshotPlanLimit || json.Unmarshal(data, &records) != nil || len(records) == 0 && !gateConnect {
 		return fmt.Errorf("%w (invalid verification data)", errOpenCodeSnapshotIsolation)
 	}
 	inputs := make([]openCodeLocalInput, 0, len(records))
@@ -327,7 +335,13 @@ func runOpenCodeSnapshotStart(planPath string, command []string, gate *os.File) 
 		}
 	}
 	// EOF means the supervisor abandoned the sandbox.
-	if _, err := gate.Write([]byte{openCodeSnapshotReady}); err != nil {
+	if gateConnect {
+		runtime.LockOSThread()
+		// On failure leave this thread locked so the Go runtime retires it.
+		if err := sendOpenCodeConnectGate(gate); err != nil {
+			return err
+		}
+	} else if _, err := gate.Write([]byte{openCodeSnapshotReady}); err != nil {
 		return fmt.Errorf("%w (signal sandbox ready)", errOpenCodeSnapshotIsolation)
 	}
 	var grant [1]byte
@@ -493,7 +507,7 @@ func prepareOpenCodeNamespace(native *exec.Cmd, executable *os.File, plan *openC
 		}
 		return nil, nil, nil, err
 	}
-	if len(inputs) > 0 {
+	if len(inputs) > 0 || plan.GateStartupConnect {
 		fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, 0)
 		if err != nil {
 			return fail(err)
@@ -540,7 +554,7 @@ func prepareOpenCodeNamespace(native *exec.Cmd, executable *os.File, plan *openC
 		args = append(args, "--setenv", "OPENCODE_MODELS_PATH", catalog)
 	}
 	var selfPath string
-	if plan.Git.Executable != nil || len(inputs) > 0 {
+	if plan.Git.Executable != nil || len(inputs) > 0 || plan.GateStartupConnect {
 		// The descriptor refers to the running WebMux inode, even if the installed path changes.
 		self, err := os.Open("/proc/self/exe")
 		if err != nil {
@@ -644,7 +658,7 @@ func prepareOpenCodeNamespace(native *exec.Cmd, executable *os.File, plan *openC
 		extra = append(extra, image)
 	}
 	args = append(args, "--chdir", currentDirectory)
-	if len(inputs) == 0 {
+	if len(inputs) == 0 && !plan.GateStartupConnect {
 		if executable != nil {
 			args = append(args, "--argv0", native.Args[0])
 		}
@@ -671,7 +685,9 @@ func prepareOpenCodeNamespace(native *exec.Cmd, executable *os.File, plan *openC
 			// mount. Expose the view only through its intended paths.
 			args = append(args, "--tmpfs", filepath.Dir(view.state.Routes[0].Mount))
 			admission.prepare, admission.close, admission.exited = view.detach, view.close, view.done
-			admission.grantConfigWrites = view.grantConfigWrites
+			if plan.Git.ConfigWriteKey != "" {
+				admission.grantStartupEffects = view.grantConfigWrites
+			}
 			inputs = append(view.state.Inputs, slices.Collect(maps.Values(rootInputs))...)
 		}
 		start := filepath.Join(slot, "start")
@@ -688,7 +704,27 @@ func prepareOpenCodeNamespace(native *exec.Cmd, executable *os.File, plan *openC
 		if viewer {
 			mode = "--recovery-opencode-viewer-start"
 		}
-		args = append(args, "--remount-ro", "/", "--", start, mode, verification, nativePath, native.Args[0])
+		args = append(args, "--remount-ro", "/", "--", start, mode, verification)
+		if plan.GateStartupConnect {
+			connect := &openCodeConnectGate{done: make(chan struct{}), stop: make(chan struct{})}
+			admission.receiveReady = func() error { return connect.receive(gate) }
+			admission.connectExited = connect.done
+			closeView, grantWrites := admission.close, admission.grantStartupEffects
+			admission.close = func() {
+				close(connect.stop)
+				closeView()
+			}
+			admission.grantStartupEffects = func() error {
+				if grantWrites != nil {
+					if err := grantWrites(); err != nil {
+						return err
+					}
+				}
+				return connect.release()
+			}
+			args = append(args, "--gate-startup-connect")
+		}
+		args = append(args, nativePath, native.Args[0])
 	}
 	args = append(args, native.Args[1:]...)
 	protected := exec.Command(bwrap, args...)

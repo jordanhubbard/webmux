@@ -160,6 +160,10 @@ func RunOpenCodeSnapshotGuard() error {
 }
 
 func openCodeGuardLease(control []byte) *os.File {
+	return openCodeGuardFile(control, "opencode-conversation-lease")
+}
+
+func openCodeGuardFile(control []byte, name string) *os.File {
 	messages, err := unix.ParseSocketControlMessage(control)
 	if err != nil || len(messages) != 1 {
 		return nil
@@ -172,5 +176,5 @@ func openCodeGuardLease(control []byte) *os.File {
 		return nil
 	}
 	unix.CloseOnExec(descriptors[0])
-	return os.NewFile(uintptr(descriptors[0]), "opencode-conversation-lease")
+	return os.NewFile(uintptr(descriptors[0]), name)
 }

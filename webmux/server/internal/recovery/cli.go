@@ -395,11 +395,11 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			if err := openCodeAutomaticStartup(context.Background(), continuation.activity, continuation.snapshots); err != nil {
 				return err
 			}
-			// OpenCode runs Git to discover its worktree even when the user
-			// disables snapshots. Use the verified helper in either case.
-			if runtime.GOOS == "linux" && (protectedLaunch.Git.Executable != nil ||
-				len(continuation.snapshots) > 0 || len(protectedLaunch.ModelCatalog) > 0 || len(protectedLaunch.StartupInputs) > 0) {
+			// Every automatic Linux replacement needs the startup connection
+			// gate, including projects with no Git or snapshot inputs.
+			if runtime.GOOS == "linux" {
 				protectedLaunch.Files = continuation.snapshots
+				protectedLaunch.GateStartupConnect = true
 				if key != "" && len(protectedLaunch.Git.Local) != 0 {
 					protectedLaunch.Git.ConfigWriteKey = workSourceMAC(key, "open-code-git-config/v1")
 				}

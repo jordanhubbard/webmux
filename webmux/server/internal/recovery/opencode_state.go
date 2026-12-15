@@ -129,11 +129,12 @@ type openCodeGitConfigFiles struct {
 }
 
 type openCodeSnapshotLaunch struct {
-	Root          string
-	Files         map[string]openCodeSnapshotFiles
-	Git           openCodeGitConfigFiles
-	ModelCatalog  []byte
-	StartupInputs []openCodeLocalInput `json:",omitempty"`
+	Root               string
+	Files              map[string]openCodeSnapshotFiles
+	Git                openCodeGitConfigFiles
+	ModelCatalog       []byte
+	StartupInputs      []openCodeLocalInput `json:",omitempty"`
+	GateStartupConnect bool                 `json:",omitempty"`
 }
 
 func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {

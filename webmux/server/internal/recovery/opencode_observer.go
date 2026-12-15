@@ -76,18 +76,18 @@ func (w *openCodeStartup) Write(raw []byte) (int, error) {
 }
 
 type openCodeObserver struct {
-	generation string
-	password   string
-	base       string
-	session    string
-	directory  string
-	env        []string
-	owner      *os.File
-	configGate *os.File
-	done       <-chan struct{}
-	once       sync.Once
-	client     *http.Client
-	advice     *openCodeAdviceWatches
+	generation   string
+	password     string
+	base         string
+	session      string
+	directory    string
+	env          []string
+	owner        *os.File
+	startupGrant *os.File
+	done         <-chan struct{}
+	once         sync.Once
+	client       *http.Client
+	advice       *openCodeAdviceWatches
 }
 
 func (s OpenCodeStatus) valid() bool {
@@ -162,12 +162,14 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 }
 
 type openCodeSnapshotAdmission struct {
-	gate              *os.File
-	prepare           func() error
-	beforeGrant       func() error
-	grantConfigWrites func() error
-	close             func()
-	exited            <-chan struct{}
+	gate                *os.File
+	receiveReady        func() error
+	connectExited       <-chan struct{}
+	prepare             func() error
+	beforeGrant         func() error
+	grantStartupEffects func() error
+	close               func()
+	exited              <-chan struct{}
 }
 
 type openCodeBackendLaunch struct {
@@ -203,7 +205,7 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 		return nil, args, err
 	}
 	defer func() {
-		if o.configGate == nil {
+		if o.startupGrant == nil {
 			ready.Close()
 		}
 	}()
@@ -245,8 +247,9 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 		}
 	}
 	o.session = id
-	if backendLaunch != nil && backendLaunch.snapshots != nil && backendLaunch.snapshots.Git.ConfigWriteKey != "" {
-		o.configGate = ready
+	if backendLaunch != nil && backendLaunch.snapshots != nil &&
+		(backendLaunch.snapshots.Git.ConfigWriteKey != "" || backendLaunch.snapshots.GateStartupConnect) {
+		o.startupGrant = ready
 	}
 	launch := []string{"--server", o.base}
 	if !claimBeforeStart {
@@ -263,15 +266,15 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 const openCodeWaitForOwnerPrefix = "wait "
 const openCodeConfigWriteGrant byte = 2
 
-func (o *openCodeObserver) grantConfigWrites(ctx context.Context) error {
-	if o.configGate == nil {
+func (o *openCodeObserver) grantStartupEffects(ctx context.Context) error {
+	if o.startupGrant == nil {
 		return nil
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok || ctx.Err() != nil {
 		return errOpenCodeConversationOwner
 	}
-	if err := o.configGate.SetReadDeadline(deadline); err != nil {
+	if err := o.startupGrant.SetReadDeadline(deadline); err != nil {
 		return err
 	}
 	if err := o.owner.SetWriteDeadline(deadline); err != nil {
@@ -281,7 +284,7 @@ func (o *openCodeObserver) grantConfigWrites(ctx context.Context) error {
 		return err
 	}
 	var response [1]byte
-	if _, err := io.ReadFull(o.configGate, response[:]); err != nil || response[0] != openCodeConfigWriteGrant {
+	if _, err := io.ReadFull(o.startupGrant, response[:]); err != nil || response[0] != openCodeConfigWriteGrant {
 		return errOpenCodeConversationOwner
 	}
 	return nil
@@ -313,8 +316,8 @@ func (o *openCodeObserver) close() {
 			o.advice.close()
 		}
 		_ = o.owner.Close()
-		if o.configGate != nil {
-			o.configGate.Close()
+		if o.startupGrant != nil {
+			o.startupGrant.Close()
 		}
 		select {
 		case <-o.done:

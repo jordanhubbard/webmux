@@ -158,9 +158,9 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 		continuation.outcome = "refused"
 		return errOpenCodeSnapshotChanged
 	}
-	// Grant only the verified private backend, while the native task is
-	// still queued. A model tool can run before the wake reply returns.
-	if err := o.grantConfigWrites(ctx); err != nil {
+	// Release the startup restrictions for the verified backend while the
+	// task is still queued. The native wake can run a tool before replying.
+	if err := o.grantStartupEffects(ctx); err != nil {
 		continuation.outcome = "refused"
 		return err
 	}

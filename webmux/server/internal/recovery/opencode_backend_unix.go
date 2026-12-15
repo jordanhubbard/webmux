@@ -220,6 +220,7 @@ func RunOpenCodeBackend(args []string) error {
 	var releaseSnapshotMountFiles func()
 	var startup *openCodeSnapshotAdmission
 	var mountExited <-chan struct{}
+	var connectExited <-chan struct{}
 	if protectSnapshots {
 		cmd, releaseSnapshotMountFiles, startup, err = protectOpenCodeLaunch(cmd, executable)
 		if err != nil {
@@ -229,6 +230,7 @@ func RunOpenCodeBackend(args []string) error {
 			defer startup.gate.Close()
 			defer startup.close()
 			mountExited = startup.exited
+			connectExited = startup.connectExited
 		}
 	} else {
 		if err := pinOpenCodeCommand(cmd, executable); err != nil {
@@ -260,10 +262,10 @@ func RunOpenCodeBackend(args []string) error {
 		for waiting {
 			select {
 			case reply := <-grants:
-				if startup == nil || startup.grantConfigWrites == nil {
+				if startup == nil || startup.grantStartupEffects == nil {
 					reply <- errOpenCodeConversationOwner
 				} else {
-					reply <- startup.grantConfigWrites()
+					reply <- startup.grantStartupEffects()
 				}
 			case <-ownerExited:
 				waiting = false
@@ -272,6 +274,8 @@ func RunOpenCodeBackend(args []string) error {
 			case <-guardExited:
 				waiting = false
 			case <-mountExited:
+				waiting = false
+			case <-connectExited:
 				waiting = false
 			case <-signals:
 				waiting = false
@@ -294,6 +298,10 @@ func admitOpenCodeSnapshotStartup(startup *openCodeSnapshotAdmission, owner, bac
 	defer startup.gate.Close()
 	ready := make(chan bool, 1)
 	go func() {
+		if startup.receiveReady != nil {
+			ready <- startup.receiveReady() == nil
+			return
+		}
 		var state [1]byte
 		_, err := io.ReadFull(startup.gate, state[:])
 		ready <- err == nil && state[0] == openCodeSnapshotReady
