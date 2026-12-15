@@ -247,7 +247,34 @@ func testCoordinationRemoteMessageLostReply(t *testing.T, beforeCommit bool, ref
 	}
 	defer arrivals.Close()
 	operation := plane.Request{ID: "https-remote-handoff", Action: "message", Target: &target, Kind: "handoff", Text: "Remote inbox task: review ownership."}
-	response := request(p.agent, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
+	sender := p.agent
+	if beforeCommit && refusedReplays == 1 && os.Getenv("WEBMUX_SOURCE_TIMINGS") == "1" {
+		// Capture the original sender's Git witnesses for the native process trace.
+		// Serialize and log them after the request to keep logger I/O out of the deadline.
+		sender = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var mu sync.Mutex
+			events := make([]gitobserve.Event, 0, 64)
+			ctx := gitobserve.WithAdditionalTrace(r.Context(), func(event gitobserve.Event) {
+				mu.Lock()
+				defer mu.Unlock()
+				if len(events) < cap(events) {
+					events = append(events, event)
+				}
+			})
+			p.agent.ServeHTTP(w, r.WithContext(ctx))
+			mu.Lock()
+			defer mu.Unlock()
+			for _, event := range events {
+				encoded, err := json.Marshal(event)
+				if err != nil {
+					t.Error(err)
+					continue
+				}
+				t.Logf("REPOSITORY_GIT_TIMING %s", encoded)
+			}
+		})
+	}
+	response := request(sender, "POST", "/act", directoryJSON(operation), p.access[0].Capability)
 	requireStatus(t, response, 200)
 	var result plane.Result
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.Transport != "pending" {

@@ -157,6 +157,7 @@ jobs:
           $timings = @()
           $passes = @{
             TestRepositoryIdentityUsesMetadataAndRootsAcrossWorktrees = 0
+            TestCoordinationRemoteMessageAbsentWhileOriginalAdmissionHasOneRefusal = 0
             TestSourceExactCommitDirtyAndDetached = 0
             TestSourceUsesActualRepositoryAndAccount = 0
             TestSourceDoesNotFollowInheritedGitRouting = 0
@@ -175,7 +176,7 @@ jobs:
           if ($null -eq $testExit) { $testExit = 0 }
           @{ testExit = $testExit; sampleCount = $sampleCount; sampleExitCodes = $sampleExitCodes.ToArray(); originalTestPassCounts = $passes; timings = $timings } |
             ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$env:SOURCE_RECEIPTS/phases.json"
-          # All four original tests construct and validate real repositories.
+          # The recorded tests construct and validate real repositories.
           # Require all three batched witness commands, including independent roots.
           foreach ($test in $passes.Keys) {
             $phases = @($timings | Where-Object { $_.test -eq $test } | ForEach-Object { $_.timing.phase })
