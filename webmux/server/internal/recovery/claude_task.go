@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -27,8 +28,7 @@ const (
 // Pending observations provide a checkpoint without granting execution authority.
 func inspectClaudeTask(ctx context.Context, a Activity, previous *TaskCheckpoint) *TaskCheckpoint {
 	checkpoint := unknownTask(a, "provider-task-evidence-unavailable")
-	version, _, _ := strings.Cut(a.CLIVersion, " ")
-	if version != claudeTaskObservationVersion || a.NativeEvidence != "native-hook" || !ValidNativeID("claude", a.NativeSessionID) ||
+	if !claudeTaskHooksSupported(a.Platform, runtime.GOARCH, a.CLIVersion) || a.NativeEvidence != "native-hook" || !ValidNativeID("claude", a.NativeSessionID) ||
 		a.Configuration == nil || a.Configuration.Version != 2 || a.Configuration.Validate("claude") != nil ||
 		!filepath.IsAbs(a.Cwd) || !filepath.IsAbs(a.NativeStateFile) {
 		return checkpoint

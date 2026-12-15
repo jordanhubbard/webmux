@@ -10,7 +10,61 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
+
+// ScopeLocalWorkload moves only the tmux pane's shell helper into a new
+// scope before it starts the shell. The shared tmux process and other panes
+// retain their existing scope, and the helper retains its PTY and PID.
+func ScopeLocalWorkload() {
+	id := os.Getenv("WEBMUX_RECOVERY_SESSION")
+	if os.Getenv("WEBMUX_RECOVERY_LOCAL_WORKLOAD") != "1" || !nativeUUID.MatchString(id) {
+		return
+	}
+	runtimeDir := os.Getenv("XDG_RUNTIME_DIR")
+	if runtimeDir == "" {
+		runtimeDir = fmt.Sprintf("/run/user/%d", os.Getuid())
+	}
+	bus := filepath.Join(runtimeDir, "bus")
+	if info, err := os.Stat(bus); err != nil || info.Mode()&os.ModeSocket == 0 {
+		return
+	}
+	instance, err := NewInstance()
+	if err != nil {
+		return
+	}
+	unit := "webmux-terminal-" + id + "-" + instance + ".scope"
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, "busctl", "--address=unix:path="+bus, "call",
+		"org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
+		"StartTransientUnit", "ssa(sv)a(sa(sv))", unit, "fail", "4",
+		"PIDs", "au", "1", strconv.Itoa(os.Getpid()),
+		"KillMode", "s", "control-group", "TimeoutStopUSec", "t", "3000000",
+		"CollectMode", "s", "inactive-or-failed", "0")
+	if command.Run() != nil {
+		return
+	}
+	// A successful D-Bus response only queues the move. Wait for the kernel
+	// to publish membership before letting startup files launch children.
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		group, err := os.ReadFile("/proc/self/cgroup")
+		if err != nil {
+			return
+		}
+		if strings.HasSuffix(strings.TrimSpace(string(group)), "/"+unit) {
+			recordLinuxWorkload(id, os.Getenv("WEBMUX_RECOVERY_KEY"), unit)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
 
 // A daemonized tmux server otherwise remains in WebMux's service cgroup.
 // KillMode=mixed correctly cleans up the service, but would also kill its jobs.

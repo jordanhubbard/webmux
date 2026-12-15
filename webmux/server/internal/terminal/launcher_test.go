@@ -3,6 +3,7 @@ package terminal
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -312,6 +313,30 @@ func TestWindowsLocalUsesNativeProviderWithoutTmux(t *testing.T) {
 	r.RecoveryKey = ""
 	if _, err = p.build(r, "", "", ""); err == nil {
 		t.Fatal("accepted an unowned Windows local terminal")
+	}
+}
+
+func TestDurableLocalWorkloadDoesNotScopeRemoteOrUnownedShells(t *testing.T) {
+	const marker = "WEBMUX_RECOVERY_LOCAL_WORKLOAD=1"
+	p := testPlanner()
+	p.browserShell = "/resolved/webmux"
+	p.environment = append(p.environment, marker)
+	request := testRequest()
+	request.SessionID = "12345678-1234-4234-a234-123456789abc"
+	request.RecoveryKey = strings.Repeat("a", 32)
+	remote, err := p.build(request, "", "", "")
+	if err != nil || slices.Contains(remote.Env, marker) {
+		t.Fatalf("SSH inherited the local workload flag: %v", err)
+	}
+	request.Transport, request.Hostname, request.Username = "local", "localhost", ""
+	local, err := p.build(request, "", "", "")
+	if err != nil || !slices.Contains(local.Env, marker) {
+		t.Fatalf("durable local terminal did not request its workload scope: %v", err)
+	}
+	request.RecoveryKey = ""
+	unowned, err := p.build(request, "", "", "")
+	if err != nil || slices.Contains(unowned.Env, marker) {
+		t.Fatalf("shell without a recovery identity requested a workload scope: %v", err)
 	}
 }
 

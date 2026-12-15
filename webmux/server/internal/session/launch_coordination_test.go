@@ -156,6 +156,61 @@ func TestCoordinationProvisioningUsesFreshSerializedSnapshot(t *testing.T) {
 	}
 }
 
+func TestDeleteDuringLocalLaunchRetainsRegistration(t *testing.T) {
+	b, store, _ := fixture(t)
+	started := make(chan terminal.LaunchRequest, 1)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finishLaunch := func() { releaseOnce.Do(func() { close(release) }) }
+	defer finishLaunch()
+	provider := fake()
+	b.launch = func(req terminal.LaunchRequest, _ string) (process, error) {
+		started <- req
+		<-release
+		return provider, nil
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := b.Create("owner", CreateRequest{Hostname: "localhost", Transport: "local"})
+		result <- err
+	}()
+
+	var req terminal.LaunchRequest
+	select {
+	case req = <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("local launch did not start")
+	}
+	if err := b.Delete("other", req.SessionID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("foreign delete returned %v", err)
+	}
+	if err := b.Delete("owner", req.SessionID); !errors.Is(err, ErrRecoveryConflict) {
+		t.Errorf("delete during the local launch returned %v", err)
+	}
+	finishLaunch()
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("local launch lost its original registration: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("local launch did not return")
+	}
+	var saved document
+	if err := store.ReadSessions(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Sessions) != 1 || saved.Sessions[0].ID != req.SessionID ||
+		req.RecoveryKey == "" || saved.Sessions[0].RecoveryKey != req.RecoveryKey {
+		t.Fatal("local provider lost its saved registration or key")
+	}
+	select {
+	case <-provider.done:
+		t.Fatal("the rejected delete closed the provider")
+	default:
+	}
+}
+
 func TestPendingTerminalLaunchCannotSurviveDeletionOrShutdown(t *testing.T) {
 	for _, shutdown := range []bool{false, true} {
 		name := "delete"

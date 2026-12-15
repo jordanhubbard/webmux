@@ -4,7 +4,9 @@ package workersupervisor
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,20 +31,22 @@ type lifetime interface {
 }
 
 type supervisor struct {
-	input      *nativeInputProxy
-	mu         sync.Mutex
-	ctx        context.Context
-	directory  string
-	root       *os.Root
-	token      string
-	domain     lifetime
-	state      State
-	dirty      bool
-	stopIssued bool
-	pending    *executiondomain.StopReceipt
-	save       func(State) error
-	done       chan struct{}
-	finish     sync.Once
+	input            *nativeInputProxy
+	mu               sync.Mutex
+	ctx              context.Context
+	directory        string
+	root             *os.Root
+	token            string
+	reviewDiscardSHA string
+	reviewOwner      *os.File
+	domain           lifetime
+	state            State
+	dirty            bool
+	stopIssued       bool
+	pending          *executiondomain.StopReceipt
+	save             func(State) error
+	done             chan struct{}
+	finish           sync.Once
 }
 
 type peerKey struct{}
@@ -236,6 +240,65 @@ func (s *supervisor) operation(action string, in request) (State, error) {
 	}
 }
 
+func (s *supervisor) discardReview(key string) (State, error) {
+	digest := sha256.Sum256([]byte(key))
+	if !hexadecimal(key, 16) || subtle.ConstantTimeCompare([]byte(s.reviewDiscardSHA), []byte(hex.EncodeToString(digest[:]))) != 1 {
+		return State{}, ErrInvalid
+	}
+	return s.discardUnpublishedReview()
+}
+
+func (s *supervisor) discardUnpublishedReview() (State, error) {
+	if s.state.Phase == "review-discarded" {
+		return s.snapshot()
+	}
+	if s.reviewOwner == nil || s.dirty || s.stopIssued || s.state.Phase != "running" || s.state.Binding != nil || s.state.InputFenced || s.state.Receipt != nil {
+		return State{}, ErrRetained
+	}
+	info, err := s.reviewOwner.Stat()
+	if err != nil || info.Size() != 0 {
+		return State{}, ErrRetained
+	}
+	s.state.Phase = "review-discard-pending"
+	if err := s.persist(); err != nil {
+		return State{}, err
+	}
+	s.stopIssued = true
+	ctx, cancel := context.WithTimeout(s.ctx, 12*time.Second)
+	defer cancel()
+	receipt, err := s.domain.Stop(ctx)
+	if err != nil || receipt.Source != s.state.Domain || receipt.VerifiedAt.IsZero() {
+		s.state.Phase = "review-discard-uncertain"
+		_ = s.persist()
+		return State{}, ErrRetained
+	}
+	s.state.Receipt = &receipt
+	s.state.Phase = "review-discarded"
+	if err := s.persist(); err != nil {
+		return State{}, err
+	}
+	return s.state, nil
+}
+
+// checkReviewOwner stops checking after acquiring the controller's lock. The
+// same descriptor then distinguishes a provisional review from publication.
+func (s *supervisor) checkReviewOwner() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := unix.Flock(int(s.reviewOwner.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+	if errors.Is(err, unix.EWOULDBLOCK) || errors.Is(err, unix.EINTR) {
+		return false
+	}
+	if err == nil {
+		if state, err := s.discardUnpublishedReview(); err == nil && state.Phase == "review-discarded" {
+			s.finish.Do(func() { close(s.done) })
+		}
+	}
+	_ = s.reviewOwner.Close()
+	s.reviewOwner = nil
+	return true
+}
+
 func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	values := r.Header.Values("Authorization")
@@ -255,6 +318,14 @@ func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		state, err = s.snapshot()
 	} else if r.Method == "GET" && r.URL.Path == "/v1/worker-exited" {
 		state, err = s.workerExited(r.Context())
+	} else if r.Method == "POST" && r.URL.Path == "/v1/discard-review" {
+		var input reviewDiscardRequest
+		raw, readErr := io.ReadAll(io.LimitReader(r.Body, 1025))
+		if readErr != nil || len(raw) > 1024 || decode(raw, &input) != nil {
+			http.Error(w, "invalid request", 400)
+			return
+		}
+		state, err = s.discardReview(input.Key)
 	} else if r.Method == "POST" {
 		in := request{}
 		raw, readErr := io.ReadAll(io.LimitReader(r.Body, (16<<10)+1))
@@ -289,7 +360,7 @@ func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(state)
-	if state.Phase == "stopped" {
+	if state.Phase == "stopped" || state.Phase == "review-discarded" {
 		s.finish.Do(func() { close(s.done) })
 	}
 }
@@ -326,6 +397,17 @@ func Run(ctx context.Context, args []string) error {
 	if config.InputSocket != "" && (!validInputSocket(config.InputSocket) || nativeTarget(config.Spec) == "" || config.InputSocket == nativeTarget(config.Spec)) {
 		return ErrInvalid
 	}
+	if config.ReviewDiscardSHA != "" && (!hexadecimal(config.ReviewDiscardSHA, 32) || config.InputSocket == "") {
+		return ErrInvalid
+	}
+	var reviewOwner *os.File
+	if config.ReviewDiscardSHA != "" {
+		reviewOwner, err = observeReviewLifetime(root)
+		if err != nil {
+			return err
+		}
+		defer reviewOwner.Close()
+	}
 	if err = exclusive(directory, "started", []byte(config.ID)); err != nil {
 		return ErrRetained
 	}
@@ -357,7 +439,7 @@ func Run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer listener.Close()
-	s := &supervisor{ctx: ctx, directory: directory, root: root, token: config.Token, domain: domain, state: state, done: make(chan struct{}), save: func(state State) error { return writeState(directory, state) }}
+	s := &supervisor{ctx: ctx, directory: directory, root: root, token: config.Token, reviewDiscardSHA: config.ReviewDiscardSHA, reviewOwner: reviewOwner, domain: domain, state: state, done: make(chan struct{}), save: func(state State) error { return writeState(directory, state) }}
 	if config.InputSocket != "" {
 		inputListener, err := net.Listen("unix", config.InputSocket)
 		if err != nil {
@@ -380,14 +462,31 @@ func Run(ctx context.Context, args []string) error {
 	}}
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
-	select {
-	case <-ctx.Done():
-	case <-s.done:
-	case err := <-served:
-		if !errors.Is(err, http.ErrServerClosed) {
-			return err
+	var reviewTicker *time.Ticker
+	var reviewTick <-chan time.Time
+	if reviewOwner != nil {
+		reviewTicker = time.NewTicker(100 * time.Millisecond)
+		defer reviewTicker.Stop()
+		reviewTick = reviewTicker.C
+	}
+serve:
+	for {
+		select {
+		case <-ctx.Done():
+			break serve
+		case <-s.done:
+			break serve
+		case <-reviewTick:
+			if s.checkReviewOwner() {
+				reviewTicker.Stop()
+				reviewTick = nil
+			}
+		case err := <-served:
+			if !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return nil
 		}
-		return nil
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

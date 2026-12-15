@@ -771,7 +771,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	localWork := r.URL.Path == "/work" || r.URL.Path == "/report"
-	if !localWork {
+	refreshBindings := func(snapshots []session.Session) {
 		// Resolve the caller first, then its same-account peers. Two ordinary
 		// agents can discover each other before the first background maintenance tick.
 		own := []session.Session{}
@@ -794,6 +794,9 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		s.traceCoordinationInspectionResult(inspect, started.UnixNano(), ref, own)
 		cancel()
 		phase("bindings-end")
+	}
+	if !localWork {
+		refreshBindings(snapshots)
 	}
 	var operation plane.Request
 	after := uint64(0)
@@ -826,21 +829,24 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var route *plane.RemoteRoute
-	if operation.Action == "message" && operation.Target != nil && operation.Target.Node != node {
-		phase("message-inputs-begin")
-		inputs := s.coordinationInputs(node, snapshots)
-		phase("message-inputs-end")
-		phase("message-route-begin")
-		route = s.coordinationMessageRoute(r.Context(), started.UnixNano(), ref, *operation.Target, inputs)
-		phase("message-route-end")
-	}
-	if target, shared := plane.ReservationTarget(operation); shared && target != node {
-		route = s.coordinationReservationRoute(ref, operation, s.coordinationInputs(node, snapshots))
-	}
 	var peers []plane.ClaimPeer
-	if operation.Action == "claim" {
-		peers = s.coordinationClaimPeers(ref.Owner, s.coordinationInputs(node, snapshots))
+	preparePeerAdmission := func(snapshots []session.Session) {
+		if operation.Action == "message" && operation.Target != nil && operation.Target.Node != node {
+			phase("message-inputs-begin")
+			inputs := s.coordinationInputs(node, snapshots)
+			phase("message-inputs-end")
+			phase("message-route-begin")
+			route = s.coordinationMessageRoute(r.Context(), started.UnixNano(), ref, *operation.Target, inputs)
+			phase("message-route-end")
+		}
+		if target, shared := plane.ReservationTarget(operation); shared && target != node {
+			route = s.coordinationReservationRoute(ref, operation, s.coordinationInputs(node, snapshots))
+		}
+		if operation.Action == "claim" {
+			peers = s.coordinationClaimPeers(ref.Owner, s.coordinationInputs(node, snapshots))
+		}
 	}
+	preparePeerAdmission(snapshots)
 	var response any
 	var ledger *plane.AgentViewTiming
 	var callerProjection coordinationCallerProjection
@@ -848,7 +854,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	traceLedger := trace != "" && debug
 	traceClaim := operation.Action == "claim" && debug
 	phase("admission-begin")
-	err = s.withCoordinationAdmission(context.WithValue(r.Context(), coordinationAdmissionCorrelationKey{}, trace), started.UnixNano(), node, func(inputs []plane.MemberInput) error {
+	admit := func(inputs []plane.MemberInput) error {
 		if r.Method == "GET" {
 			if localWork {
 				view, e := s.sessionCoord.service.LocalWork(node, token, inputs, after)
@@ -858,17 +864,43 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 			if traceLedger {
 				ledger = &plane.AgentViewTiming{}
 			}
-			view, e := s.sessionCoord.service.AgentViewContext(r.Context(), node, token, inputs, after, ledger)
+			view, e := s.sessionCoord.service.TryAgentView(r.Context(), node, token, inputs, after, ledger)
 			response = view
 			return e
 		}
 		if traceClaim {
 			callerProjection = inspectCallerProjection(inputs, ref)
 		}
-		result, e := s.sessionCoord.service.ExecuteWithPeers(node, token, inputs, operation, route, peers)
+		result, e := s.sessionCoord.service.TryExecuteWithPeers(r.Context(), node, token, inputs, operation, route, peers)
 		response = result
 		return e
-	}, trace)
+	}
+	admissionContext := context.WithValue(r.Context(), coordinationAdmissionCorrelationKey{}, trace)
+	for {
+		err = s.withCoordinationAdmission(admissionContext, started.UnixNano(), node, admit, trace)
+		if !errors.Is(err, plane.ErrLedgerWriterBusy) {
+			break
+		}
+		if err = s.sessionCoord.service.WaitForLedgerWriter(r.Context()); err != nil {
+			break
+		}
+		if r.Method == "POST" {
+			// Refresh execution and repository evidence before resolving a new peer route.
+			if managed {
+				if err = s.verifyManagedAgentRequest(r, node, ref); err != nil {
+					break
+				}
+			}
+			snapshots, err = s.coordinationSnapshots()
+			if err != nil {
+				break
+			}
+			if !localWork {
+				refreshBindings(snapshots)
+			}
+			preparePeerAdmission(snapshots)
+		}
+	}
 	phase("admission-end")
 	if result, ok := response.(plane.Result); traceClaim && ok && result.Status == "project-unavailable" {
 		s.logger.DebugContext(r.Context(), "coordination claim admission refused without project", "request", started.UnixNano(), "trace", trace,

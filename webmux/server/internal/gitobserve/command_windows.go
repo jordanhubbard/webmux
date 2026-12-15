@@ -146,11 +146,22 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 
 	copies := streams.copyOutput()
 	var accounting *WindowsJobAccounting
+	var timing WindowsWaitTiming
 	closeJob := sync.OnceFunc(func() {
-		if trace != nil {
-			accounting = readGitJobAccounting(job)
+		if trace == nil {
+			_ = windows.CloseHandle(job)
+			return
 		}
+		started := time.Now()
+		if deadline, ok := ctx.Deadline(); ok && !started.Before(deadline) {
+			elapsed := started.Sub(deadline)
+			timing.DeadlineToJobClose = &elapsed
+		}
+		accounting = readGitJobAccounting(job)
+		closing := time.Now()
+		timing.JobAccounting = closing.Sub(started)
 		_ = windows.CloseHandle(job)
+		timing.JobHandleClose = time.Since(closing)
 	})
 	stopWatching := context.AfterFunc(ctx, closeJob)
 	// Parallel witnesses may be joined in a different order than they exit.
@@ -174,13 +185,12 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 		closeJob()
 		if trace != nil {
 			trace.WindowsJob = accounting
-			trace.WindowsWait = &WindowsWaitTiming{
-				OutputDrain: outputDrained.Sub(exitObserved),
-				JobCleanup:  time.Since(outputDrained),
-			}
+			timing.OutputDrain = outputDrained.Sub(exitObserved)
+			timing.JobCleanup = time.Since(outputDrained)
 			if process := windowsProcessTiming(state, exitObserved); process != nil {
-				trace.WindowsWait.ExitObservedAfter = &process.AfterExit
+				timing.ExitObservedAfter = &process.AfterExit
 			}
+			trace.WindowsWait = &timing
 		}
 		err := waitErr
 		if err == nil {

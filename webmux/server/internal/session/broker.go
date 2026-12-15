@@ -136,6 +136,7 @@ type Broker struct {
 	localOwnerScope    string
 	stopLocal          terminal.LocalOwnerOperation
 	inspectLocal       terminal.LocalOwnerOperation
+	linuxLocalRPC      func(context.Context, recovery.RPCRequest) recovery.RPCResponse
 	controlDir         string
 	mu                 sync.Mutex
 	store              *storage.Store
@@ -186,6 +187,9 @@ func New(store *storage.Store, logger *slog.Logger) (*Broker, error) {
 	}
 	broker.controlDir = controlDir
 	broker.localOwners = runtime.GOOS == "windows"
+	if runtime.GOOS == "linux" {
+		broker.linuxLocalRPC = recovery.HostRPC
+	}
 	if broker.localOwners {
 		broker.localOwnerScope, _ = terminal.LocalExecutionScope()
 	}
@@ -475,10 +479,11 @@ func (b *Broker) createLocked(owner string, request CreateRequest, id, originalA
 	}
 	// A failed launch is a created session in state=error, matching the browser's
 	// reconnect flow. The transient password is never copied into session state.
-	if b.localOwners && ordinaryLocal(e.value) {
+	durableLocal := ordinaryLocal(e.value)
+	if durableLocal {
 		// The durable provider outlives a viewer Close. Bank its recovery key
 		// before launch so a failed post-launch save cannot orphan its job.
-		if b.localOwnerScope == "" {
+		if b.localOwners && b.localOwnerScope == "" {
 			delete(b.entries, id)
 			b.order = b.order[:len(b.order)-1]
 			return Session{}, invalid("the Windows execution host/account cannot be verified; no local job was started")
@@ -490,8 +495,10 @@ func (b *Broker) createLocked(owner string, request CreateRequest, id, originalA
 			return Session{}, keyErr
 		}
 		e.value.RecoveryKey = key
-		e.value.LocalScope = b.localOwnerScope
-		e.value.LocalOwnerManaged, e.value.LocalOwnerAvailable = true, true
+		if b.localOwners {
+			e.value.LocalScope = b.localOwnerScope
+			e.value.LocalOwnerManaged, e.value.LocalOwnerAvailable = true, true
+		}
 		if err := b.persistLocked(); err != nil {
 			delete(b.entries, id)
 			b.order = b.order[:len(b.order)-1]
@@ -506,7 +513,7 @@ func (b *Broker) createLocked(owner string, request CreateRequest, id, originalA
 		return Session{}, ErrNotFound
 	}
 	if err := b.persistLocked(); err != nil {
-		if e.value.LocalOwnerManaged {
+		if durableLocal {
 			// The pre-launch entry/key remains recoverable on disk. Keep its
 			// live in-memory identity too; Close would only detach the viewer.
 			return e.value.clone(), err
@@ -558,16 +565,24 @@ func (b *Broker) startWithTranscriptLocked(e *entry, password, initial string, t
 		}
 		e.value.LocalOwnerManaged, e.value.LocalOwnerAvailable = true, true
 	}
+	bankLegacyLocalKey := false
 	if e.value.RecoveryKey == "" {
 		key, err := recovery.NewInstance()
 		if err != nil {
 			return err
 		}
 		e.value.RecoveryKey = key
+		bankLegacyLocalKey = ordinaryLocal(e.value) && !e.value.LocalOwnerManaged
 	}
-	if e.value.LocalOwnerManaged && b.localOwners {
+	prepareLocalOwner := e.value.LocalOwnerManaged && b.localOwners
+	if prepareLocalOwner {
 		e.value.LocalScope = b.localOwnerScope
+	}
+	if prepareLocalOwner || bankLegacyLocalKey {
 		if err := b.persistLocked(); err != nil {
+			if bankLegacyLocalKey {
+				e.value.RecoveryKey = ""
+			}
 			e.value.State = "error"
 			e.value.UpdatedAt = now()
 			return err
@@ -983,6 +998,18 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 			b.mu.Unlock()
 			return ErrWindowKeepsSession
 		}
+	}
+	// A local launch can create a durable provider before publishing its
+	// attaching process. Closing that late client would leave no saved owner.
+	if ordinaryLocal(e.value) && e.launchDone != nil {
+		b.mu.Unlock()
+		return fmt.Errorf("%w: the local terminal is still starting", ErrRecoveryConflict)
+	}
+	if ordinaryLocal(e.value) && !e.value.LocalOwnerManaged &&
+		(b.linuxLocalRPC != nil || e.value.LocalStop != nil && e.value.LocalStop.LinuxSelection != "") &&
+		(e.value.LocalStop == nil || e.value.LocalStop.LinuxSelection == "" || e.value.LocalStop.Outcome != "stopped") {
+		b.mu.Unlock()
+		return ErrLocalStopRequired
 	}
 	if ordinaryLocal(e.value) && e.value.LocalOwnerManaged && (e.value.LocalStop == nil || e.value.LocalStop.Outcome != "stopped" || e.value.LocalOwner == nil || e.value.LocalStop.Target != *e.value.LocalOwner) {
 		b.mu.Unlock()

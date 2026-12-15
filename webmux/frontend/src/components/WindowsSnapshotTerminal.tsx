@@ -37,6 +37,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
   onTranscriptChange,
   onOpenLink,
   onProgramStatus,
+  onRecoveryStatus,
   consumeHandoff,
 }: TerminalProps & { consumeHandoff?: () => RendererHandoff }, ref) {
   const onInitialViewRef = useRef(onInitialView); onInitialViewRef.current = onInitialView;
@@ -197,6 +198,8 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
   const onBellRef = useRef(onBell);
   const onProgramStatusRef = useRef(onProgramStatus);
   useEffect(() => { onProgramStatusRef.current = onProgramStatus; }, [onProgramStatus]);
+  const onRecoveryStatusRef = useRef(onRecoveryStatus);
+  useEffect(() => { onRecoveryStatusRef.current = onRecoveryStatus; }, [onRecoveryStatus]);
   useEffect(() => { onStateChangeRef.current = onStateChange; }, [onStateChange]);
   useEffect(() => { onViewerUpdateRef.current = onViewerUpdate; }, [onViewerUpdate]);
   useEffect(() => { onFocusGainedRef.current = onFocusGained; }, [onFocusGained]);
@@ -268,6 +271,9 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
         if (typeof msg.transcript_enabled === 'boolean') setTranscriptEnabled(msg.transcript_enabled);
         break;
       case 'recovery_status':
+        if (msg.recovery) onRecoveryStatusRef.current?.(msg.recovery);
+        if (msg.message) setInputError(msg.message);
+        break;
       case 'input_error':
         if (msg.message) setInputError(msg.message);
         break;

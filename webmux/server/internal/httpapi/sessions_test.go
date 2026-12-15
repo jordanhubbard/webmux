@@ -75,7 +75,44 @@ func TestSessionHTTPOwnershipAndPatchPrecedence(t *testing.T) {
 	requireStatus(t, request(handler, "PATCH", path, `{"row":-1,"col":0}`, owner), 400)
 	requireStatus(t, request(handler, "PATCH", path, `{"row":1.5,"col":0}`, owner), 400)
 	requireStatus(t, request(handler, "PATCH", path, `{"title":" renamed "}`, owner), 200)
-	requireStatus(t, request(handler, "POST", path+"/reconnect", `{}`, owner), 500)
+	requireStatus(t, request(handler, "POST", path+"/reconnect", `{}`, owner), 400)
 	requireStatus(t, request(handler, "DELETE", path, "", owner), 204)
 	requireStatus(t, request(handler, "GET", path, "", owner), 404)
+}
+
+func TestRecoverPersistedExecWithoutLaunchCommand(t *testing.T) {
+	t.Setenv("WEBMUX_EXEC_COMMAND", "")
+	s, handler := fixture(t, "local")
+	owner := responseToken(t, request(handler, "POST", "/api/auth/bootstrap", `{"username":"owner","password":"owner-password"}`, ""))
+	id := "11111111-1111-4111-8111-111111111111"
+	if err := s.sessions.Close(); err != nil {
+		t.Fatal(err)
+	}
+	saved := session.Session{
+		ID: id, Owner: "owner", Kind: "terminal", Transport: "exec", Hostname: "127.0.0.1",
+		Username: "console", Port: 22, Cols: 80, Rows: 24, State: "error", Persistent: true,
+	}
+	if err := s.store.WriteSessions(map[string][]session.Session{"sessions": {saved}}); err != nil {
+		t.Fatal(err)
+	}
+	broker, err := session.New(s.store, s.logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.sessions = broker
+	if err := s.RestoreSessions(); err != nil {
+		t.Fatal(err)
+	}
+
+	path := "/api/sessions/" + id
+	reply := request(handler, "POST", path+"/reconnect", `{"onlyIfInactive":true}`, owner)
+	requireStatus(t, reply, 400)
+	if !strings.Contains(reply.Body.String(), "No launch command is saved for this terminal") ||
+		!strings.Contains(reply.Body.String(), "WEBMUX_EXEC_COMMAND") {
+		t.Fatalf("missing launch configuration explanation: %s", reply.Body.String())
+	}
+	retained, err := s.sessions.Get("owner", id)
+	if err != nil || !retained.Persistent || retained.State != "error" || retained.ExecCommand != "" || len(retained.ExecArgv) != 0 {
+		t.Fatalf("original session changed after failed recovery: %+v, %v", retained, err)
+	}
 }

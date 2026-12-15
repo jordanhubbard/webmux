@@ -50,6 +50,9 @@ func ensureProvider(ctx context.Context, id, key, helper string) (Event, error) 
 	session := "webmux-" + id
 	provider := Event{Kind: "provider", Mode: "ready", Platform: runtime.GOOS, Helper: helper}
 	_, err = updateHostState(id, key, false, func(state *HostState) error {
+		if state.LinuxStop != nil {
+			return errors.New("this local terminal has a saved stop request")
+		}
 		probe := exec.CommandContext(ctx, tmux, "has-session", "-t", "="+session)
 		probe.Env = environment
 		if probe.Run() == nil {
@@ -74,6 +77,11 @@ func ensureProvider(ctx context.Context, id, key, helper string) (Event, error) 
 			browserControl = "1"
 		}
 		args = append(args, "-e", quote("WEBMUX_BROWSER_CONTROL="+browserControl))
+		localWorkload := "0"
+		if os.Getenv("WEBMUX_RECOVERY_LOCAL_WORKLOAD") == "1" {
+			localWorkload = "1"
+		}
+		args = append(args, "-e", quote("WEBMUX_RECOVERY_LOCAL_WORKLOAD="+localWorkload))
 		// A shared tmux server may retain another pane's coordination locations.
 		// Resolve this pane through its own recovery identity, never inherited FILE.
 		args = append(args, "-e", quote("WEBMUX_COORDINATION_FILE="), "-e", quote("WEBMUX_COORDINATION_EXPECTED_SESSION="+id), "-e", quote("WEBMUX_COORDINATION_CLI="+helper), "-e", quote("WEBMUX_COORDINATION_CACHE_HOME="+os.Getenv("WEBMUX_COORDINATION_CACHE_HOME")))

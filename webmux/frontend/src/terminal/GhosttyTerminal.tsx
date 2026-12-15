@@ -102,6 +102,7 @@ export interface TerminalProps {
   onTranscriptChange?: (enabled: boolean) => void;
   onOpenLink?: (url: string, requestId?: string) => void;
   onProgramStatus?: (msg: WebSocketMessage) => void;
+  onRecoveryStatus?: (recovery: NonNullable<WebSocketMessage['recovery']>) => void;
 }
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -212,6 +213,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     onTranscriptChange,
     onOpenLink,
     onProgramStatus,
+    onRecoveryStatus,
     onRendererUnsupported,
   },
   ref,
@@ -267,6 +269,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
   const onBellRef = useRef(onBell); onBellRef.current = onBell;
   const onOpenLinkRef = useRef(onOpenLink); onOpenLinkRef.current = onOpenLink;
   const onProgramStatusRef = useRef(onProgramStatus); onProgramStatusRef.current = onProgramStatus;
+  const onRecoveryStatusRef = useRef(onRecoveryStatus); onRecoveryStatusRef.current = onRecoveryStatus;
   const themeRef = useRef<TerminalTheme>({ ...DEFAULT_TERMINAL_THEME, ...(theme || {}) });
   themeRef.current = { ...DEFAULT_TERMINAL_THEME, ...(theme || {}) };
 
@@ -695,6 +698,9 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
         if (typeof msg.transcript_enabled === 'boolean') setTranscriptEnabled(msg.transcript_enabled);
         break;
       case 'recovery_status':
+        if (msg.recovery) onRecoveryStatusRef.current?.(msg.recovery);
+        if (msg.message) setInputError(msg.message);
+        break;
       case 'input_error':
         if (msg.message) setInputError(msg.message);
         break;

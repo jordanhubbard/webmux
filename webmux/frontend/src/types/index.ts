@@ -26,10 +26,11 @@ export interface ProgramStatus {
 export interface Session {
   managed_thread?: string;
   program_status?: ProgramStatus;
-  recovery?: Pick<NonNullable<SessionRecovery['state']>, 'pending' | 'disposition'>;
+  recovery?: Pick<NonNullable<SessionRecovery['state']>, 'pending' | 'disposition'> &
+    Partial<Pick<NonNullable<SessionRecovery['state']>, 'revision'>>;
 	local_lifecycle?: {
 	  contract: 'webmux-local-provider-lifecycle/v1';
-	  state: 'running' | 'unavailable' | 'requested' | 'uncertain' | 'stopped';
+	  state: 'review' | 'running' | 'unavailable' | 'requested' | 'uncertain' | 'stopped';
 	  selection?: string;
 	  operation_id?: string;
 	};
@@ -182,6 +183,7 @@ export interface WebSocketMessage {
   cols?: number;
   rows?: number;
   state?: ConnectionState | ProgramState;
+  recovery?: Session['recovery'];
   viewer_id?: string;
   viewer_count?: number;
   focus_owner?: string;

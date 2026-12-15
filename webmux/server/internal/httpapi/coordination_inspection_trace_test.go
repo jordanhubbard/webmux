@@ -137,11 +137,16 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 							t.Fatal("invalid Windows wait timing")
 						}
 						want := map[string]time.Duration{
-							"output_drain_ns": wait.OutputDrain,
-							"job_cleanup_ns":  wait.JobCleanup,
+							"output_drain_ns":     wait.OutputDrain,
+							"job_cleanup_ns":      wait.JobCleanup,
+							"job_accounting_ns":   wait.JobAccounting,
+							"job_handle_close_ns": wait.JobHandleClose,
 						}
 						if wait.ExitObservedAfter != nil {
 							want["exit_observed_after_ns"] = *wait.ExitObservedAfter
+						}
+						if wait.DeadlineToJobClose != nil {
+							want["deadline_to_job_close_ns"] = *wait.DeadlineToJobClose
 						}
 						if len(fields) != len(want) {
 							t.Fatal("unexpected Windows wait timing fields")

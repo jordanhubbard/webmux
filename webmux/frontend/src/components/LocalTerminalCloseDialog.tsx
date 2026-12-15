@@ -21,7 +21,7 @@ export function LocalTerminalCloseDialog({ session, onClose, onChanged }: {
   const [error, setError] = useState('');
   useEffect(() => {
     let disposed = false;
-    api.getSession(session.id).then(value => {
+    api.getSession(session.id, true).then(value => {
       if (disposed) return;
       setReviewed(value);
       const lifecycle = value.local_lifecycle;

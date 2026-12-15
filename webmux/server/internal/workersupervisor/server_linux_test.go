@@ -55,6 +55,94 @@ func (*fakeLifetime) Close() error { return nil }
 
 func digest(raw []byte) string { value := sha256.Sum256(raw); return hex.EncodeToString(value[:]) }
 
+func TestDiscardUnpublishedReviewRequiresItsLaunchCapability(t *testing.T) {
+	s, domain, binding, events := supervisorFixture(t)
+	key := strings.Repeat("a", 32)
+	if _, err := s.discardReview(key); !errors.Is(err, ErrInvalid) {
+		t.Fatal("an ordinary worker accepted review discard", err)
+	}
+	s.reviewDiscardSHA = digest([]byte(key))
+	bindReviewLifetime(t, s)
+	if _, err := s.discardReview(strings.Repeat("b", 32)); !errors.Is(err, ErrInvalid) {
+		t.Fatal("a foreign capability accepted review discard", err)
+	}
+	s.state.Binding = &binding.Binding
+	if _, err := s.discardReview(key); !errors.Is(err, ErrRetained) {
+		t.Fatal("a worker bound to a handoff accepted review discard", err)
+	}
+	s.state.Binding = nil
+	state, err := s.discardReview(key)
+	if err != nil || state.Phase != "review-discarded" || state.Receipt == nil || state.Receipt.Source != domain.id {
+		t.Fatal("unpublished worker was not retired", state, err)
+	}
+	if _, err := s.discardReview(key); err != nil || domain.stops != 1 {
+		t.Fatal("discard replay dispatched another stop", err)
+	}
+	want := []string{"persist:review-discard-pending", "stop", "persist:review-discarded"}
+	if !reflect.DeepEqual(*events, want) {
+		t.Fatalf("discard order: %v, want %v", *events, want)
+	}
+}
+
+func TestDiscardUnpublishedReviewRetainsUncertainStop(t *testing.T) {
+	s, domain, _, _ := supervisorFixture(t)
+	key := strings.Repeat("a", 32)
+	s.reviewDiscardSHA = digest([]byte(key))
+	bindReviewLifetime(t, s)
+	domain.stopErr = executiondomain.ErrUncertain
+	for range 2 {
+		if _, err := s.discardReview(key); !errors.Is(err, ErrRetained) {
+			t.Fatal("discard did not retain an uncertain stop", err)
+		}
+	}
+	if domain.stops != 1 || s.state.Phase != "review-discard-uncertain" || s.state.Receipt != nil {
+		t.Fatal("uncertain discard was retried or recorded as successful")
+	}
+}
+
+func bindReviewLifetime(t *testing.T, s *supervisor) *ReviewLifetime {
+	t.Helper()
+	lifetime, err := HoldReviewLifetime(s.directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lifetime.Close() })
+	owner, err := observeReviewLifetime(s.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.reviewOwner = owner
+	t.Cleanup(func() { _ = owner.Close() })
+	return lifetime
+}
+
+func TestReviewControllerExitRespectsPublication(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		publishing bool
+		stops      int
+	}{{"unpublished", false, 1}, {"publishing", true, 0}} {
+		t.Run(test.name, func(t *testing.T) {
+			s, domain, _, _ := supervisorFixture(t)
+			owner := bindReviewLifetime(t, s)
+			if s.checkReviewOwner() || domain.stops != 0 {
+				t.Fatal("a live review controller was mistaken for a dead owner")
+			}
+			if test.publishing {
+				if err := owner.BeginPublication(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := owner.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if !s.checkReviewOwner() || domain.stops != test.stops {
+				t.Fatalf("after controller exit: phase %q, stops %d", s.state.Phase, domain.stops)
+			}
+		})
+	}
+}
+
 func supervisorFixture(t *testing.T) (*supervisor, *fakeLifetime, request, *[]string) {
 	t.Helper()
 	dir := t.TempDir()

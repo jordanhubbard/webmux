@@ -52,6 +52,7 @@ func Shell() error {
 	if err != nil {
 		return err
 	}
+	recovery.ScopeLocalWorkload()
 	return Execute(shell, args, env)
 }
 

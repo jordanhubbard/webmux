@@ -84,12 +84,17 @@ type request struct {
 }
 
 type launch struct {
-	InputSocket string               `json:"input_socket,omitempty"`
-	Contract    string               `json:"contract"`
-	ID          string               `json:"id"`
-	Token       string               `json:"token"`
-	SHA256      string               `json:"executable_sha256"`
-	Spec        executiondomain.Spec `json:"spec"`
+	ReviewDiscardSHA string               `json:"review_discard_sha256,omitempty"`
+	InputSocket      string               `json:"input_socket,omitempty"`
+	Contract         string               `json:"contract"`
+	ID               string               `json:"id"`
+	Token            string               `json:"token"`
+	SHA256           string               `json:"executable_sha256"`
+	Spec             executiondomain.Spec `json:"spec"`
+}
+
+type reviewDiscardRequest struct {
+	Key string `json:"key"`
 }
 
 func (s State) stopped(ticket Ticket) bool {

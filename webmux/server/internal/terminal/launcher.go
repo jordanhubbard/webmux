@@ -247,6 +247,7 @@ func (p planner) build(request LaunchRequest, password, keyPath, moshServer stri
 		}
 		if p.browserShell != "" && request.RecoveryKey != "" {
 			command.Path, command.Args = p.browserShell, []string{"--session-shell"}
+			command.Env = append(command.Env, "WEBMUX_RECOVERY_LOCAL_WORKLOAD=1")
 		}
 	case "exec":
 		if request.ExecCwd != "" {
@@ -262,7 +263,7 @@ func (p planner) build(request LaunchRequest, password, keyPath, moshServer stri
 			template = p.env("WEBMUX_EXEC_COMMAND")
 		}
 		if template == "" {
-			return Command{}, errors.New("exec transport requires exec_command or WEBMUX_EXEC_COMMAND env var")
+			return Command{}, &config.ValidationError{Message: "No launch command is saved for this terminal, and WEBMUX_EXEC_COMMAND is unset on the server."}
 		}
 		line := strings.NewReplacer("{host}", request.Hostname, "{port}", strconv.Itoa(request.Port), "{user}", request.Username).Replace(template)
 		if p.platform == "windows" {
