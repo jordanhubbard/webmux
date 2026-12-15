@@ -92,6 +92,7 @@ type RPCResponse struct {
 	Retry                  string                `json:"retry,omitempty"`
 	RefusalStage           string                `json:"refusal_stage,omitempty"`
 	RestartSelection       string                `json:"restart_selection,omitempty"`
+	LocalStopSelection     string                `json:"local_stop_selection,omitempty"`
 	CoordinationDirectory  string                `json:"coordination_directory,omitempty"`
 	CoordinationPlatform   string                `json:"coordination_platform,omitempty"`
 	CoordinationSocket     string                `json:"coordination_socket,omitempty"`
@@ -196,6 +197,9 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 		return RPCResponse{}, errors.New("unsupported recovery control protocol")
 	}
 	switch request.Operation {
+	case "local-stop-preview":
+		selection, err := localStopSelection(ctx, request.SessionID, request.Key)
+		return RPCResponse{LocalStopSelection: selection}, err
 	case "coordination-observe", "coordination-project":
 		// These observations authenticate the execution session, then inspect
 		// its live provider or directory. They return no recovery snapshot.

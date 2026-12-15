@@ -42,7 +42,7 @@ func persistCodexWriterPackage(ctx context.Context, state HostState, activity Ac
 		return nil
 	}
 	writer := processes.Writer
-	if birth, status, err := codexProcessState(writer.PID); err != nil || birth != writer.Birth || status == "Z" {
+	if birth, status, err := linuxProcessState(writer.PID); err != nil || birth != writer.Birth || status == "Z" {
 		return nil
 	}
 	executable := filepath.Join("/proc", strconv.Itoa(writer.PID), "exe")
@@ -92,7 +92,7 @@ func persistCodexWriterPackage(ctx context.Context, state HostState, activity Ac
 	if err != nil || !os.SameFile(opened, processFile) || !owned || owner.Uid != uint32(os.Geteuid()) {
 		return nil
 	}
-	if birth, status, err := codexProcessState(writer.PID); err != nil || birth != writer.Birth || status == "Z" {
+	if birth, status, err := linuxProcessState(writer.PID); err != nil || birth != writer.Birth || status == "Z" {
 		return nil
 	}
 	// A package sync failure does not invalidate the durable task journal.
@@ -118,7 +118,7 @@ func persistCodexWriterPackage(ctx context.Context, state HostState, activity Ac
 	return &receipt
 }
 
-func codexProcessState(pid int) (birth, state string, err error) {
+func linuxProcessState(pid int) (birth, state string, err error) {
 	data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
 	if err != nil {
 		return "", "", err
@@ -165,7 +165,7 @@ func observeCodexWriter(launcher int, journal string) *codexWriterProcesses {
 	namespace, namespaceErr := codexPIDNamespace()
 	real, pathErr := filepath.EvalSymlinks(journal)
 	info, statErr := os.Stat(real)
-	started, state, birthErr := codexProcessState(launcher)
+	started, state, birthErr := linuxProcessState(launcher)
 	if !boot.valid() || namespaceErr != nil || pathErr != nil || statErr != nil || !info.Mode().IsRegular() || birthErr != nil || state == "Z" {
 		return nil
 	}
@@ -176,7 +176,7 @@ func observeCodexWriter(launcher int, journal string) *codexWriterProcesses {
 	var writer codexProcessStamp
 	var ambiguous bool
 	files := processTreeOpenFilesWithOwner(launcher, func(path string) bool { return path == real }, func(pid int, descriptor string) {
-		birth, state, err := codexProcessState(pid)
+		birth, state, err := linuxProcessState(pid)
 		if err != nil || state == "Z" || !codexDescriptorCanWrite(descriptor) {
 			return
 		}
@@ -184,7 +184,7 @@ func observeCodexWriter(launcher int, journal string) *codexWriterProcesses {
 		if err != nil || !os.SameFile(info, opened) {
 			return
 		}
-		if now, state, err := codexProcessState(pid); err != nil || state == "Z" || now != birth {
+		if now, state, err := linuxProcessState(pid); err != nil || state == "Z" || now != birth {
 			return
 		}
 		if writer.PID != 0 && writer.PID != pid {
@@ -192,7 +192,7 @@ func observeCodexWriter(launcher int, journal string) *codexWriterProcesses {
 		}
 		writer = codexProcessStamp{PID: pid, Birth: birth}
 	})
-	if now, state, err := codexProcessState(launcher); err != nil || state == "Z" || now != started || len(files) == 0 || writer.PID == 0 || ambiguous {
+	if now, state, err := linuxProcessState(launcher); err != nil || state == "Z" || now != started || len(files) == 0 || writer.PID == 0 || ambiguous {
 		return nil
 	}
 	return &codexWriterProcesses{
@@ -205,7 +205,7 @@ func exitedCodexProcess(stamp codexProcessStamp) bool {
 	if stamp.PID <= 1 || stamp.Birth == "" {
 		return false
 	}
-	birth, state, err := codexProcessState(stamp.PID)
+	birth, state, err := linuxProcessState(stamp.PID)
 	if err == nil {
 		return birth != stamp.Birth || state == "Z" || state == "X"
 	}
