@@ -101,6 +101,8 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER);
 		CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, seq INTEGER, type TEXT, data TEXT);
 		CREATE TABLE session_part (message_id TEXT, session_id TEXT, type TEXT, data TEXT);
+		CREATE TABLE automation (id TEXT PRIMARY KEY, last_message_id TEXT);
+		CREATE TABLE session_inbox (id TEXT PRIMARY KEY, session_id TEXT);
 		CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 		CREATE TABLE credential (id TEXT, integration_id TEXT, value TEXT, active INTEGER, time_created INTEGER);`)
 	execute(`INSERT INTO session_v2 VALUES (?, ?, NULL, 'succeeded')`, id, cwd)
@@ -405,6 +407,16 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			return err
 		})
 	})
+	t.Run("automation input appears after the native item is staged", func(t *testing.T) {
+		t.Cleanup(func() { execute(`DELETE FROM automation; DELETE FROM session_inbox`) })
+		checkStartupChange(t, errOpenCodeAutomaticPendingAutomation, func() error {
+			_, err := db.Exec(`
+				INSERT INTO automation VALUES ('new-automation', 'new-automation-input');
+				INSERT INTO session_inbox VALUES ('new-automation-input', 'ses_other_fixture');
+			`)
+			return err
+		})
+	})
 	for _, change := range []struct {
 		name, file, before, after string
 	}{
@@ -610,6 +622,28 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		resolved := inspectOpenCodeTask(t.Context(), onHost, durable, true)
 		if resolved.TaskID != durable.TaskID || !resolved.AllowsAutomaticNativeOnHost(&onHost, &waitingOnHost) {
 			t.Fatalf("verified snapshot publication could not restore eligibility: %+v", resolved)
+		}
+	})
+	t.Run("retained automation input before preflight", func(t *testing.T) {
+		execute(`INSERT INTO automation VALUES ('fixture-automation', 'pending-automation-input')`)
+		execute(`INSERT INTO session_inbox VALUES ('ordinary-input', ?)`, id)
+		defer execute(`DELETE FROM automation; DELETE FROM session_inbox`)
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
+			t.Fatalf("settled automation and unrelated input prevented startup: %v", err)
+		}
+		execute(`INSERT INTO session_inbox VALUES ('pending-automation-input', 'ses_other_fixture')`)
+		_, err := prepareNativeResumeContext(t.Context(), NativeResume{
+			Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,
+		})
+		if !errors.Is(err, errOpenCodeAutomaticPendingAutomation) {
+			t.Fatalf("a pending automation for another conversation reached native probes: %v", err)
+		}
+		var pending int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM session_inbox WHERE id = 'pending-automation-input'`).Scan(&pending); err != nil || pending != 1 {
+			t.Fatalf("preflight did not preserve the pending automation: count=%d, err=%v", pending, err)
+		}
+		if err := validateOpenCodeV2State(t.Context(), activity); err != nil {
+			t.Fatalf("pending automation prevented manual conversation verification: %v", err)
 		}
 	})
 	t.Run("remote startup configuration before preflight", func(t *testing.T) {

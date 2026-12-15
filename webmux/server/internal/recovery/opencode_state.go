@@ -59,6 +59,7 @@ func validateOpenCodeV2State(parent context.Context, activity Activity) error {
 var errOpenCodeStoreUnavailable = errors.New("the original OpenCode V2 conversation or project could not be verified")
 var errOpenCodeStorePublication = errors.New("the OpenCode V2 store could not be made durable")
 var errOpenCodeAutomaticRemote = errors.New("OpenCode continuation needs manual review: the original store has remote startup configuration")
+var errOpenCodeAutomaticPendingAutomation = errors.New("OpenCode continuation needs manual review: startup would wake a pending automation input")
 
 func bindOpenCodeStoredKeys(ctx context.Context, activity Activity, connections map[string]openCodeProfileConnection, key string) error {
 	needsStore := false
@@ -150,7 +151,7 @@ func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots 
 	if activity.NativeEvidence != "native-api" || store == "" {
 		return errOpenCodeStoreUnavailable
 	}
-	var noRemoteSources bool
+	var noRemoteSources, pendingAutomation bool
 	err := readOpenCodeV2Store(ctx, activity, false, func(ctx context.Context, tx *sql.Tx) error {
 		// OpenCode also fetches Console configuration for its selected stored
 		// connection. An external credential leaves that fetch disabled. Use
@@ -162,15 +163,25 @@ func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots 
 				THEN COALESCE(json_extract(value, '$.type') = 'external', 0)
 				ELSE 0 END
 				FROM credential WHERE integration_id = 'opencode'
-				ORDER BY active DESC, time_created DESC, id DESC LIMIT 1), 1)
+				ORDER BY active DESC, time_created DESC, id DESC LIMIT 1), 1),
+			EXISTS (
+				SELECT 1 FROM automation
+				JOIN session_inbox ON session_inbox.id = automation.last_message_id
+			)
 			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`).
-			Scan(&noRemoteSources)
+			Scan(&noRemoteSources, &pendingAutomation)
 	})
 	if err != nil {
 		return err
 	}
 	if !noRemoteSources {
 		return errOpenCodeAutomaticRemote
+	}
+	// Stock OpenCode wakes these inputs when its scheduler starts, even
+	// on another conversation. Blocking connections does not stop delivery
+	// from the inbox into the native transcript.
+	if pendingAutomation {
+		return errOpenCodeAutomaticPendingAutomation
 	}
 	return readOpenCodeSnapshotConfig(ctx, filepath.Dir(store), false, snapshots)
 }
