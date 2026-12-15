@@ -995,6 +995,12 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 			return ErrWindowKeepsSession
 		}
 	}
+	// A local launch can create a durable provider before publishing its
+	// attaching process. Closing that late client would leave no saved owner.
+	if ordinaryLocal(e.value) && e.launchDone != nil {
+		b.mu.Unlock()
+		return fmt.Errorf("%w: the local terminal is still starting", ErrRecoveryConflict)
+	}
 	if ordinaryLocal(e.value) && e.value.LocalOwnerManaged && (e.value.LocalStop == nil || e.value.LocalStop.Outcome != "stopped" || e.value.LocalOwner == nil || e.value.LocalStop.Target != *e.value.LocalOwner) {
 		b.mu.Unlock()
 		return ErrLocalStopRequired
