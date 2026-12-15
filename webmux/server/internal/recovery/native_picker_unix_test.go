@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -80,5 +81,28 @@ func TestExplicitNativeSelectionCannotBeIgnoredOrCrossProjects(t *testing.T) {
 	state.CLI.Cwd = t.TempDir()
 	if _, err := preflightAction(state, action); err == nil {
 		t.Fatal("selected a different project's conversation")
+	}
+	a.Platform, a.NativeSessionID, a.NativeStateFile = runtime.GOOS, id, path
+	state.CLI = nil
+	action = RecoveryAction{Kind: NativeCheckpointAction, Confirm: true, Checkpoint: &a}
+	prepared, err = preflightAction(state, action)
+	if err != nil || prepared.Cwd != a.Cwd ||
+		!reflect.DeepEqual(prepared.Argv, []string{"codex", "resume", id, "--ask-for-approval", "never"}) {
+		t.Fatal("named checkpoint did not prepare the original idle conversation", prepared, err)
+	}
+	for _, bad := range []RecoveryAction{
+		{Kind: "native", Confirm: true, Checkpoint: &a},
+		{Kind: NativeCheckpointAction, Confirm: true},
+		{Kind: NativeCheckpointAction, Checkpoint: &a},
+		{Kind: NativeCheckpointAction, Confirm: true, Checkpoint: &a, Context: "unexpected input"},
+		{Kind: NativeCheckpointAction, Confirm: true, Checkpoint: &a, NativeSessionID: id},
+	} {
+		if _, err := preflightAction(state, bad); err == nil {
+			t.Fatal("invalid named checkpoint authority was accepted", bad.Kind)
+		}
+	}
+	a.Cwd = t.TempDir()
+	if _, err := preflightAction(state, action); err == nil {
+		t.Fatal("named checkpoint crossed the verified project boundary")
 	}
 }

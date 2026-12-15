@@ -95,6 +95,16 @@ func checkpointActivity(state HostState, key string) Activity {
 
 func preflightAction(state HostState, action RecoveryAction) (preparedAction, error) {
 	activity := cachedActivity(state)
+	if (action.Kind == NativeCheckpointAction) != (action.Checkpoint != nil) {
+		return preparedAction{}, errors.New("named checkpoint recovery requires retained native activity")
+	}
+	if action.Checkpoint != nil {
+		if !action.Confirm || action.Task != nil || action.Context != "" || action.NativeSessionID != "" ||
+			!action.Checkpoint.NativeRecoverable() || action.Checkpoint.Platform != runtime.GOOS {
+			return preparedAction{}, errors.New("the named checkpoint has no approved native conversation on this host")
+		}
+		activity = *action.Checkpoint
+	}
 	if action.NativeSessionID != "" && action.Kind != NativeSelectAction {
 		return preparedAction{}, errors.New("native selection requires a versioned explicit recovery action")
 	}
@@ -110,7 +120,7 @@ func preflightAction(state HostState, action RecoveryAction) (preparedAction, er
 		}
 		args, err := prepareNativeResume(NativeResume{Activity: activity, Picker: true})
 		return preparedAction{Kind: "native", Cwd: activity.Cwd, Argv: args, CLI: activity.CLI, Configuration: activity.Configuration.Clone()}, err
-	case "native", NativeTaskAction, NativeSelectAction:
+	case "native", NativeTaskAction, NativeSelectAction, NativeCheckpointAction:
 		if action.Kind == NativeSelectAction {
 			if !action.Confirm || action.Task != nil || action.Context != "" || !ValidNativeID(activity.CLI, action.NativeSessionID) {
 				return preparedAction{}, errors.New("selecting a native conversation requires an explicit valid selection")

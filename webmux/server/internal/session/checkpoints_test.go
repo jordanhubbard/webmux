@@ -53,6 +53,10 @@ func TestCheckpointEditsAndDiscardSurviveBrokerRestart(t *testing.T) {
 	if actions != 0 {
 		t.Fatalf("deleted checkpoint launched %d recovery actions", actions)
 	}
+	// New shell activity no longer identifies the saved Codex conversation.
+	next.mu.Lock()
+	next.entries[s.ID].value.Recovery.Activity = nil
+	next.mu.Unlock()
 	list, err = next.Checkpoints(owner, s.ID)
 	if err != nil || len(list.Items) != 1 || list.Items[0].Name != "Deploy checkpoint" || !list.Items[0].CanRestore {
 		t.Fatalf("reopened checkpoints = %+v, %v", list, err)
@@ -74,6 +78,15 @@ func TestCheckpointEditsAndDiscardSurviveBrokerRestart(t *testing.T) {
 	}
 	if result, err := next.RestoreCheckpoint(owner, s.ID, saved, input); err != nil || result.Outcome != "consumed" {
 		t.Fatalf("restoring saved checkpoint = %+v, %v", result, err)
+	}
+	worker.mu.Lock()
+	kind, original := worker.lastKind, worker.lastCheckpoint
+	task := worker.lastTask
+	worker.mu.Unlock()
+	if kind != "native-checkpoint-v1" || original == nil ||
+		original.NativeSessionID != "cadc08a9-0d73-4b44-af10-084a60b44f5b" ||
+		original.Cwd != "/workspace" || original.Command != "" || task != nil {
+		t.Fatalf("restore did not retain the original idle conversation: kind=%s, activity=%+v, task=%+v", kind, original, task)
 	}
 	if err := next.EditCheckpoint(owner, s.ID, saved, "", true); err != nil {
 		t.Fatal(err)

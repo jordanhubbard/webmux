@@ -340,9 +340,14 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		return RecoveryResult{}, &config.ValidationError{Message: "Command replay and transcript handoff require explicit approval."}
 	}
 	state := e.value.Recovery
-	if input.checkpointID != "" && !e.value.canRestoreCheckpoint(input.checkpointID) {
-		b.mu.Unlock()
-		return RecoveryResult{}, ErrRecoveryConflict
+	var checkpoint *recovery.Activity
+	if input.checkpointID != "" {
+		var allowed bool
+		checkpoint, allowed = e.value.checkpointTarget(input.checkpointID)
+		if !allowed {
+			b.mu.Unlock()
+			return RecoveryResult{}, ErrRecoveryConflict
+		}
 	}
 	if input.Kind == "replay" && state != nil && state.ManualRebind {
 		b.mu.Unlock()
@@ -425,7 +430,14 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 	if input.automaticTask != nil {
 		kind = recovery.NativeTaskAction
 	}
-	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "action", Action: &recovery.RecoveryAction{ID: input.ID, Instance: input.Instance, Revision: input.HostRevision, Kind: kind, Confirm: input.Confirm, Context: input.Context, NativeSessionID: input.NativeSessionID, Task: input.automaticTask.Clone()}})
+	if checkpoint != nil {
+		kind = recovery.NativeCheckpointAction
+	}
+	response := controller.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "action", Action: &recovery.RecoveryAction{
+		ID: input.ID, Instance: input.Instance, Revision: input.HostRevision, Kind: kind,
+		Confirm: input.Confirm, Context: input.Context, NativeSessionID: input.NativeSessionID,
+		Task: input.automaticTask.Clone(), Checkpoint: checkpoint,
+	}})
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed || b.entries[id] != e || e.run != r {
