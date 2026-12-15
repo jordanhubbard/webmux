@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -58,6 +59,20 @@ func (s *Service) ExecuteRouted(node, token string, inputs []MemberInput, reques
 	return s.ExecuteWithPeers(node, token, inputs, request, route, nil)
 }
 func (s *Service) ExecuteWithPeers(node, token string, inputs []MemberInput, request Request, route *RemoteRoute, peers []ClaimPeer) (Result, error) {
+	return s.executeWithPeers(context.Background(), node, token, inputs, request, route, peers, false)
+}
+
+// TryExecuteWithPeers lets the scoped handler wait outside broker admission.
+// A busy writer refuses admission. Cancellation observed in the transaction
+// callback rolls back without consuming the request ID.
+func (s *Service) TryExecuteWithPeers(ctx context.Context, node, token string, inputs []MemberInput, request Request, route *RemoteRoute, peers []ClaimPeer) (Result, error) {
+	return s.executeWithPeers(ctx, node, token, inputs, request, route, peers, true)
+}
+
+func (s *Service) executeWithPeers(ctx context.Context, node, token string, inputs []MemberInput, request Request, route *RemoteRoute, peers []ClaimPeer, nonblocking bool) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
 	if !validateRequest(request) {
 		return Result{}, ErrInvalid
 	}
@@ -67,7 +82,7 @@ func (s *Service) ExecuteWithPeers(node, token string, inputs []MemberInput, req
 	}
 	var result Result
 	var admitted error
-	err = db.Update(func(tx *bolt.Tx) error {
+	applyRequest := func(tx *bolt.Tx) error {
 		now := s.Now()
 		if err := initialize(tx, node, now); err != nil {
 			return err
@@ -152,7 +167,20 @@ func (s *Service) ExecuteWithPeers(node, token string, inputs []MemberInput, req
 			return err
 		}
 		return decorateLease(tx, node, member.Ref, request, &result, now)
-	})
+	}
+	if nonblocking {
+		err = db.tryUpdate(func(tx *bolt.Tx) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := applyRequest(tx); err != nil {
+				return err
+			}
+			return ctx.Err()
+		})
+	} else {
+		err = db.Update(applyRequest)
+	}
 	if err != nil {
 		return result, err
 	}

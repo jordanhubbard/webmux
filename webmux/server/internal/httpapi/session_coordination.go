@@ -826,21 +826,24 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var route *plane.RemoteRoute
-	if operation.Action == "message" && operation.Target != nil && operation.Target.Node != node {
-		phase("message-inputs-begin")
-		inputs := s.coordinationInputs(node, snapshots)
-		phase("message-inputs-end")
-		phase("message-route-begin")
-		route = s.coordinationMessageRoute(r.Context(), started.UnixNano(), ref, *operation.Target, inputs)
-		phase("message-route-end")
-	}
-	if target, shared := plane.ReservationTarget(operation); shared && target != node {
-		route = s.coordinationReservationRoute(ref, operation, s.coordinationInputs(node, snapshots))
-	}
 	var peers []plane.ClaimPeer
-	if operation.Action == "claim" {
-		peers = s.coordinationClaimPeers(ref.Owner, s.coordinationInputs(node, snapshots))
+	preparePeerAdmission := func(snapshots []session.Session) {
+		if operation.Action == "message" && operation.Target != nil && operation.Target.Node != node {
+			phase("message-inputs-begin")
+			inputs := s.coordinationInputs(node, snapshots)
+			phase("message-inputs-end")
+			phase("message-route-begin")
+			route = s.coordinationMessageRoute(r.Context(), started.UnixNano(), ref, *operation.Target, inputs)
+			phase("message-route-end")
+		}
+		if target, shared := plane.ReservationTarget(operation); shared && target != node {
+			route = s.coordinationReservationRoute(ref, operation, s.coordinationInputs(node, snapshots))
+		}
+		if operation.Action == "claim" {
+			peers = s.coordinationClaimPeers(ref.Owner, s.coordinationInputs(node, snapshots))
+		}
 	}
+	preparePeerAdmission(snapshots)
 	var response any
 	var ledger *plane.AgentViewTiming
 	var callerProjection coordinationCallerProjection
@@ -865,7 +868,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		if traceClaim {
 			callerProjection = inspectCallerProjection(inputs, ref)
 		}
-		result, e := s.sessionCoord.service.ExecuteWithPeers(node, token, inputs, operation, route, peers)
+		result, e := s.sessionCoord.service.TryExecuteWithPeers(r.Context(), node, token, inputs, operation, route, peers)
 		response = result
 		return e
 	}
@@ -877,6 +880,15 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		}
 		if err = s.sessionCoord.service.WaitForLedgerWriter(r.Context()); err != nil {
 			break
+		}
+		if r.Method == "POST" {
+			// A peer mapping, authorization, or cached snapshot may have changed
+			// during the wait. Never queue a request using the earlier route.
+			snapshots, err = s.coordinationSnapshots()
+			if err != nil {
+				break
+			}
+			preparePeerAdmission(snapshots)
 		}
 	}
 	phase("admission-end")
