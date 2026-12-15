@@ -88,7 +88,28 @@ func realServerWithHandler(t *testing.T, logger *slog.Logger, wrap func(http.Han
 }
 
 func TestRealServerListInspectWaitEvents(t *testing.T) {
-	url, token, create := realServer(t)
+	started := time.Now()
+	trace := func(format string, values ...any) {
+		t.Logf("%s: %s", time.Since(started).Round(time.Millisecond), fmt.Sprintf(format, values...))
+	}
+	url, token, create := realServerWithHandler(t, slog.New(slog.NewTextHandler(io.Discard, nil)), func(handler http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			phase := ""
+			if r.Method == http.MethodGet {
+				switch {
+				case r.URL.Path == "/api/events":
+					phase = "event subscription"
+				case strings.HasPrefix(r.URL.Path, "/api/sessions/"):
+					phase = "session read"
+				}
+			}
+			if phase != "" {
+				trace("%s started", phase)
+				w = &waitResponseTrace{ResponseWriter: w, phase: phase, trace: trace}
+			}
+			handler.ServeHTTP(w, r)
+		})
+	})
 	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
 	ctx := context.Background()
 
@@ -137,8 +158,11 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 
 	// A condition that is already met returns immediately; one that never is times out.
 	var snap struct{ State string }
-	_, out, _ = run(t, ctx, env, "session", "inspect", id, "--json")
-	_ = json.Unmarshal([]byte(out), &snap)
+	code, out, _ = run(t, ctx, env, "session", "inspect", id, "--json")
+	if err := json.Unmarshal([]byte(out), &snap); code != 0 || err != nil || snap.State == "" {
+		t.Fatalf("inspect did not supply a wait state: exit=%d, JSON error=%t", code, err != nil)
+	}
+	trace("CLI positive wait started for state %q", snap.State)
 	start := time.Now()
 	if code, _, e := run(t, ctx, env, "session", "wait", id, "--state", snap.State, "--timeout", "5s"); code != 0 {
 		t.Fatalf("wait met: %d %s", code, e)
@@ -303,8 +327,18 @@ func (w *waitResponseTrace) WriteHeader(status int) {
 
 func (w *waitResponseTrace) Write(data []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(data)
-	if err == nil && bytes.Contains(data, []byte("\nevent: session.deleted\n")) {
-		w.trace("deletion event written to the stream")
+	if err == nil {
+		switch w.phase {
+		case "session read":
+			var snapshot struct{ State string }
+			if json.Unmarshal(data, &snapshot) == nil && snapshot.State != "" {
+				w.trace("session read returned state %q", snapshot.State)
+			}
+		case "event subscription":
+			if bytes.Contains(data, []byte("\nevent: session.deleted\n")) {
+				w.trace("deletion event written to the stream")
+			}
+		}
 	}
 	return n, err
 }
