@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"runtime"
 
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
 )
@@ -14,9 +15,10 @@ import (
 var ErrLocalStopRequired = errors.New("retain this local terminal until its original stop is confirmed; hide the window to keep work running")
 
 type LocalStopIntent struct {
-	ID      string                    `yaml:"id"`
-	Target  terminal.LocalOwnerTarget `yaml:"target"`
-	Outcome string                    `yaml:"outcome"`
+	ID             string                    `yaml:"id"`
+	Target         terminal.LocalOwnerTarget `yaml:"target"`
+	Outcome        string                    `yaml:"outcome"`
+	LinuxSelection string                    `yaml:"linux_selection,omitempty"`
 }
 
 type LocalLifecycle struct {
@@ -50,6 +52,13 @@ func localSelection(t terminal.LocalOwnerTarget) string {
 }
 
 func localLifecycle(s Session) *LocalLifecycle {
+	if ordinaryLocal(s) && !s.LocalOwnerManaged && (runtime.GOOS == "linux" || s.LocalStop != nil && s.LocalStop.LinuxSelection != "") {
+		v := &LocalLifecycle{Contract: "webmux-local-provider-lifecycle/v1", State: "review"}
+		if s.LocalStop != nil && s.LocalStop.LinuxSelection != "" {
+			v.State, v.Selection, v.OperationID = s.LocalStop.Outcome, s.LocalStop.LinuxSelection, s.LocalStop.ID
+		}
+		return v
+	}
 	if !s.LocalOwnerManaged || !ordinaryLocal(s) {
 		return nil
 	}
@@ -77,6 +86,9 @@ func (b *Broker) StopLocal(ctx context.Context, owner, id string, request LocalS
 	}
 	if !localStopID.MatchString(request.ID) || len(request.Selection) != 64 || (request.Mode != "stop" && request.Mode != "inspect" && request.Mode != "continue") || (request.Mode != "inspect" && !request.Confirm) {
 		return LocalStopResult{}, invalid("review and confirm the original local terminal before stopping it")
+	}
+	if b.linuxLocalRPC != nil {
+		return b.stopLinuxLocal(ctx, owner, id, request)
 	}
 	b.mu.Lock()
 	if b.closed {

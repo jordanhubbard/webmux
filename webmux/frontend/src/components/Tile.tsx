@@ -362,6 +362,7 @@ export function Tile({
           <p style={{ width: '100%', margin: 0 }}>Project: <strong>{identity.project || 'Not set'}</strong><br />Session: {identity.name}<br />Host: {identity.host}<br />Source: {identity.source}{identity.workspace && <><br />Registered workspace: <code>{identity.workspace}</code></>}</p>
           <button style={styles.browserBtn} onClick={editProject}>Edit project label</button>
           {onToggleCollapse && <button style={styles.browserBtn} onClick={() => { setShowTools(false); onToggleCollapse(session.id); }}>{collapsed ? 'Restore window' : 'Minimize window'}</button>}
+          {session.local_lifecycle && <button style={styles.browserBtn} onClick={() => { setShowTools(false); onClose(session.id); }}>Review terminal stop</button>}
           {canManageHosts && session.transport === 'ssh' && <button style={styles.browserBtn} onClick={() => { setShowTools(false); setShowManagedHost(true); }} title="View or link a WebMux host client">Host</button>}
           <button style={styles.browserBtn} title="Open an interactive browser on this terminal’s host" aria-expanded={showBrowser} onClick={() => { setShowTools(false); setShowBrowser(true); }}>Open browser</button>
           <button style={styles.browserBtn} onClick={() => { setShowTools(false); setHandoff({ url: '', key: Date.now() }); }}>Sign in</button>

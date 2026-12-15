@@ -136,6 +136,7 @@ type Broker struct {
 	localOwnerScope    string
 	stopLocal          terminal.LocalOwnerOperation
 	inspectLocal       terminal.LocalOwnerOperation
+	linuxLocalRPC      func(context.Context, recovery.RPCRequest) recovery.RPCResponse
 	controlDir         string
 	mu                 sync.Mutex
 	store              *storage.Store
@@ -186,6 +187,9 @@ func New(store *storage.Store, logger *slog.Logger) (*Broker, error) {
 	}
 	broker.controlDir = controlDir
 	broker.localOwners = runtime.GOOS == "windows"
+	if runtime.GOOS == "linux" {
+		broker.linuxLocalRPC = recovery.HostRPC
+	}
 	if broker.localOwners {
 		broker.localOwnerScope, _ = terminal.LocalExecutionScope()
 	}
@@ -1000,6 +1004,12 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 	if ordinaryLocal(e.value) && e.launchDone != nil {
 		b.mu.Unlock()
 		return fmt.Errorf("%w: the local terminal is still starting", ErrRecoveryConflict)
+	}
+	if ordinaryLocal(e.value) && !e.value.LocalOwnerManaged &&
+		(b.linuxLocalRPC != nil || e.value.LocalStop != nil && e.value.LocalStop.LinuxSelection != "") &&
+		(e.value.LocalStop == nil || e.value.LocalStop.LinuxSelection == "" || e.value.LocalStop.Outcome != "stopped") {
+		b.mu.Unlock()
+		return ErrLocalStopRequired
 	}
 	if ordinaryLocal(e.value) && e.value.LocalOwnerManaged && (e.value.LocalStop == nil || e.value.LocalStop.Outcome != "stopped" || e.value.LocalOwner == nil || e.value.LocalStop.Target != *e.value.LocalOwner) {
 		b.mu.Unlock()

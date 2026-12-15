@@ -121,6 +121,14 @@ func stopOrInspectScope(ctx context.Context, id string, owner linuxWorkloadIdent
 	defer tick.Stop()
 	for {
 		empty, err := scopeIsEmpty(group)
+		if err != nil {
+			// systemd can remove the empty unit between opening cgroup.events
+			// and reading it. Removal of the original group also proves exit.
+			var current unix.Stat_t
+			if errors.Is(unix.Stat(mount+owner.Group, &current), unix.ENOENT) {
+				return true, nil
+			}
+		}
 		if empty || err != nil || !dispatch {
 			return empty, err
 		}
