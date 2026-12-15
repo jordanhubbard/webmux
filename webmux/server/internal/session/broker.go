@@ -952,7 +952,8 @@ func (b *Broker) Delete(owner, id string) error {
 	return b.deleteSession(owner, id, deleteRequested, 1000, "Session deleted")
 }
 
-// DeleteWindow protects recovery even if the browser has stale session data.
+// DeleteWindow keeps the registration for a persistent local terminal or a
+// terminal awaiting recovery, even if the browser has stale session data.
 func (b *Broker) DeleteWindow(owner, id string) error {
 	return b.deleteSession(owner, id, deleteWindowRequested, 1000, "Session deleted")
 }
@@ -978,7 +979,10 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 			b.mu.Unlock()
 			return ErrRecoveryWaiting
 		}
-		source = deleteRequested
+		if ordinaryLocal(e.value) && e.value.Persistent {
+			b.mu.Unlock()
+			return ErrWindowKeepsSession
+		}
 	}
 	if ordinaryLocal(e.value) && e.value.LocalOwnerManaged && (e.value.LocalStop == nil || e.value.LocalStop.Outcome != "stopped" || e.value.LocalOwner == nil || e.value.LocalStop.Target != *e.value.LocalOwner) {
 		b.mu.Unlock()
@@ -1134,6 +1138,7 @@ func (b *Broker) input(owner, id, data string, requireConnected bool, expected *
 }
 
 var ErrInputBusy = errors.New("terminal input queue is full")
+var ErrWindowKeepsSession = errors.New("Close this window and keep its local terminal in Sessions.")
 var ErrRecoveryWaiting = errors.New("This terminal is waiting for recovery. Click Recover.")
 
 func (b *Broker) writeInput(r *run) {

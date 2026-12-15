@@ -206,6 +206,15 @@ identity and a fresh authenticated unfinished provider-task checkpoint. CLI
 liveness alone is insufficient. It never shares a transcript or replays a
 shell command; see [task checkpoints](task-checkpoints-895.md).
 
+A named checkpoint keeps the native conversation and launch metadata observed
+when it is saved. Restore it from **Checkpoints** while the terminal is waiting
+for recovery, even if the terminal later recorded a different command or
+conversation. The execution host verifies the saved conversation and reopens
+its current native history for review. A named checkpoint does not rewind
+the provider journal or submit a continuation turn. Older named checkpoints
+that stored only a conversation fingerprint still require that conversation
+to be the terminal's current recovery target.
+
 A kill, panic, crash, or reboot is not that preference and is not a clean
 shutdown. The same session document records a lifecycle marker: phase
 `running` with the process id, process start time, and boot id while WebMux is
