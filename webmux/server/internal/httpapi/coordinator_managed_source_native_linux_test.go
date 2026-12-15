@@ -43,7 +43,7 @@ func TestOfficialManagedSourceRespectsDisabledCoordination(t *testing.T) {
 	runOfficialManagedSourceCreationAndRestart(t, false, true, nil)
 }
 
-func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash, disabled bool, check func(*Server, plane.ManagedExecution, string)) {
+func runOfficialManagedSourceCreationAndRestart(t *testing.T, crash, disabled bool, check func(*Server, plane.ManagedExecution, string, func() *Server)) {
 	if os.Getenv("WEBMUX_MANAGED_NATIVE_PROBE") != "owner-fixture" {
 		t.Skip("explicit private official-native fixture")
 	}
@@ -196,6 +196,18 @@ enabled = false
 	requestID := "official-managed-source-create"
 	body := directoryJSON(managedSourceRequest{Request: requestID, Directory: source, Goal: "Retain the exact explicit user goal for this new supervised source"})
 	current := s
+	restart := func() *Server {
+		if err := current.Close(); err != nil {
+			t.Fatal(err)
+		}
+		fresh, err := New(current.store, Options{Name: "fixture"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		current = fresh
+		startAgent(fresh)
+		return fresh
+	}
 	scope, e := s.managedSourceScope("owner")
 	if e != nil {
 		t.Fatal(e)
@@ -266,7 +278,7 @@ enabled = false
 		t.Fatal("abrupt controller death recreated the native execution")
 	}
 	if check != nil {
-		check(s, claim, "webmux_"+admission[:12])
+		check(s, claim, "webmux_"+admission[:12], restart)
 		return
 	}
 	requireManagedSourcePeer(t, ctx, s, claim)
@@ -380,15 +392,7 @@ enabled = false
 	if samePane.ID != pane.ID || len(s.sessions.List("owner")) != 1 {
 		t.Fatal("attachment created duplicate panes")
 	}
-	if e = s.Close(); e != nil {
-		t.Fatal(e)
-	}
-	fresh, e := New(s.store, Options{Name: "fixture"})
-	if e != nil {
-		t.Fatal(e)
-	}
-	current = fresh
-	startAgent(fresh)
+	fresh := restart()
 	requireManagedSourcePeer(t, ctx, fresh, claim)
 	if !disabled {
 		requireManagedSourceGrant(t, ctx, fresh, claim)
