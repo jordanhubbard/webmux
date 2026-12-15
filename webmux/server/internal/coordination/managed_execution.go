@@ -219,3 +219,51 @@ func registerManagedExecution(tx *bolt.Tx, m ManagedExecution) error {
 	}
 	return put(b, key, m)
 }
+
+// CompletedManagedSource identifies retained history for the stopped source of
+// an accepted handoff. It grants no execution or destination access.
+func (s *Service) CompletedManagedSource(owner, thread string) (ManagedExecution, error) {
+	var result ManagedExecution
+	db, err := s.openDatabase()
+	if err != nil {
+		return result, err
+	}
+	err = db.View(func(tx *bolt.Tx) error {
+		claims, err := managedExecutions(tx, false)
+		if err != nil || claims == nil {
+			return ErrManagedExecutionConflict
+		}
+		claim, found, err := get[ManagedExecution](claims, managedKey(owner, thread))
+		if err != nil || !found || !claim.valid() || claim.Owner != owner || claim.Thread != thread {
+			return ErrManagedExecutionConflict
+		}
+		tasks := tx.Bucket([]byte("tasks"))
+		if tasks == nil {
+			return nil
+		}
+		return tasks.ForEach(func(_, raw []byte) error {
+			var task CoordinatorTask
+			if json.Unmarshal(raw, &task) != nil {
+				return ErrManagedExecutionConflict
+			}
+			h := task.Handoff
+			if h == nil || h.Domain != claim.Domain {
+				return nil
+			}
+			if result.Thread != "" || task.Owner != owner || h.Source.Owner != owner ||
+				h.Source.Session != "codex:"+thread || h.State != "complete" ||
+				h.Acceptance == nil || h.Result == nil || h.Stop == nil ||
+				h.Acceptance.Result != h.Result.Digest() || h.Acceptance.Policy != h.AcceptancePolicy ||
+				!validHex(h.Acceptance.Validation, 32) || h.Acceptance.AcceptedAt.IsZero() ||
+				!h.Stop.Frozen || h.Stop.Source != claim.Domain || h.Stop.VerifiedAt.IsZero() {
+				return ErrManagedExecutionConflict
+			}
+			result = claim
+			return nil
+		})
+	})
+	if err != nil || result.Thread == "" {
+		return ManagedExecution{}, ErrManagedExecutionConflict
+	}
+	return result, nil
+}

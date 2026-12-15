@@ -75,7 +75,7 @@ export interface SessionRecovery {
   can_restart?: boolean; restart_selection?: string; project_label?: string; live?: boolean;
   waiting?: boolean; host_revision?: number; instance?: string; warning?: string;
   session_id: string; hostname: string; transport: string; lifecycle_owner: string;
-  history: string; history_available: boolean; shell_ready: boolean; message: string;
+  history: string; history_available: boolean; managed_review?: boolean; shell_ready: boolean; message: string;
   can_resume_cli: boolean; can_choose_native?: boolean; can_replay: boolean;
   state?: { revision: number; pending: boolean; disposition?: string; auto_resume: boolean; manager_message?: string;
     intent?: { id?: string; outcome: string };
