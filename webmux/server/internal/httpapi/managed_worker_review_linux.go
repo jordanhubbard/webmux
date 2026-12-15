@@ -20,8 +20,19 @@ import (
 
 func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.ManagedExecution, profileRevision string, current func() error) (plane.ManagedExecution, error) {
 	var empty plane.ManagedExecution
-	if err := s.sessionCoord.service.IdleManagedReplacementAllowed(old); err != nil {
-		return empty, err
+	verifiedProject := ""
+	if err := s.sessionCoord.service.IdleManagedReplacementAllowed(old, verifiedProject); err != nil {
+		if old.Project != "" || !errors.Is(err, plane.ErrManagedExecutionConflict) {
+			return empty, err
+		}
+		repository, proofErr := plane.InspectRepository(ctx, old.Directory)
+		if proofErr != nil {
+			return empty, err
+		}
+		verifiedProject = repository.ID
+		if err := s.sessionCoord.service.IdleManagedReplacementAllowed(old, verifiedProject); err != nil {
+			return empty, err
+		}
 	}
 	policy, err := handoffpolicy.Load(s.store, old.Owner)
 	if err != nil || policy.Worker == nil || policy.Worker.BinarySHA256 != old.BinarySHA256 {
@@ -56,7 +67,7 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 		if ctx.Err() != nil || err != nil || fresh.Revision != policy.Revision || current() != nil {
 			return errCodexUnavailable
 		}
-		return s.sessionCoord.service.IdleManagedReplacementAllowed(old)
+		return s.sessionCoord.service.IdleManagedReplacementAllowed(old, verifiedProject)
 	}
 	if err := guard(); err != nil {
 		return empty, err
@@ -67,15 +78,19 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 	if _, err := s.store.InitializeOriginalOperations(ctx); err != nil {
 		return empty, err
 	}
+	digest := migrationConfiguration(old, profileRevision, policy.Revision)
+	if verifiedProject != "" {
+		digest = migrationConfiguration(old, profileRevision, policy.Revision, verifiedProject)
+	}
 	intent := storage.OriginalAdmission{
 		Scope: migrationConfiguration("managed-idle-review", old.Owner), RequestID: old.Revision(),
-		Digest:   migrationConfiguration(old, profileRevision, policy.Revision),
+		Digest:   digest,
 		NativeID: "pending:" + old.Revision(), Context: old.Revision(),
 	}
 	var result plane.ManagedExecution
 	var failure error
 	admitted, err := s.store.AdmitOriginalResult(ctx, intent, func() (string, error) {
-		result, failure = s.openIdleManagedReplacement(ctx, old, launch, *profile.NativeUID, profile, guard)
+		result, failure = s.openIdleManagedReplacement(ctx, old, launch, *profile.NativeUID, profile, verifiedProject, guard)
 		if failure != nil {
 			return "", failure
 		}
@@ -93,7 +108,7 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 	return result, nil
 }
 
-func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.ManagedExecution, launch native.ManagedLaunch, uid uint32, profile codexRuntimeProfile, current func() error) (plane.ManagedExecution, error) {
+func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.ManagedExecution, launch native.ManagedLaunch, uid uint32, profile codexRuntimeProfile, verifiedProject string, current func() error) (plane.ManagedExecution, error) {
 	var empty plane.ManagedExecution
 	if err := current(); err != nil {
 		return empty, err
@@ -146,7 +161,13 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 	result.Socket = strings.TrimPrefix(remote[1], "unix://")
 	result.NativeInstance = snapshot.NativeInstance
 	result.SupervisorID, result.SupervisorDirectory = worker.Supervision().ID, worker.Supervision().Directory
-	if err := s.sessionCoord.service.ReplaceIdleManagedExecution(old, result, snapshot.TaskID, snapshot.Revision); err != nil {
+	if verifiedProject != "" {
+		repository, err := plane.InspectRepository(ctx, old.Directory)
+		if err != nil || repository.ID != verifiedProject || guard() != nil {
+			return empty, errCodexUnavailable
+		}
+	}
+	if err := s.sessionCoord.service.ReplaceIdleManagedExecution(old, result, verifiedProject, snapshot.TaskID, snapshot.Revision); err != nil {
 		return empty, err
 	}
 	return result, nil
