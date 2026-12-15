@@ -260,6 +260,12 @@ func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request, owner str
 			})
 			return
 		}
+		if errors.Is(err, session.ErrWindowKeepsSession) {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"code": "session-window-keeps-terminal", "error": err.Error(),
+			})
+			return
+		}
 		s.sessionError(w, err, "Failed to delete session")
 		return
 	}

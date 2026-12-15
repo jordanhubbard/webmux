@@ -104,6 +104,23 @@ test('a normally closed viewer reconnects to the same live terminal', async ({ p
     await expect(tile.getByRole('button', { name: 'Reconnect viewer', exact: true })).toBeVisible();
     await page.clock.runFor(1500);
     expect(connections).toBe(2);
+
+    // Closing the window must leave an active persistent shell registered.
+    const closeResponse = page.waitForResponse(response =>
+      response.request().method() === 'DELETE' && new URL(response.url()).pathname === `/api/sessions/${id}`
+    );
+    await tile.getByRole('button', { name: 'Close window', exact: true }).click();
+    expect(await (await closeResponse).json()).toMatchObject({ code: 'session-window-keeps-terminal' });
+    await expect(tile).toBeHidden();
+    const stored = await request.get(`/api/sessions/${id}`);
+    expect(stored.ok()).toBe(true);
+    expect(await stored.json()).toMatchObject({ id, minimized: true, state: 'connected' });
+    await page.reload();
+    await expect(tile).toBeHidden();
+    await page.getByRole('button', { name: 'Go to session', exact: true }).click();
+    await page.getByTestId(`session-option-${id}`).click();
+    await expect(tile.locator('.xterm-helper-textarea')).toBeVisible();
+    expect(panePid()).toBe(originalPid);
   } finally {
     await request.delete(`/api/sessions/${id}`);
   }
