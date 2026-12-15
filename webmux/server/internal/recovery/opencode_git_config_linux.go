@@ -275,7 +275,7 @@ func gitConfigDiscardStage(parent, stage int, name string) {
 func publishGitConfig(parent int, old openCodeLocalInput, data []byte, key string) error {
 	name := filepath.Base(old.Path)
 	boot := currentExecutionBoot()
-	birth, _, err := codexProcessState(os.Getpid())
+	birth, _, err := linuxProcessState(os.Getpid())
 	if err != nil || !boot.valid() || key == "" {
 		return unix.EPERM
 	}
@@ -439,7 +439,7 @@ func recoverGitConfigStage(parent int, name, stageName, key string) error {
 		!hmac.Equal([]byte(record.MAC), []byte(workSourceMAC(key, p))) {
 		return nil
 	}
-	birth, _, processErr := codexProcessState(p.PID)
+	birth, _, processErr := linuxProcessState(p.PID)
 	if !p.Boot.restartedOn(now) && (*p.Boot != *now ||
 		(processErr == nil && birth == p.Birth) || (processErr != nil && !os.IsNotExist(processErr))) {
 		return nil

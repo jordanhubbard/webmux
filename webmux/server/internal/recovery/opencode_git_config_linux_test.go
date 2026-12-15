@@ -52,7 +52,7 @@ func TestOpenCodeGitConfigRecoversOnlyOwnedLocks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			birth, _, err := codexProcessState(os.Getpid())
+			birth, _, err := linuxProcessState(os.Getpid())
 			if err != nil {
 				t.Fatal(err)
 			}
