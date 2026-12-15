@@ -87,7 +87,8 @@ func (b *Broker) recoveryView(owner, id string, includeHistory bool) (RecoveryVi
 		view.Message = "This pane views an independently supervised coding job. Reconnect checks its current worker; closing the pane does not stop or restart the job."
 	}
 
-	if includeHistory && restartController != nil && !restarting && (control == nil || control.Mode == "active" || control.Mode == "waiting") {
+	if includeHistory && restartController != nil && !restarting && !recoveryIntentUnresolved(s.Recovery) &&
+		(control == nil || control.Mode == "active" || control.Mode == "waiting") {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		preview := restartController.RecoveryRPC(ctx, recovery.RPCRequest{Operation: "restart-preview"})
 		cancel()

@@ -24,6 +24,11 @@ var ErrRecoveryConflict = errors.New("recovery state changed; refresh the previe
 // waiting worker. The action was refused before recording or dispatch.
 var ErrRecoveryPreviewStale = fmt.Errorf("%w: broker revision changed", ErrRecoveryConflict)
 
+func recoveryIntentUnresolved(state *recovery.State) bool {
+	return state != nil && state.Intent != nil &&
+		(state.Intent.Outcome == "requested" || state.Intent.Outcome == "uncertain")
+}
+
 func (b *Broker) startRecoveryPollingLocked(e *entry, r *run) {
 	if b.closed || r.recoveryPolling || e.value.Transport == "exec" || e.value.Agent() || e.value.HasSavedFields() {
 		return
@@ -94,7 +99,7 @@ func (b *Broker) syncRecovery(e *entry, r *run) {
 			resumable := state != nil && !state.ManualRebind && state.Task.AllowsAutomaticNativeOnHost(state.Activity, control) && !e.value.automaticCheckpointDiscarded()
 			refresh := r.sameTaskRefresh(state, control, recording && response.Recording)
 			waiting := control != nil && control.Mode == "waiting" && (r.autoAttempted != control.Instance || refresh)
-			intentOpen := state != nil && (state.Intent == nil || (state.Intent.Outcome != "uncertain" && state.Intent.Outcome != "requested"))
+			intentOpen := state != nil && !recoveryIntentUnresolved(state)
 			if r.recoveryError == "" && recording && response.Recording && resumable && waiting && intentOpen && (optIn || b.uncleanExit || r.startupTaskRecovery || refresh) {
 				r.autoAttempted = control.Instance
 				r.autoRefresh = nil
@@ -340,15 +345,6 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		return RecoveryResult{}, &config.ValidationError{Message: "Command replay and transcript handoff require explicit approval."}
 	}
 	state := e.value.Recovery
-	var checkpoint *recovery.Activity
-	if input.checkpointID != "" {
-		var allowed bool
-		checkpoint, allowed = e.value.checkpointTarget(input.checkpointID)
-		if !allowed {
-			b.mu.Unlock()
-			return RecoveryResult{}, ErrRecoveryConflict
-		}
-	}
 	if input.Kind == "replay" && state != nil && state.ManualRebind {
 		b.mu.Unlock()
 		return RecoveryResult{}, &config.ValidationError{Message: "A restored inventory entry can reopen its native conversation or shell."}
@@ -382,6 +378,20 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		if state.Intent.Outcome == "consumed" {
 			b.mu.Unlock()
 			return RecoveryResult{Outcome: "consumed"}, nil
+		}
+	} else if recoveryIntentUnresolved(state) {
+		b.mu.Unlock()
+		return RecoveryResult{}, ErrRecoveryConflict
+	}
+	// A consumed request is readable even after the user deletes or replaces
+	// its checkpoint. A request that could still dispatch needs a valid target.
+	var checkpoint *recovery.Activity
+	if input.checkpointID != "" {
+		var allowed bool
+		checkpoint, allowed = e.value.checkpointTarget(input.checkpointID)
+		if !allowed {
+			b.mu.Unlock()
+			return RecoveryResult{}, ErrRecoveryConflict
 		}
 	}
 	if input.automaticTask != nil && (state == nil || state.ManualRebind || input.Kind != "native" || input.Confirm || input.Context != "" || input.NativeSessionID != "" ||
