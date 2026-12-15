@@ -298,6 +298,86 @@ func TestLocalCreationBanksKeyBeforeLaunchAndRetainsPostLaunchSaveFailure(t *tes
 		t.Fatal("original provider cannot be recovered")
 	}
 }
+
+func TestUnixLocalProviderRetainsRegistrationWhenSaveFails(t *testing.T) {
+	b, store, launched := fixture(t)
+	if err := b.persistLocked(); err != nil {
+		t.Fatal(err)
+	}
+	request := CreateRequest{Transport: "local", Hostname: "localhost"}
+	restore := blockSessionSave(t, store)
+	_, err := b.Create("owner", request)
+	restore()
+	if err == nil || len(launched) != 0 || len(b.List("owner")) != 0 {
+		t.Fatal("a local provider launched before its registration could be saved")
+	}
+
+	launch := b.launch
+	var target terminal.LaunchRequest
+	b.launch = func(req terminal.LaunchRequest, password string) (process, error) {
+		target = req
+		var saved document
+		if err := store.ReadSessions(&saved); err != nil {
+			return nil, err
+		}
+		if len(saved.Sessions) != 1 || saved.Sessions[0].ID != req.SessionID ||
+			req.RecoveryKey == "" || saved.Sessions[0].RecoveryKey != req.RecoveryKey {
+			t.Fatal("provider launched without its saved registration and key")
+		}
+		p, err := launch(req, password)
+		restore = blockSessionSave(t, store)
+		return p, err
+	}
+	s, err := b.Create("owner", request)
+	restore()
+	if err == nil || s.ID != target.SessionID || len(b.List("owner")) != 1 || len(launched) != 1 {
+		t.Fatalf("failed launch-result save lost the registered provider: id=%q err=%v", s.ID, err)
+	}
+	var saved document
+	if err := store.ReadSessions(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Sessions) != 1 || saved.Sessions[0].ID != s.ID || saved.Sessions[0].RecoveryKey != target.RecoveryKey {
+		t.Fatal("saved access to the original provider was lost")
+	}
+}
+
+func TestUnixLegacyLocalReconnectSavesFirstRecoveryKeyBeforeLaunch(t *testing.T) {
+	b, store, launched := fixture(t)
+	id, err := uuid()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.entries[id] = &entry{value: Session{ID: id, Owner: "owner", Transport: "local",
+		Hostname: "localhost", State: "disconnected", Persistent: true, Cols: 80, Rows: 24}}
+	b.order = []string{id}
+	if err := b.persistLocked(); err != nil {
+		t.Fatal(err)
+	}
+	restore := blockSessionSave(t, store)
+	_, err = b.Reconnect("owner", id, "")
+	restore()
+	if err == nil || len(launched) != 0 || b.entries[id].value.RecoveryKey != "" {
+		t.Fatal("a legacy provider launched before its original key could be saved")
+	}
+
+	launch := b.launch
+	b.launch = func(req terminal.LaunchRequest, password string) (process, error) {
+		var saved document
+		if err := store.ReadSessions(&saved); err != nil {
+			return nil, err
+		}
+		if len(saved.Sessions) != 1 || saved.Sessions[0].ID != id ||
+			req.RecoveryKey == "" || saved.Sessions[0].RecoveryKey != req.RecoveryKey {
+			t.Fatal("legacy provider launched without its saved key")
+		}
+		return launch(req, password)
+	}
+	if _, err := b.Reconnect("owner", id, ""); err != nil || len(launched) != 1 {
+		t.Fatalf("could not reconnect the original local registration: %v", err)
+	}
+}
+
 func TestLocalPreparationSaveFailureRetainsErrorAndBankedKey(t *testing.T) {
 	b, store, _ := localFixture(t)
 	id, err := uuid()
