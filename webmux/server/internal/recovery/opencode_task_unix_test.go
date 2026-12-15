@@ -283,7 +283,8 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			t.Fatal(err)
 		}
 		config := *activity.Configuration
-		config.OpenCodePluginProof = proof
+		store := currentOpenCodeStoreIdentity(path)
+		config.OpenCodePluginProof = bindOpenCodeStoreProof(testHostKey, proof, nil, store)
 		recovery := activity
 		recovery.Configuration = &config
 		snapshots := make(map[string]openCodeSnapshotFiles)
@@ -361,7 +362,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		attempt := &openCodeContinuation{activity: recovery, checkpoint: inProgress, snapshots: snapshots}
+		attempt := &openCodeContinuation{activity: recovery, checkpoint: inProgress, snapshots: snapshots, store: store}
 		err = observer.continueInterruptedTask(t.Context(), attempt)
 		wantWake, wantOutcome := int32(0), "refused"
 		if loseWakeReply {

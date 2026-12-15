@@ -435,8 +435,9 @@ func TestOpenCodeStartupProofBindsSimulationMode(t *testing.T) {
 	if capture("TrUe") != simulated || capture("false") != live {
 		t.Fatal("equivalent native settings generated different recovery proofs")
 	}
-	configuration := &NativeConfiguration{OpenCodePluginProof: simulated}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
+	configuration, store := openCodeStartupStoreFixture(t)
+	configuration.OpenCodePluginProof = bindOpenCodeStoreProof("fixture", simulated, nil, currentOpenCodeStoreIdentity(store))
+	if _, err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
 		t.Fatal("live execution inherited simulated recovery authority")
 	}
 }
@@ -466,8 +467,9 @@ func TestOpenCodeStartupProofBindsCachedModelCatalogSource(t *testing.T) {
 	if capture("http://127.0.0.1:2345") == defaultProof {
 		t.Fatal("a changed cache source retained the original proof")
 	}
-	configuration := &NativeConfiguration{OpenCodePluginProof: defaultProof}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
+	configuration, store := openCodeStartupStoreFixture(t)
+	configuration.OpenCodePluginProof = bindOpenCodeStoreProof("fixture", defaultProof, nil, currentOpenCodeStoreIdentity(store))
+	if _, err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
 		t.Fatal("a changed cache source remained eligible for recovery")
 	}
 
@@ -533,8 +535,10 @@ func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
 	const originalCatalog = `{"fixture":{"models":{"coder":{"api":{"chat-completions":{"base_url":"https://original.invalid"}}}}}}`
 	write(originalCatalog)
 	original := proof()
+	configuration, storePath := openCodeStartupStoreFixture(t)
+	configuration.OpenCodePluginProof = bindOpenCodeStoreProof("fixture-key", original, nil, currentOpenCodeStoreIdentity(storePath))
 	var launch openCodeSnapshotLaunch
-	if err := verifyOpenCodeStartupProof(cwd, "fixture-key", &NativeConfiguration{OpenCodePluginProof: original}, &launch, nil); err != nil {
+	if _, err := verifyOpenCodeStartupProof(cwd, "fixture-key", configuration, &launch, nil); err != nil {
 		t.Fatal(err)
 	}
 	if proof() != original {
@@ -560,6 +564,58 @@ func TestOpenCodeStartupProofBindsModelCatalog(t *testing.T) {
 	t.Setenv("OPENCODE_MODELS_PATH", "")
 	if proof() == original {
 		t.Fatal("removing the override kept the original catalog proof")
+	}
+}
+
+func openCodeStartupStoreFixture(t *testing.T) (*NativeConfiguration, string) {
+	t.Helper()
+	data := t.TempDir()
+	configuration := &NativeConfiguration{Roots: map[string]string{"XDG_DATA_HOME": data}}
+	if err := os.Mkdir(filepath.Join(data, "opencode"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindNativeExecutable(configuration, executable)
+	path := recordedOpenCodeV2Store(configuration)
+	if err := os.WriteFile(path, []byte("initial database contents"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return configuration, path
+}
+
+func TestOpenCodeStartupProofRejectsSamePathDatabaseCopy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("OPENCODE_CONFIG_DIR", t.TempDir())
+	cwd := t.TempDir()
+	configuration, database := openCodeStartupStoreFixture(t)
+	const key = "fixture-key"
+	proof, err := openCodePluginProof(cwd, key, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configuration.OpenCodePluginProof = proof
+	if _, err := verifyOpenCodeStartupProof(cwd, key, configuration, nil, nil); !errors.Is(err, errOpenCodeStartupChanged) {
+		t.Fatalf("a legacy proof without the database identity was not rejected: %v", err)
+	}
+	configuration.OpenCodePluginProof = bindOpenCodeStoreProof(key, proof, nil, currentOpenCodeStoreIdentity(database))
+	contents := []byte("the source database received more work")
+	if err := os.WriteFile(database, contents, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyOpenCodeStartupProof(cwd, key, configuration, nil, nil); err != nil {
+		t.Fatalf("writes to the original database invalidated its proof: %v", err)
+	}
+	if err := os.Rename(database, database+".original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(database, contents, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyOpenCodeStartupProof(cwd, key, configuration, nil, nil); !errors.Is(err, errOpenCodeStartupChanged) {
+		t.Fatalf("an identical copy at the original path inherited its proof: %v", err)
 	}
 }
 
@@ -995,18 +1051,21 @@ func TestOpenCodeStartupProofUsesRecordedDefaultGitSystemConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configuration := &NativeConfiguration{OpenCodePluginProof: proof, OpenCodeGitSystemPath: path}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err != nil {
+	configuration, storePath := openCodeStartupStoreFixture(t)
+	configuration.OpenCodePluginProof = bindOpenCodeStoreProof("fixture", proof, nil, currentOpenCodeStoreIdentity(storePath))
+	configuration.OpenCodeGitSystemPath = path
+	if _, err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err != nil {
 		t.Fatalf("could not verify recorded Git system configuration: %v", err)
 	}
-	legacy := &NativeConfiguration{OpenCodePluginProof: proof}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", legacy, nil, nil); err == nil {
+	legacy := configuration.Clone()
+	legacy.OpenCodeGitSystemPath = ""
+	if _, err := verifyOpenCodeStartupProof(cwd, "fixture", legacy, nil, nil); err == nil {
 		t.Fatal("a missing recorded system config path authorized continuation")
 	}
 	if err := os.WriteFile(path, []byte("[filter \"fixture\"]\n\tclean = /fixture/replacement\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
+	if _, err := verifyOpenCodeStartupProof(cwd, "fixture", configuration, nil, nil); err == nil {
 		t.Fatal("a changed default system filter inherited the original proof")
 	}
 }

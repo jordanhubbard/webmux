@@ -22,12 +22,13 @@ type openCodeContinuation struct {
 	confirm    func() error
 	snapshots  map[string]openCodeSnapshotFiles
 	catalog    []byte
+	store      openCodeStoreIdentity
 }
 
 // OpenCodeContinuationEvent is a signed host observation tied to a consumed action ID.
 const OpenCodeContinuationEvent = "opencode-continuation"
 
-var errOpenCodeStartupChanged = errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration or plugins could not be verified")
+var errOpenCodeStartupChanged = errors.New("OpenCode continuation needs manual review: the original OpenCode startup configuration, plugins, or database could not be verified")
 var errOpenCodeRecoveryProjectChanged = errors.New("OpenCode continuation needs manual review: the current project differs from the saved conversation project")
 var errOpenCodeSnapshotChanged = errors.New("OpenCode continuation needs manual review: native snapshot Git inputs changed during startup")
 
@@ -44,17 +45,18 @@ func pinOpenCodeCommand(cmd *exec.Cmd, executable *os.File) error {
 	return nil
 }
 
-func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration, launch *openCodeSnapshotLaunch, catalog []byte) error {
+func verifyOpenCodeStartupProof(cwd, key string, configuration *NativeConfiguration, launch *openCodeSnapshotLaunch, catalog []byte) (openCodeStoreIdentity, error) {
 	if configuration == nil {
-		return ErrOpenCodeNotDispatched
+		return openCodeStoreIdentity{}, ErrOpenCodeNotDispatched
 	}
 	systemGit := &openCodeGitSystemSelection{path: configuration.OpenCodeGitSystemPath, capture: launch}
 	proof, err := openCodePluginProof(cwd, key, configuration.OpenCodePluginRoots, systemGit, configuration.OpenCodeSkillRoots...)
-	proof = bindOpenCodeCatalogProof(key, proof, catalog)
+	store := currentOpenCodeStoreIdentity(openCodeV2Store(configuration))
+	proof = bindOpenCodeStoreProof(key, proof, catalog, store)
 	if err != nil || proof == "" || !hmac.Equal([]byte(configuration.OpenCodePluginProof), []byte(proof)) {
-		return errOpenCodeStartupChanged
+		return openCodeStoreIdentity{}, errOpenCodeStartupChanged
 	}
-	return nil
+	return store, nil
 }
 
 func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continuation *openCodeContinuation) error {
@@ -64,6 +66,10 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 		return ErrOpenCodeNotDispatched
 	}
 	checkTask := func() error {
+		if continuation.store != currentOpenCodeStoreIdentity(openCodeV2Store(a.Configuration)) {
+			continuation.outcome = "refused"
+			return errOpenCodeStartupChanged
+		}
 		current, err := o.readStatus(ctx, true)
 		if errors.Is(err, errOpenCodeRecoveryProjectChanged) {
 			continuation.outcome = "refused"
@@ -141,7 +147,7 @@ func (o *openCodeObserver) continueInterruptedTask(ctx context.Context, continua
 	// The backend may still report its cached profile after a startup input
 	// changed. The item is still queued, and we hold the only wake
 	// reservation. A failed local check is a refusal before dispatch.
-	if err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration, nil, continuation.catalog); err != nil {
+	if _, err := verifyOpenCodeStartupProof(a.Cwd, os.Getenv("WEBMUX_RECOVERY_KEY"), a.Configuration, nil, continuation.catalog); err != nil {
 		continuation.outcome = "refused"
 		return err
 	}

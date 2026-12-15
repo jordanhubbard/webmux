@@ -378,7 +378,8 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			protectedLaunch = &openCodeSnapshotLaunch{
 				Root: filepath.Dir(continuation.activity.NativeStateFile), ModelCatalog: continuation.catalog,
 			}
-			if err := verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, protectedLaunch, continuation.catalog); err != nil {
+			continuation.store, err = verifyOpenCodeStartupProof(cwd, key, continuation.activity.Configuration, protectedLaunch, continuation.catalog)
+			if err != nil {
 				return err
 			}
 			systemGit.path = continuation.activity.Configuration.OpenCodeGitSystemPath
@@ -417,6 +418,9 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			// catalog the replacement loads. A background download must not
 			// change those routes between verification and the native wake.
 			backendEnv = append(backendEnv, "OPENCODE_DISABLE_MODELS_FETCH=true")
+			if continuation.store != currentOpenCodeStoreIdentity(openCodeV2Store(continuation.activity.Configuration)) {
+				return errOpenCodeStartupChanged
+			}
 		}
 		openCode, launchArgs, err = newOpenCodeObserver(binary, version, cwd, launchArgs, backendEnv, restoreOpenCodeV2, backendLaunch)
 		if err != nil {
@@ -427,6 +431,10 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 			event.SessionID, event.NativeEvidence = openCode.session, "native-api"
 			if version == openCodeV2Version {
 				openCodeStateFile = openCodeV2Store(event.Configuration)
+				store := currentOpenCodeStoreIdentity(openCodeStateFile)
+				if continuation != nil && store != continuation.store {
+					return errOpenCodeStartupChanged
+				}
 				if openCodeStateFile != "" {
 					event.ExecutionBoot = currentExecutionBoot()
 					ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -460,8 +468,13 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 							if len(startup.plugins) != 0 || len(startup.skills) != 0 {
 								proof, _ = openCodePluginProof(cwd, key, startup.plugins, systemGit, startup.skills...)
 							}
+							if store == currentOpenCodeStoreIdentity(openCodeStateFile) {
+								proof = bindOpenCodeStoreProof(key, proof, catalog, store)
+							} else {
+								proof = ""
+							}
 							if proof != "" {
-								event.Configuration.OpenCodePluginProof = bindOpenCodeCatalogProof(key, proof, catalog)
+								event.Configuration.OpenCodePluginProof = proof
 								event.Configuration.OpenCodePluginRoots = startup.plugins
 								event.Configuration.OpenCodeSkillRoots = startup.skills
 								event.Configuration.OpenCodeGitSystemPath = systemGit.path
