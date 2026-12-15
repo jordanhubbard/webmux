@@ -86,6 +86,36 @@ func TestLiveRestartSelectsOnlyOriginalPaneAndRetainsEvidence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			linkedWindow := "webmux-" + sibling + ":9"
+			if output, err := exec.Command(tmux, "link-window", "-s", strings.Split(original, "|")[3], "-t", linkedWindow).CombinedOutput(); err != nil {
+				t.Fatalf("link fixture window: %s %v", output, err)
+			}
+			cache, err := HostCacheRoot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if changed, _ := respawnLiveProvider(context.Background(), testHostSession, testHostKey, cache, helper, original, nil); changed {
+				t.Fatal("restarted a window linked to another session after the preview")
+			}
+			if _, err := liveRestartSelection(context.Background(), testHostSession); err == nil {
+				t.Fatal("offered restart for a shared tmux window")
+			}
+			if output, err := exec.Command(tmux, "unlink-window", "-t", linkedWindow).CombinedOutput(); err != nil {
+				t.Fatalf("unlink fixture window: %s %v", output, err)
+			}
+			extra, err := exec.Command(tmux, "split-window", "-t", strings.Split(original, "|")[4], "-P", "-F", "#{pane_id}", "sleep 60").Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if changed, _ := respawnLiveProvider(context.Background(), testHostSession, testHostKey, cache, helper, original, nil); changed {
+				t.Fatal("restarted a window split after the preview")
+			}
+			if err := exec.Command(tmux, "kill-pane", "-t", strings.TrimSpace(string(extra))).Run(); err != nil {
+				t.Fatal(err)
+			}
+			if current, _, err := liveRestartTarget(context.Background(), testHostSession); err != nil || current != original {
+				t.Fatal("rejected restart changed the original pane", err)
+			}
 			if err := exec.Command(tmux, "send-keys", "-t", strings.Split(original, "|")[4], "OLD-PENDING-INPUT", "Enter").Run(); err != nil {
 				t.Fatal(err)
 			}

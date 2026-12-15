@@ -15,11 +15,11 @@ import (
 )
 
 // Restart is deliberately limited to a single-pane WebMux-owned provider.
-// The selection changes when its tmux server, session, window or root process
-// changes. The final comparison and respawn run in one tmux command queue.
-const restartFormat = "#{pid}|#{start_time}|#{session_id}|#{window_id}|#{pane_id}|#{pane_pid}"
+// Bind the selection to the original process and an unshared single-pane
+// window. The final comparison and respawn run in one tmux command queue.
+const restartFormat = "#{pid}|#{start_time}|#{session_id}|#{window_id}|#{pane_id}|#{pane_pid}|#{session_windows}|#{window_panes}|#{window_linked}"
 
-var restartIdentity = regexp.MustCompile(`^[0-9]+\|[0-9]+\|\$[0-9]+\|@[0-9]+\|%[0-9]+\|[0-9]+$`)
+var restartIdentity = regexp.MustCompile(`^[0-9]+\|[0-9]+\|\$[0-9]+\|@[0-9]+\|%[0-9]+\|[0-9]+\|1\|1\|0$`)
 
 func liveRestartTarget(ctx context.Context, id string) (string, string, error) {
 	if !nativeUUID.MatchString(id) {
