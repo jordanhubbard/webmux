@@ -82,6 +82,9 @@ func (b *Broker) stopLinuxLocal(ctx context.Context, owner, id string, request L
 	operation := "local-stop-inspect"
 	if dispatch {
 		operation = "local-stop"
+		if request.Mode == "continue" {
+			operation = "local-stop-continue"
+		}
 	}
 	b.mu.Unlock()
 	response := b.linuxLocalRPC(ctx, recovery.RPCRequest{Protocol: 1, Operation: operation, SessionID: id, Key: key,
