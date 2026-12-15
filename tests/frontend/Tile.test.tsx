@@ -1,30 +1,37 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { forwardRef, useImperativeHandle } from 'react';
 import { api } from '@frontend/utils/api';
 import { Tile } from '@frontend/components/Tile';
 import { InputBroadcastProvider } from '@frontend/contexts/InputBroadcastContext';
 import type { Session } from '@frontend/types';
+import type { TerminalProps } from '@frontend/components/Terminal';
 import type { ReactNode } from 'react';
 
 // Control the touch-viewport gate and spy on scrollPages.
-const touchMocks = vi.hoisted(() => ({ touchLike: false, scrollPages: vi.fn() }));
+const terminalMocks = vi.hoisted(() => ({
+  touchLike: false,
+  scrollPages: vi.fn(),
+  onRecoveryStatus: undefined as TerminalProps['onRecoveryStatus'],
+}));
 
 vi.mock('@frontend/utils/viewport', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@frontend/utils/viewport')>();
-  return { ...actual, useTouchLikeViewport: () => touchMocks.touchLike };
+  return { ...actual, useTouchLikeViewport: () => terminalMocks.touchLike };
 });
 
 vi.mock('@frontend/components/Terminal', () => ({
-  Terminal: forwardRef(({ sessionId }: { sessionId: string }, ref) => {
-    useImperativeHandle(ref, () => ({ scrollPages: touchMocks.scrollPages }));
+  Terminal: forwardRef(({ sessionId, onRecoveryStatus }: TerminalProps, ref) => {
+    terminalMocks.onRecoveryStatus = onRecoveryStatus;
+    useImperativeHandle(ref, () => ({ scrollPages: terminalMocks.scrollPages }));
     return <div data-testid={`terminal-${sessionId}`}>Terminal Mock</div>;
   }),
 }));
 
 beforeEach(() => {
-  touchMocks.touchLike = false;
-  touchMocks.scrollPages.mockClear();
+  terminalMocks.touchLike = false;
+  terminalMocks.scrollPages.mockClear();
+  terminalMocks.onRecoveryStatus = undefined;
 });
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -90,6 +97,23 @@ describe('Tile', () => {
     );
     expect(screen.getByText('user@example.com')).toBeDefined();
     expect(screen.getByText('SSH')).toBeDefined();
+  });
+
+  it('shows waiting recovery and follows live recovery status without reloading the pane', () => {
+    const props = { fontSize: 14, onClose: vi.fn(), onReconnect: vi.fn(), onRename: vi.fn() };
+    const waiting = { pending: true, disposition: 'waiting', revision: 2 };
+    const { rerender } = render(<Tile {...props} session={makeSession({ recovery: waiting })} />, { wrapper });
+    expect(screen.getByRole('img', { name: 'Waiting for recovery' })).toBeVisible();
+
+    act(() => terminalMocks.onRecoveryStatus?.({ pending: false, disposition: 'native-recovery-failed', revision: 3 }));
+    expect(screen.getByRole('img', { name: 'Recovery failed' })).toBeVisible();
+
+    act(() => terminalMocks.onRecoveryStatus?.({ pending: false, disposition: 'active', revision: 4 }));
+    act(() => terminalMocks.onRecoveryStatus?.(waiting));
+    expect(screen.getByRole('img', { name: 'Terminal connection: connected' })).toBeVisible();
+
+    rerender(<Tile {...props} session={makeSession({ recovery: { ...waiting, revision: 5 } })} />);
+    expect(screen.getByRole('img', { name: 'Waiting for recovery' })).toBeVisible();
   });
 
   it('renders MOSH transport badge', () => {
@@ -326,19 +350,19 @@ describe('Tile', () => {
   };
 
   it('hides the scroll arrows on a non-touch (desktop) viewport', () => {
-    touchMocks.touchLike = false;
+    terminalMocks.touchLike = false;
     render(<Tile session={makeSession()} {...baseProps} />, { wrapper });
     expect(screen.queryByLabelText('Scroll up')).toBeNull();
     expect(screen.queryByLabelText('Scroll down')).toBeNull();
   });
 
   it('shows the scroll arrows on a touch viewport and wires them to scrollPages', () => {
-    touchMocks.touchLike = true;
+    terminalMocks.touchLike = true;
     render(<Tile session={makeSession()} {...baseProps} />, { wrapper });
     fireEvent.click(screen.getByLabelText('Scroll up'));
-    expect(touchMocks.scrollPages).toHaveBeenCalledWith(-1);
+    expect(terminalMocks.scrollPages).toHaveBeenCalledWith(-1);
     fireEvent.click(screen.getByLabelText('Scroll down'));
-    expect(touchMocks.scrollPages).toHaveBeenCalledWith(1);
+    expect(terminalMocks.scrollPages).toHaveBeenCalledWith(1);
   });
 });
 

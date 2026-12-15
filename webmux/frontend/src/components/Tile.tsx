@@ -86,9 +86,16 @@ export function Tile({
   onThemeChange,
 }: TileProps) {
   const [state, setState] = useState<ConnectionState>(session.state);
+  const [liveRecovery, setLiveRecovery] = useState<Session['recovery']>();
+  const recovery = liveRecovery && (liveRecovery.revision ?? -1) >= (session.recovery?.revision ?? -1)
+    ? liveRecovery : session.recovery;
+  const recoveryFailed = recovery?.disposition === 'native-recovery-failed';
+  const recoveryWaiting = recovery?.pending || recovery?.disposition === 'waiting';
+  const handleRecoveryStatus = useCallback((next: NonNullable<Session['recovery']>) => {
+    setLiveRecovery(previous => (next.revision ?? -1) >= (previous?.revision ?? -1) ? next : previous);
+  }, []);
   const closeKeepsSession = !!onToggleCollapse && (
-    session.recovery?.pending || session.recovery?.disposition === 'waiting' ||
-    session.recovery?.disposition === 'native-recovery-failed' || session.local_lifecycle?.state === 'unavailable'
+    recoveryWaiting || recoveryFailed || session.local_lifecycle?.state === 'unavailable'
   );
   const closeDisabled = locked && !closeKeepsSession;
   const [viewerState, setViewerState] = useState<ConnectionState>('connecting');
@@ -179,11 +186,17 @@ export function Tile({
     termHandleRef.current?.uploadFiles(clipboardFiles(e.dataTransfer));
   }, []);
 
-  const stateColor = state === 'connected' ? '#4aaa6a' :
+  const recoveryLabel = state === 'connected' && (
+    recoveryFailed ? 'Recovery failed' : recoveryWaiting ? 'Waiting for recovery' : undefined
+  );
+  const indicatorTitle = recoveryLabel || `Terminal connection: ${state}`;
+  const stateColor = recoveryLabel ? (recoveryFailed ? '#ff5555' : '#caaa4a') :
+    state === 'connected' ? '#4aaa6a' :
     state === 'connecting' ? '#caaa4a' :
     state === 'error' ? '#ff5555' : '#888888';
 
-  const stateIcon = state === 'connected' ? '\u25cf' :
+  const stateIcon = recoveryLabel ? (recoveryFailed ? '\u2717' : '\u25d0') :
+    state === 'connected' ? '\u25cf' :
     state === 'connecting' ? '\u25d0' :
     state === 'error' ? '\u2717' : '\u25cb';
 
@@ -225,7 +238,9 @@ export function Tile({
         <div style={styles.chromeLeft}>
           <span
             style={{ ...styles.stateIndicator, color: stateColor }}
-            title={`Terminal connection: ${state}`}
+            role="img"
+            aria-label={indicatorTitle}
+            title={indicatorTitle}
           >{stateIcon}</span>
           {editing ? (
             <input
@@ -413,6 +428,7 @@ export function Tile({
             onBell={() => onBell?.(session.id)}
             onTranscriptChange={setTranscriptEnabled}
             onProgramStatus={handleProgramStatus}
+            onRecoveryStatus={handleRecoveryStatus}
           />
         </div>
         {/* Touch-only scroll strip */}
