@@ -131,7 +131,7 @@ def main():
     )
     p.add_argument(
         "--manual-ui", action="store_true",
-        help="After both idle controls, restore through the actual browser dialog and recall",
+        help="After both idle controls, restore with the browser's Recover button and recall",
     )
     p.add_argument("--browser", type=Path, help="Explicit installed Chromium for --manual-ui")
     p.add_argument(
@@ -1570,7 +1570,7 @@ ws.addEventListener('message', e => {
                             raise RuntimeError("owned manual browser exited before preview")
                         return (root / "manual-preview-ready.json").exists()
 
-                    wait(preview_ready, "actual completed-task browser preview", 45)
+                    wait(preview_ready, "completed-task recovery status before the browser click", 45)
                     assert not native_executions(manual_trace)
                     assert not native_processes()
                     assert native_task_starts() == starts_before_manual
