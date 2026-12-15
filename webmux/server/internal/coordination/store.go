@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -21,6 +22,46 @@ import (
 var legacyBuckets = []string{"meta", "members", "claims", "messages", "inboxes", "outboxes", "receipts", "reservations", "fences"}
 var buckets = append(append([]string{}, legacyBuckets...), "remote_outbox", "remote_inbox", "remote_active")
 
+// ErrLedgerWriterBusy indicates that no transaction was started.
+var ErrLedgerWriterBusy = errors.New("coordination ledger writer is busy")
+
+type ledgerDB struct {
+	*bolt.DB
+	writer chan struct{}
+}
+
+func (db *ledgerDB) Update(update func(*bolt.Tx) error) error {
+	db.writer <- struct{}{}
+	defer func() { <-db.writer }()
+	return db.DB.Update(update)
+}
+
+func (db *ledgerDB) tryUpdate(update func(*bolt.Tx) error) error {
+	select {
+	case db.writer <- struct{}{}:
+		defer func() { <-db.writer }()
+		return db.DB.Update(update)
+	default:
+		return ErrLedgerWriterBusy
+	}
+}
+
+// WaitForLedgerWriter waits without reserving the writer. Callers must acquire
+// their current session snapshot again before trying a new transaction.
+func (s *Service) WaitForLedgerWriter(ctx context.Context) error {
+	db, err := s.database()
+	if err != nil {
+		return err
+	}
+	select {
+	case db.writer <- struct{}{}:
+		<-db.writer
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // Service has one owner per WEBMUX_HOME, like the session broker. All persistent
 // transitions use one serializable transaction; no network/provider work occurs
 // inside it. The database lock also refuses simultaneous processes using a home.
@@ -29,19 +70,19 @@ type Service struct {
 	Policy func() bool
 	home   string
 	mu     sync.Mutex
-	db     *bolt.DB
+	db     *ledgerDB
 	closed bool
 	Now    func() time.Time
 }
 
 func New(home string) *Service { return &Service{home: home, Now: time.Now} }
-func (s *Service) database() (*bolt.DB, error) {
+func (s *Service) database() (*ledgerDB, error) {
 	if s.Policy != nil && !s.Policy() {
 		return nil, ErrDisabled
 	}
 	return s.openDatabase()
 }
-func (s *Service) openDatabase() (*bolt.DB, error) {
+func (s *Service) openDatabase() (*ledgerDB, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -58,8 +99,8 @@ func (s *Service) openDatabase() (*bolt.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.db = db
-	return db, nil
+	s.db = &ledgerDB{DB: db, writer: make(chan struct{}, 1)}
+	return s.db, nil
 }
 func (s *Service) Close() error {
 	s.mu.Lock()

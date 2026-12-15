@@ -79,6 +79,61 @@ func TestCanceledAgentViewDoesNotWriteAfterLedgerWait(t *testing.T) {
 	}
 }
 
+func TestTryAgentViewDoesNotQueueBehindPendingLedgerWriter(t *testing.T) {
+	h := fixture(t)
+	db, err := h.s.database()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	writer := make(chan error, 1)
+	var releaseOnce sync.Once
+	finishWriter := func() { releaseOnce.Do(func() { close(release) }) }
+	defer finishWriter()
+	go func() {
+		writer <- db.Update(func(*bolt.Tx) error {
+			close(entered)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("fixture did not enter the ledger writer")
+	}
+
+	attempt := make(chan error, 1)
+	go func() {
+		_, err := h.s.TryAgentView(t.Context(), testNode, h.tokens[0], h.inputs[:1], 0, nil)
+		attempt <- err
+	}()
+	select {
+	case err := <-attempt:
+		if !errors.Is(err, ErrLedgerWriterBusy) {
+			t.Fatalf("expected busy writer without admission, got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("scoped view waited on the ledger writer")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := h.s.WaitForLedgerWriter(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled writer wait returned %v", err)
+	}
+
+	finishWriter()
+	if err := <-writer; err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.WaitForLedgerWriter(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.TryAgentView(t.Context(), testNode, h.tokens[0], h.inputs, 0, nil); err != nil {
+		t.Fatalf("fresh view after writer release: %v", err)
+	}
+}
+
 func TestEnabledObservationDoesNotQueueBehindPendingAuthorityWrite(t *testing.T) {
 	h := fixture(t)
 	db, err := h.s.database()

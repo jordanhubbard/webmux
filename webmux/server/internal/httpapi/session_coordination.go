@@ -848,7 +848,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	traceLedger := trace != "" && debug
 	traceClaim := operation.Action == "claim" && debug
 	phase("admission-begin")
-	err = s.withCoordinationAdmission(context.WithValue(r.Context(), coordinationAdmissionCorrelationKey{}, trace), started.UnixNano(), node, func(inputs []plane.MemberInput) error {
+	admit := func(inputs []plane.MemberInput) error {
 		if r.Method == "GET" {
 			if localWork {
 				view, e := s.sessionCoord.service.LocalWork(node, token, inputs, after)
@@ -858,7 +858,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 			if traceLedger {
 				ledger = &plane.AgentViewTiming{}
 			}
-			view, e := s.sessionCoord.service.AgentViewContext(r.Context(), node, token, inputs, after, ledger)
+			view, e := s.sessionCoord.service.TryAgentView(r.Context(), node, token, inputs, after, ledger)
 			response = view
 			return e
 		}
@@ -868,7 +868,17 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		result, e := s.sessionCoord.service.ExecuteWithPeers(node, token, inputs, operation, route, peers)
 		response = result
 		return e
-	}, trace)
+	}
+	admissionContext := context.WithValue(r.Context(), coordinationAdmissionCorrelationKey{}, trace)
+	for {
+		err = s.withCoordinationAdmission(admissionContext, started.UnixNano(), node, admit, trace)
+		if !errors.Is(err, plane.ErrLedgerWriterBusy) {
+			break
+		}
+		if err = s.sessionCoord.service.WaitForLedgerWriter(r.Context()); err != nil {
+			break
+		}
+	}
 	phase("admission-end")
 	if result, ok := response.(plane.Result); traceClaim && ok && result.Status == "project-unavailable" {
 		s.logger.DebugContext(r.Context(), "coordination claim admission refused without project", "request", started.UnixNano(), "trace", trace,
