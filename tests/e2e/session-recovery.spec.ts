@@ -4,65 +4,74 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
+import type { Session } from '../../webmux/frontend/src/types';
 import { disposeFixtureTerminal } from './terminal-lifecycle.mts';
 
-test('nested pane resizing keeps Close at the upper-right corner', async ({ page, request }, info) => {
-  const ids: string[] = [];
-  try {
-    for (let count = 0; count < 5; count++) {
-      const created = await request.post('/api/sessions', { data: { transport: 'local', cols: 80, rows: 24 } });
-      expect(created.ok()).toBe(true);
-      ids.push((await created.json()).id);
-    }
-    const leaf = (sessionId: string) => ({ kind: 'leaf', sessionId } as const);
-    const vertical = {
-      kind: 'split', id: 'close-height', direction: 'vertical', ratio: 0.5,
-      first: leaf(ids[0]), second: leaf(ids[1]),
-    };
-    const heightOuter = {
-      kind: 'split', id: 'outer-height', direction: 'vertical', ratio: 0.12,
-      first: vertical, second: leaf(ids[2]),
-    };
-    const horizontal = {
-      kind: 'split', id: 'close-width', direction: 'horizontal', ratio: 0.65,
-      first: heightOuter, second: leaf(ids[3]),
-    };
-    const layout = {
-      kind: 'split', id: 'outer-width', direction: 'horizontal', ratio: 0.12,
-      first: horizontal, second: leaf(ids[4]),
-    };
-    await page.setViewportSize({ width: 1050, height: 650 });
-    await page.addInitScript(tree => localStorage.setItem('webmux-tiling-layout-v1', JSON.stringify(tree)), layout);
-    await page.goto('/');
-    const pane = page.locator(`[data-tiling-pane="${ids[0]}"]`);
-    const close = pane.getByRole('button', { name: /^(Close window|✕)$/ });
-    await expect(close).toBeVisible();
-    const initial = (await pane.boundingBox())!;
+test('nested pane resizing keeps Close at the upper-right corner', async ({ page }) => {
+  // This exercises the real layout and pointer handlers. Native shell startup
+  // has its own tests, including the separately hosted Windows Stop fixture.
+  const ids = Array.from({ length: 5 }, () => randomUUID());
+  const timestamp = new Date().toISOString();
+  const sessions: Session[] = ids.map((id, index) => ({
+    id, kind: 'terminal', transport: 'local', state: 'connected',
+    hostname: 'localhost', title: `Pane ${index + 1}`, owner: '', username: '', host_id: '', key_id: '',
+    cols: 80, rows: 24, row: index, col: 0, persistent: true, minimized: false,
+    created_at: timestamp, updated_at: timestamp,
+  }));
+  await page.route('**/api/sessions', route => route.request().method() === 'GET'
+    ? route.fulfill({ json: sessions })
+    : route.fallback());
+  await page.routeWebSocket(/\/api\/term\//, socket => {
+    const id = new URL(socket.url()).pathname.split('/').at(-1);
+    expect(ids).toContain(id);
+    socket.send(JSON.stringify({ type: 'status', session_id: id, state: 'connected', viewer_id: id }));
+  });
+  const leaf = (sessionId: string) => ({ kind: 'leaf', sessionId } as const);
+  const vertical = {
+    kind: 'split', id: 'close-height', direction: 'vertical', ratio: 0.5,
+    first: leaf(ids[0]), second: leaf(ids[1]),
+  };
+  const heightOuter = {
+    kind: 'split', id: 'outer-height', direction: 'vertical', ratio: 0.12,
+    first: vertical, second: leaf(ids[2]),
+  };
+  const horizontal = {
+    kind: 'split', id: 'close-width', direction: 'horizontal', ratio: 0.65,
+    first: heightOuter, second: leaf(ids[3]),
+  };
+  const layout = {
+    kind: 'split', id: 'outer-width', direction: 'horizontal', ratio: 0.12,
+    first: horizontal, second: leaf(ids[4]),
+  };
+  await page.setViewportSize({ width: 1050, height: 650 });
+  await page.addInitScript(tree => localStorage.setItem('webmux-tiling-layout-v1', JSON.stringify(tree)), layout);
+  await page.goto('/');
+  const pane = page.locator(`[data-tiling-pane="${ids[0]}"]`);
+  const close = pane.getByRole('button', { name: 'Close window', exact: true });
+  await expect(close).toBeVisible();
+  const initial = (await pane.boundingBox())!;
 
-    for (const [id, axis] of [['close-width', 'x'], ['close-height', 'y']] as const) {
-      const split = page.locator(`[data-split-id="${id}"]`);
-      const divider = (await split.locator(':scope > [role="separator"]').boundingBox())!;
-      const bounds = (await split.boundingBox())!;
-      const x = divider.x + Math.min(16, divider.width / 2);
-      const y = divider.y + Math.min(16, divider.height / 2);
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.move(axis === 'x' ? bounds.x + 1 : x, axis === 'y' ? bounds.y + 1 : y);
-      await page.mouse.up();
-    }
-
-    const resized = (await pane.boundingBox())!;
-    const button = (await close.boundingBox())!;
-    expect(resized.width).toBeLessThan(initial.width);
-    expect(resized.height).toBeLessThan(initial.height);
-    expect(button.x + button.width).toBeLessThanOrEqual(resized.x + resized.width);
-    expect(resized.x + resized.width - button.x - button.width).toBeLessThanOrEqual(12);
-    expect(button.y - resized.y).toBeLessThanOrEqual(4);
-    expect(button.y + button.height).toBeLessThanOrEqual(resized.y + resized.height);
-    await close.click({ trial: true });
-  } finally {
-    for (const id of ids) await disposeFixtureTerminal(request, id, info);
+  for (const [id, axis] of [['close-width', 'x'], ['close-height', 'y']] as const) {
+    const split = page.locator(`[data-split-id="${id}"]`);
+    const divider = (await split.locator(':scope > [role="separator"]').boundingBox())!;
+    const bounds = (await split.boundingBox())!;
+    const x = divider.x + Math.min(16, divider.width / 2);
+    const y = divider.y + Math.min(16, divider.height / 2);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(axis === 'x' ? bounds.x + 1 : x, axis === 'y' ? bounds.y + 1 : y);
+    await page.mouse.up();
   }
+
+  const resized = (await pane.boundingBox())!;
+  const button = (await close.boundingBox())!;
+  expect(resized.width).toBeLessThan(initial.width);
+  expect(resized.height).toBeLessThan(initial.height);
+  expect(button.x + button.width).toBeLessThanOrEqual(resized.x + resized.width);
+  expect(resized.x + resized.width - button.x - button.width).toBeLessThanOrEqual(12);
+  expect(button.y - resized.y).toBeLessThanOrEqual(4);
+  expect(button.y + button.height).toBeLessThanOrEqual(resized.y + resized.height);
+  await close.click({ trial: true });
 });
 
 test('a normally closed viewer reconnects to the same live terminal', async ({ page, request }) => {
