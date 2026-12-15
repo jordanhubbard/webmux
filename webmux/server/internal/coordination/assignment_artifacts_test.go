@@ -7,7 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/jordanhubbard/webmux/server/internal/gitobserve"
 )
 
 func artifactRepositoryFixture(t *testing.T) (string, MemberInput, []byte) {
@@ -62,8 +65,17 @@ func TestWorkArtifactManifestUsesFrozenCommitAndSeparatesLegacyProof(t *testing.
 	if err != nil || frozen.ContextDigest != initial.ContextDigest {
 		t.Fatal("source progress replaced frozen artifact declaration", frozen, err)
 	}
-	if _, err := InspectWorkContext(repositoryContext(t), input, repo, true); err == nil {
+	// Satisfy the committed artifact requirements so they cannot also cause
+	// the destination refusal. The tracked manifest edit remains dirty.
+	provisionArtifact(t, repo, data)
+	var lastGit atomic.Pointer[gitobserve.Event]
+	ctx := gitobserve.WithAdditionalTrace(repositoryContext(t), func(event gitobserve.Event) {
+		lastGit.Store(&event)
+	})
+	if _, err := InspectWorkContext(ctx, input, repo, true); err == nil {
 		t.Fatal("dirty destination qualified")
+	} else if last := lastGit.Load(); last == nil || last.Phase != "assignment.context-clean" || last.Outcome != "ok" {
+		t.Fatalf("destination refusal did not follow a successful status check: %v (last Git event: %+v)", err, last)
 	}
 }
 
