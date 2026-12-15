@@ -9,3 +9,5 @@ import (
 
 func scopedProviderCommand(context.Context, string, string, []string) *exec.Cmd { return nil }
 func providerServiceWarning(context.Context, string, string, []string) string   { return "" }
+
+func ScopeLocalWorkload() {}

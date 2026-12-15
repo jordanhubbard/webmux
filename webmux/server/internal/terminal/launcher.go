@@ -247,6 +247,7 @@ func (p planner) build(request LaunchRequest, password, keyPath, moshServer stri
 		}
 		if p.browserShell != "" && request.RecoveryKey != "" {
 			command.Path, command.Args = p.browserShell, []string{"--session-shell"}
+			command.Env = append(command.Env, "WEBMUX_RECOVERY_LOCAL_WORKLOAD=1")
 		}
 	case "exec":
 		if request.ExecCwd != "" {
