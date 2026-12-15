@@ -12,7 +12,7 @@ const managedReviewPredecessors = "managed_review_predecessors_v1"
 // conversation. An observational task may stay attached to its retained
 // record only when the native goal ID and revision still match exactly. The
 // normal task observer reconciles the endpoint incarnation as before.
-func (s *Service) ReplaceIdleManagedExecution(old, next ManagedExecution, taskID, taskRevision string) error {
+func (s *Service) ReplaceIdleManagedExecution(old, next ManagedExecution, verifiedProject, taskID, taskRevision string) error {
 	if !validText(taskID, 256) || !validHex(taskRevision, 32) || !old.valid() || !next.valid() || old.Coordination ||
 		old.Owner != next.Owner || old.Thread != next.Thread || old.ThreadCreated != next.ThreadCreated ||
 		old.Directory != next.Directory || old.Project != next.Project || old.NativeHome != next.NativeHome ||
@@ -26,7 +26,7 @@ func (s *Service) ReplaceIdleManagedExecution(old, next ManagedExecution, taskID
 		return err
 	}
 	return db.Update(func(tx *bolt.Tx) error {
-		if err := idleManagedReplacementAllowed(tx, old, taskID, taskRevision); err != nil {
+		if err := idleManagedReplacementAllowed(tx, old, verifiedProject, taskID, taskRevision); err != nil {
 			return err
 		}
 		claims, err := managedExecutions(tx, false)
@@ -60,15 +60,15 @@ func (s *Service) ReplaceIdleManagedExecution(old, next ManagedExecution, taskID
 
 // IdleManagedReplacementAllowed runs the ledger side of the admission before
 // starting an unpublished worker, and is checked again when publishing it.
-func (s *Service) IdleManagedReplacementAllowed(claim ManagedExecution) error {
+func (s *Service) IdleManagedReplacementAllowed(claim ManagedExecution, verifiedProject string) error {
 	db, err := s.openDatabase()
 	if err != nil {
 		return err
 	}
-	return db.View(func(tx *bolt.Tx) error { return idleManagedReplacementAllowed(tx, claim, "", "") })
+	return db.View(func(tx *bolt.Tx) error { return idleManagedReplacementAllowed(tx, claim, verifiedProject, "", "") })
 }
 
-func idleManagedReplacementAllowed(tx *bolt.Tx, claim ManagedExecution, taskID, taskRevision string) error {
+func idleManagedReplacementAllowed(tx *bolt.Tx, claim ManagedExecution, verifiedProject, taskID, taskRevision string) error {
 	if claim.Coordination || claim.SupervisorID == "" {
 		return ErrManagedExecutionConflict
 	}
@@ -77,6 +77,20 @@ func idleManagedReplacementAllowed(tx *bolt.Tx, claim ManagedExecution, taskID, 
 	}
 	if _, reserved, err := destinationByThread(tx, claim.Thread); err != nil || reserved {
 		return ErrManagedExecutionConflict
+	}
+	// An unscoped worker can have a repository task recorded by the native
+	// observer. Its original working directory must still identify that
+	// repository. The replacement claim itself stays unscoped.
+	project := claim.Project
+	var original Ref
+	if project == "" && verifiedProject != "" {
+		meta := tx.Bucket([]byte("meta"))
+		if !validHex(verifiedProject, 32) || meta == nil || !validHex(string(meta.Get([]byte("node"))), 16) {
+			return ErrManagedExecutionConflict
+		}
+		project = verifiedProject
+		original = Ref{Node: string(meta.Get([]byte("node"))), Owner: claim.Owner,
+			Session: "codex:" + claim.Thread, Incarnation: claim.NativeInstance[:32]}
 	}
 	tasks := tx.Bucket([]byte("tasks"))
 	if tasks == nil {
@@ -91,7 +105,10 @@ func idleManagedReplacementAllowed(tx *bolt.Tx, claim ManagedExecution, taskID, 
 		if spec.NativeSession != claim.Thread || spec.NativeIncarnation != claim.NativeInstance {
 			return nil
 		}
-		if task.Owner != claim.Owner || task.Project != claim.Project || task.Custodian != spec.Original ||
+		if original != (Ref{}) && (spec.Original != original || task.Authority != original.Node || spec.ExecutionHost != original.Node) {
+			return ErrManagedExecutionConflict
+		}
+		if task.Owner != claim.Owner || task.Project != project || task.Custodian != spec.Original ||
 			task.Handoff != nil || task.Lease != nil || task.Pending != nil || len(task.UnresolvedAdvice) != 0 ||
 			spec.Runtime != "codex" || spec.Transport != "native-codex" ||
 			taskID != "" && (spec.NativeTask != taskID || spec.NativeRevision != taskRevision) {
