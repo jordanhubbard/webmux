@@ -56,7 +56,7 @@ func (b *Broker) restartTerminal(owner, id string, input RecoveryRequest) (Recov
 		b.mu.Unlock()
 		return RecoveryResult{Outcome: "uncertain"}, nil
 	}
-	if r.restarting.Load() || state == nil || state.Revision != input.Revision || r.recoveryRevision != input.HostRevision || r.recoveryControl != nil && r.recoveryControl.Mode != "active" && r.recoveryControl.Mode != "waiting" {
+	if r.restarting.Load() || state == nil || recoveryIntentUnresolved(state) || state.Revision != input.Revision || r.recoveryRevision != input.HostRevision || r.recoveryControl != nil && r.recoveryControl.Mode != "active" && r.recoveryControl.Mode != "waiting" {
 		b.mu.Unlock()
 		return RecoveryResult{}, ErrRecoveryConflict
 	}

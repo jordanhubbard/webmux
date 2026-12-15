@@ -124,8 +124,7 @@ func (b *Broker) Checkpoints(owner, id string) (CheckpointList, error) {
 	list.CanCreate = s.checkpointSubject() != "" && len(s.Checkpoints) < maxSavedCheckpoints
 	r := e.run
 	waiting := r != nil && r.recoveryReady && r.recoveryControl != nil && r.recoveryControl.Mode == "waiting" &&
-		(s.Recovery == nil || s.Recovery.Intent == nil ||
-			(s.Recovery.Intent.Outcome != "requested" && s.Recovery.Intent.Outcome != "uncertain"))
+		!recoveryIntentUnresolved(s.Recovery)
 	if automatic := s.automaticCheckpoint(); automatic != "" && !s.automaticCheckpointDiscarded() {
 		list.Items = append(list.Items, Checkpoint{ID: automatic, Name: "Automatic checkpoint", Automatic: true, CanRestore: waiting})
 	}
