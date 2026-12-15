@@ -771,7 +771,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	localWork := r.URL.Path == "/work" || r.URL.Path == "/report"
-	if !localWork {
+	refreshBindings := func(snapshots []session.Session) {
 		// Resolve the caller first, then its same-account peers. Two ordinary
 		// agents can discover each other before the first background maintenance tick.
 		own := []session.Session{}
@@ -794,6 +794,9 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 		s.traceCoordinationInspectionResult(inspect, started.UnixNano(), ref, own)
 		cancel()
 		phase("bindings-end")
+	}
+	if !localWork {
+		refreshBindings(snapshots)
 	}
 	var operation plane.Request
 	after := uint64(0)
@@ -882,11 +885,18 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if r.Method == "POST" {
-			// A peer mapping, authorization, or cached snapshot may have changed
-			// during the wait. Never queue a request using the earlier route.
+			// Refresh execution and repository evidence before resolving a new peer route.
+			if managed {
+				if err = s.verifyManagedAgentRequest(r, node, ref); err != nil {
+					break
+				}
+			}
 			snapshots, err = s.coordinationSnapshots()
 			if err != nil {
 				break
+			}
+			if !localWork {
+				refreshBindings(snapshots)
 			}
 			preparePeerAdmission(snapshots)
 		}
