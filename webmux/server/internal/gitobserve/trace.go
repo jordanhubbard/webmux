@@ -49,13 +49,16 @@ type WindowsProcessTiming struct {
 	AfterExit         time.Duration `json:"after_exit_ns"`
 }
 
-// WindowsWaitTiming separates observing the root process exit from draining
-// its output and closing the job. A nil exit observation means Windows did
-// not supply valid process times.
+// WindowsWaitTiming separates the root exit, output drain, and job cleanup.
+// JobCleanup measures the final join. Job accounting and handle closure may
+// already have run in the cancellation callback before that join.
 type WindowsWaitTiming struct {
-	ExitObservedAfter *time.Duration `json:"exit_observed_after_ns,omitempty"`
-	OutputDrain       time.Duration  `json:"output_drain_ns"`
-	JobCleanup        time.Duration  `json:"job_cleanup_ns"`
+	ExitObservedAfter  *time.Duration `json:"exit_observed_after_ns,omitempty"`
+	OutputDrain        time.Duration  `json:"output_drain_ns"`
+	JobCleanup         time.Duration  `json:"job_cleanup_ns"`
+	JobAccounting      time.Duration  `json:"job_accounting_ns"`
+	JobHandleClose     time.Duration  `json:"job_handle_close_ns"`
+	DeadlineToJobClose *time.Duration `json:"deadline_to_job_close_ns,omitempty"`
 }
 
 // WindowsJobAccounting measures Git and all of its descendants at job close.
