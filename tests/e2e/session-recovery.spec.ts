@@ -4,8 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
+import { disposeFixtureTerminal } from './terminal-lifecycle.mts';
 
-test('nested pane resizing keeps Close at the upper-right corner', async ({ page, request }) => {
+test('nested pane resizing keeps Close at the upper-right corner', async ({ page, request }, info) => {
   const ids: string[] = [];
   try {
     for (let count = 0; count < 5; count++) {
@@ -60,7 +61,7 @@ test('nested pane resizing keeps Close at the upper-right corner', async ({ page
     expect(button.y + button.height).toBeLessThanOrEqual(resized.y + resized.height);
     await close.click({ trial: true });
   } finally {
-    for (const id of ids) await request.delete(`/api/sessions/${id}`);
+    for (const id of ids) await disposeFixtureTerminal(request, id, info);
   }
 });
 
