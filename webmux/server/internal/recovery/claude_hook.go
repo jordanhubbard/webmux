@@ -16,8 +16,18 @@ const claudeTaskObservationVersion = "2.1.341"
 // Only verified interactive hook and journal pairs may publish task observations.
 func claudeTaskHooksSupported(platform, architecture, version string) bool {
 	release, _, _ := strings.Cut(version, " ")
-	return release == claudeTaskObservationVersion ||
-		platform == "darwin" && architecture == "arm64" && release == "2.1.345"
+	if release == claudeTaskObservationVersion {
+		return true
+	}
+	switch platform {
+	case "darwin":
+		return architecture == "arm64" && release == "2.1.345"
+	case "linux":
+		return architecture == "amd64" && release == "2.1.346" ||
+			(architecture == "amd64" || architecture == "arm64") && release == "2.1.347"
+	default:
+		return false
+	}
 }
 
 type claudeSessionObservation struct {
@@ -142,7 +152,7 @@ func claudeReviewCommandSupported(platform, architecture, version string) bool {
 	case "linux":
 		return release == "2.1.326" || release == claudeTaskObservationVersion ||
 			(architecture == "amd64" && release == "2.1.337") ||
-			((architecture == "amd64" || architecture == "arm64") && release == "2.1.346") ||
+			((architecture == "amd64" || architecture == "arm64") && (release == "2.1.346" || release == "2.1.347")) ||
 			(architecture == "arm64" && (release == "2.1.333" || release == "2.1.345"))
 	case "darwin":
 		return release == "2.1.326" || release == claudeTaskObservationVersion ||
