@@ -35,14 +35,17 @@ func linuxWorkloadAt(pid int, unit string) (linuxWorkloadIdentity, error) {
 	if !ok || !path.IsAbs(group) || path.Clean(group) != group || path.Base(group) != unit {
 		return identity, errors.New("terminal process does not belong to the selected scope")
 	}
-	var stat unix.Stat_t
-	if err := unix.Stat("/sys/fs/cgroup"+group, &stat); err != nil || stat.Ino == 0 {
+	var stat, mount unix.Stat_t
+	if err := unix.Stat("/sys/fs/cgroup", &mount); err != nil {
+		return identity, errors.New("local terminal cgroup mount could not be verified")
+	}
+	if err := unix.Stat("/sys/fs/cgroup"+group, &stat); err != nil || stat.Ino == 0 || stat.Dev != mount.Dev {
 		return identity, errors.New("local terminal cgroup could not be verified")
 	}
 	if current, state, err := linuxProcessState(pid); err != nil || current != birth || state == "Z" {
 		return identity, errors.New("local terminal process changed during verification")
 	}
-	return linuxWorkloadIdentity{Boot: *boot, Unit: unit, Group: group, Device: uint64(stat.Dev), Inode: stat.Ino, PID: pid, Birth: birth}, nil
+	return linuxWorkloadIdentity{Boot: *boot, Unit: unit, Group: group, Device: uint64(stat.Dev), MountInode: mount.Ino, Inode: stat.Ino, PID: pid, Birth: birth}, nil
 }
 
 func recordLinuxWorkload(id, key, unit string) {
@@ -51,7 +54,9 @@ func recordLinuxWorkload(id, key, unit string) {
 		return
 	}
 	_, _ = updateHostStateWithDurability(id, key, false, true, func(state *HostState) error {
-		state.LinuxWorkload = &identity
+		if state.LinuxStop == nil {
+			state.LinuxWorkload = &identity
+		}
 		return nil
 	})
 }
@@ -61,7 +66,13 @@ func localStopSelection(ctx context.Context, id, key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	owner := state.LinuxWorkload
+	if state.LinuxStop != nil {
+		return "", errors.New("this local terminal has a saved stop request")
+	}
+	return verifyLocalStopSelection(ctx, id, state.LinuxWorkload)
+}
+
+func verifyLocalStopSelection(ctx context.Context, id string, owner *linuxWorkloadIdentity) (string, error) {
 	if owner == nil || !strings.HasPrefix(owner.Unit, "webmux-terminal-"+id+"-") {
 		return "", errors.New("this terminal has no saved dedicated scope")
 	}

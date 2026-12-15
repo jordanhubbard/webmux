@@ -200,6 +200,8 @@ func hostRPC(ctx context.Context, request RPCRequest) (RPCResponse, error) {
 	case "local-stop-preview":
 		selection, err := localStopSelection(ctx, request.SessionID, request.Key)
 		return RPCResponse{LocalStopSelection: selection}, err
+	case "local-stop", "local-stop-inspect":
+		return localStopWorkload(ctx, request)
 	case "coordination-observe", "coordination-project":
 		// These observations authenticate the execution session, then inspect
 		// its live provider or directory. They return no recovery snapshot.

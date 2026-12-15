@@ -19,6 +19,7 @@ import (
 // Control survives logging pause; activity capture is gated by Recording.
 type HostState struct {
 	LinuxWorkload           *linuxWorkloadIdentity    `json:"linux_workload,omitempty"`
+	LinuxStop               *linuxStopIntent          `json:"linux_stop,omitempty"`
 	CodexWriter             *codexWriterWitness       `json:"codex_writer,omitempty"`
 	WorkSources             map[string]WorkSourceInfo `json:"work_sources,omitempty"`
 	BrowserControl          bool                      `json:"browser_control,omitempty"`

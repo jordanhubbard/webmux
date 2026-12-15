@@ -55,6 +55,9 @@ func restartLiveProviderWithHelper(ctx context.Context, request RPCRequest, help
 	defer cancel()
 	outcome := ""
 	_, err := updateHostState(request.SessionID, request.Key, false, func(state *HostState) error {
+		if state.LinuxStop != nil {
+			return errors.New("this local terminal has a saved stop request")
+		}
 		// A successful receipt is inspect-only on retry, even after further work.
 		for _, consumed := range state.Consumed {
 			if consumed == a.ID {
