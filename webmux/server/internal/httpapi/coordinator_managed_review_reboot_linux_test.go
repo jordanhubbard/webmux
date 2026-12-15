@@ -37,6 +37,7 @@ func TestManagedReviewAcrossLinuxReboot(t *testing.T) {
 		t.Fatal("expected an explicit phase, absolute private paths and pinned native executable")
 	}
 	activeControl := os.Getenv("WEBMUX_MANAGED_REVIEW_ACTIVE") == "1"
+	const fixtureOrigin = "https://example.test/team/managed-review.git"
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	var requests atomic.Int64
@@ -110,6 +111,9 @@ enabled = false
 		if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(config), 0600); err != nil {
 			t.Fatal(err)
 		}
+		coordinationGit(t, work, "init")
+		coordinationGit(t, work, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "root")
+		coordinationGit(t, work, "remote", "add", "origin", fixtureOrigin)
 		admin := responseToken(t, request(h, "POST", "/api/auth/bootstrap", `{"username":"owner","password":"managed-review-fixture-password"}`, ""))
 		launch := native.ManagedLaunch{Binary: binary, BinarySHA256: digest, AccountHome: home, NativeHome: home, Directory: work, RuntimeBase: runRoot}
 		worker, _, err := native.StartSupervisedManagedWorker(ctx, launch, supervisor)
@@ -147,6 +151,33 @@ enabled = false
 		claim, err := s.registerManagedCodex(ctx, "owner", worker, thread, "", false, worker.Check)
 		if err != nil {
 			t.Fatal(err)
+		}
+		repository, err := plane.InspectRepository(ctx, work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		node, err := s.coordinationNode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.sessionCoord.service.PinTaskAuthority(node, "owner", repository.ID, node); err != nil {
+			t.Fatal(err)
+		}
+		adapter := &codexCatalogAdapter{catalog: catalog}
+		task := adapter.coordinatorTask(paused, "owner", worker.Check)
+		spec := nativeCoordinatorSpec(node, "owner", thread.ID, task)
+		subject := plane.NativeTaskInput{
+			MemberInput: plane.MemberInput{Ref: spec.Original, Active: true, ExecutionHost: node, Transport: spec.Transport, Project: repository},
+			Runtime:     spec.Runtime, NativeSession: spec.NativeSession, NativeTask: spec.NativeTask,
+			NativeRevision: spec.NativeRevision, NativeIncarnation: spec.NativeIncarnation,
+		}
+		if _, err := s.sessionCoord.service.ExecuteNativeTask(node, "owner", subject, plane.TaskCommand{
+			ID: "register-review-fixture", Action: "register", Project: repository.ID, Spec: &spec,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if claim.Project != "" || s.sessionCoord.service.IdleManagedReplacementAllowed(claim, "") == nil {
+			t.Fatal("fixture must exercise an unscoped claim with a repository task")
 		}
 		reply := request(h, "POST", "/api/coordinator/managed-threads/"+thread.ID+"/attach", "{}", admin)
 		requireStatus(t, reply, 200)
@@ -222,6 +253,14 @@ enabled = false
 		t.Log("active post-reboot recovery refused before supervisor launch; original pane and claim retained; zero inference requests")
 		return
 	}
+	coordinationGit(t, work, "remote", "set-url", "origin", "https://example.test/team/different.git")
+	reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
+	requireStatus(t, reply, http.StatusConflict)
+	replacement := filepath.Join(filepath.Dir(seed.Claim.SupervisorDirectory), "review-"+seed.Claim.Revision()[:24])
+	if _, err := os.Lstat(replacement); !os.IsNotExist(err) {
+		t.Fatal("a different repository started a replacement supervisor", err)
+	}
+	coordinationGit(t, work, "remote", "set-url", "origin", fixtureOrigin)
 	for attempt := 0; attempt < 2; attempt++ {
 		reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
 		requireStatus(t, reply, 200)
@@ -231,7 +270,7 @@ enabled = false
 		}
 	}
 	claims, err := s.sessionCoord.service.ManagedExecutions("owner")
-	if err != nil || len(claims) != 1 || claims[0].Domain.Boot == seed.Claim.Domain.Boot || claims[0].Thread != seed.Claim.Thread {
+	if err != nil || len(claims) != 1 || claims[0].Domain.Boot == seed.Claim.Domain.Boot || claims[0].Thread != seed.Claim.Thread || claims[0].Project != "" {
 		t.Fatal("one replacement was not registered on the new boot", err)
 	}
 	before, err := s.sessionCoord.service.ManagedReviewPredecessors(claims[0])
@@ -242,7 +281,7 @@ enabled = false
 	if requests.Load() != 0 {
 		t.Fatal("recovery reached the model", requests.Load())
 	}
-	t.Log("verified original pane and thread, one worker after a different boot, and zero inference requests")
+	t.Log("verified original repository, pane and thread; one unscoped worker after reboot and zero inference requests")
 }
 
 type managedReviewBootReceipt struct {
