@@ -3,6 +3,7 @@ package coordination
 import (
 	"encoding/json"
 
+	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -12,12 +13,14 @@ const managedReviewPredecessors = "managed_review_predecessors_v1"
 // conversation. An observational task may stay attached to its retained
 // record only when the native goal ID and revision still match exactly. The
 // normal task observer reconciles the endpoint incarnation as before.
-func (s *Service) ReplaceIdleManagedExecution(old, next ManagedExecution, verifiedProject, taskID, taskRevision string) error {
+func (s *Service) ReplaceIdleManagedExecution(old, next ManagedExecution, verifiedProject, taskID, taskRevision string, exit workersupervisor.WorkerExit) error {
+	oldTicket := workersupervisor.Ticket{ID: old.SupervisorID, Directory: old.SupervisorDirectory}
 	if !validText(taskID, 256) || !validHex(taskRevision, 32) || !old.valid() || !next.valid() || old.Coordination ||
 		old.Owner != next.Owner || old.Thread != next.Thread || old.ThreadCreated != next.ThreadCreated ||
 		old.Directory != next.Directory || old.Project != next.Project || old.NativeHome != next.NativeHome ||
 		old.BinarySHA256 != next.BinarySHA256 || next.Coordination || next.NativeInstance == old.NativeInstance ||
-		old.Domain.Boot == next.Domain.Boot || old.SupervisorID == "" || next.SupervisorID == "" ||
+		old.Domain == next.Domain || old.Domain.Boot == next.Domain.Boot && !exit.Matches(oldTicket, old.Domain) ||
+		old.SupervisorID == "" || next.SupervisorID == "" ||
 		old.SupervisorID == next.SupervisorID || old.SupervisorDirectory == next.SupervisorDirectory || old.Socket == next.Socket {
 		return ErrManagedExecutionConflict
 	}

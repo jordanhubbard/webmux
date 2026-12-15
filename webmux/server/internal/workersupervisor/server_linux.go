@@ -253,6 +253,8 @@ func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if r.Method == "GET" && r.URL.Path == "/v1/state" {
 		state, err = s.snapshot()
+	} else if r.Method == "GET" && r.URL.Path == "/v1/worker-exited" {
+		state, err = s.workerExited(r.Context())
 	} else if r.Method == "POST" {
 		in := request{}
 		raw, readErr := io.ReadAll(io.LimitReader(r.Body, (16<<10)+1))
@@ -290,6 +292,17 @@ func (s *supervisor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if state.Phase == "stopped" {
 		s.finish.Do(func() { close(s.done) })
 	}
+}
+
+func (s *supervisor) workerExited(ctx context.Context) (State, error) {
+	if s.dirty || s.stopIssued || s.state.Phase != "running" || s.state.Binding != nil || s.state.InputFenced || s.state.Receipt != nil {
+		return State{}, ErrRetained
+	}
+	domain, ok := s.domain.(interface{ VerifyExited(context.Context) error })
+	if !ok || domain.VerifyExited(ctx) != nil {
+		return State{}, ErrRetained
+	}
+	return s.state, nil
 }
 
 // Run is an independent service entry point. The started marker is exclusive:
