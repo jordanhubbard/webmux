@@ -150,19 +150,41 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     const replacementPid = panePid();
     expect(replacementPid).not.toBe(originalPid);
 
-    // Closing the waiting window must leave the original recovery worker and
-    // session available from the navigator, even after the browser reloads.
+    const waitingInstance = (await recovery()).instance;
+    const isProtectedDelete = (response: import('@playwright/test').Response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'DELETE' &&
+        url.pathname === `/api/sessions/${session.id}` &&
+        url.searchParams.get('preserve_recovery') === 'true';
+    };
+    const expectMinimized = async () => {
+      await expect(tile).toBeHidden();
+      await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).minimized).toBe(true);
+    };
+    const reopenFromNavigator = async () => {
+      await page.getByRole('button', { name: 'Go to session', exact: true }).click();
+      await expect(tile).toBeHidden();
+      await page.getByTestId(`session-option-${session.id}`).click();
+      await expect(tile).toBeVisible();
+    };
+
+    // The open tab still has the active session metadata it loaded earlier.
+    const protectedDelete = page.waitForResponse(isProtectedDelete);
+    await tile.getByTitle('Close', { exact: true }).click();
+    const blocked = await protectedDelete;
+    expect(blocked.status()).toBe(409);
+    expect((await blocked.json()).code).toBe('session-recovery-waiting');
+    await expectMinimized();
+
+    // A fresh view of the waiting session closes directly to the navigator.
     await page.reload();
+    await reopenFromNavigator();
     await tile.getByRole('button', { name: 'Close window', exact: true }).click();
-    await expect(tile).toBeHidden();
-    await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).minimized).toBe(true);
+    await expectMinimized();
     await page.reload();
-    await page.getByRole('button', { name: 'Go to session', exact: true }).click();
-    await expect(tile).toBeHidden();
-    await page.getByTestId(`session-option-${session.id}`).click();
-    await expect(tile).toBeVisible();
+    await reopenFromNavigator();
     expect(panePid()).toBe(replacementPid);
-    expect((await recovery()).waiting).toBe(true);
+    expect(await recovery()).toMatchObject({ waiting: true, instance: waitingInstance });
     expect(count()).toBe(1);
 
     const preview = await recovery();

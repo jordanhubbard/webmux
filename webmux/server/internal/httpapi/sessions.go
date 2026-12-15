@@ -249,7 +249,17 @@ func (s *Server) externalAttachmentPreview(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request, owner string) {
 	started := time.Now()
-	if err := s.sessions.Delete(owner, r.PathValue("id")); err != nil {
+	remove := s.sessions.Delete
+	if r.URL.Query().Get("preserve_recovery") == "true" {
+		remove = s.sessions.DeleteWindow
+	}
+	if err := remove(owner, r.PathValue("id")); err != nil {
+		if errors.Is(err, session.ErrRecoveryWaiting) {
+			writeJSON(w, http.StatusConflict, map[string]string{
+				"code": "session-recovery-waiting", "error": err.Error(),
+			})
+			return
+		}
 		s.sessionError(w, err, "Failed to delete session")
 		return
 	}
