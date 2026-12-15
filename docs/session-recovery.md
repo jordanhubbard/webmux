@@ -183,7 +183,11 @@ terminal opens. The toolbar reads `?view=summary`, which omits transcript excerp
 replay or new-shell choice. It binds the owner, broker revision, execution-host
 revision, waiting-worker instance and action UUID. The controller saves intent
 before dispatch; the host consumes the UUID before launch. Repeating a consumed
-request returns its receipt. A lost response is retained as an uncertain outcome.
+request returns its receipt. A lost response leaves the action uncertain. The
+controller can settle that outcome when the execution host proves that the
+same worker consumed the exact action. An unresolved action prevents a new
+recovery or restart request. Receipt readback leaves the original provider
+launch in the execution host's hands.
 When Codex's selected conversation could not be observed, `can_choose_native`
 offers its native conversation picker. This explicit `native-picker` action
 opens `codex resume` in the original account and directory, without a prompt or
