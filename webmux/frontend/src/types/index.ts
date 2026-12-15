@@ -30,7 +30,7 @@ export interface Session {
     Partial<Pick<NonNullable<SessionRecovery['state']>, 'revision'>>;
 	local_lifecycle?: {
 	  contract: 'webmux-local-provider-lifecycle/v1';
-	  state: 'running' | 'unavailable' | 'requested' | 'uncertain' | 'stopped';
+	  state: 'review' | 'running' | 'unavailable' | 'requested' | 'uncertain' | 'stopped';
 	  selection?: string;
 	  operation_id?: string;
 	};

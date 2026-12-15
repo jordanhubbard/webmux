@@ -58,6 +58,9 @@ func (s *Server) getSession(w http.ResponseWriter, r *http.Request, owner string
 		s.sessionError(w, err, "Failed to get session")
 		return
 	}
+	if r.URL.Query().Get("review_local_stop") == "true" {
+		value = s.sessions.ReviewLocalStop(r.Context(), value)
+	}
 	writeJSON(w, 200, value)
 }
 

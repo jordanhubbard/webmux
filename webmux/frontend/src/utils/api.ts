@@ -334,7 +334,8 @@ export const api = {
 
   // Sessions
   getSessions: () => request<Session[]>('/sessions'),
-  getSession: (id: string) => request<Session>(`/sessions/${id}`),
+  getSession: (id: string, reviewLocalStop = false) =>
+    request<Session>(`/sessions/${id}${reviewLocalStop ? '?review_local_stop=true' : ''}`),
   stopLocalSession: (id: string, action: { id: string; selection: string; mode: 'stop' | 'inspect' | 'continue'; confirm: boolean }) =>
     request<{ outcome: 'stopped' | 'uncertain'; message?: string; session: Session }>(`/sessions/${id}/local-stop`, { method: 'POST', body: JSON.stringify(action) }),
   createSession: (req: CreateSessionRequest) =>
