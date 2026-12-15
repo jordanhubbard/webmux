@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,6 +31,7 @@ import (
 
 // Run concurrently on two native Linux hosts. Exchange their ephemeral
 // manifest.json files as peer.json over the private fixture control channel.
+// Relay listener-closed to the sender, then outage-observed to the recipient.
 // Set WEBMUX_MANAGED_PEER_INTERFACE on both hosts to exercise mDNS enrollment.
 func TestOfficialManagedCodexAcrossEnrolledNodes(t *testing.T) {
 	role, dir, ip := os.Getenv("WEBMUX_MANAGED_PEER_ROLE"), os.Getenv("WEBMUX_MANAGED_PEER_DIR"), net.ParseIP(os.Getenv("WEBMUX_MANAGED_PEER_BIND"))
@@ -120,6 +120,10 @@ func TestOfficialManagedCodexAcrossEnrolledNodes(t *testing.T) {
 			}
 			originalPin := pinnedPeer(t, s).Identity
 			serveController(nil)
+			if err := os.WriteFile(filepath.Join(dir, "listener-closed"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			waitManagedPeerMarker(t, ctx, dir, "outage-observed")
 			fresh := restart()
 			serveController(fresh)
 			fresh.StartSessionCoordination()
@@ -190,6 +194,26 @@ func TestOfficialManagedCodexAcrossEnrolledNodes(t *testing.T) {
 		if sent.Record == "" || sent.Transport != "pending" {
 			t.Fatalf("the managed handoff was not admitted: %#v", sent)
 		}
+		waitManagedPeerMarker(t, ctx, dir, "listener-closed")
+		managedPeerWait(t, ctx, "recipient transport outage", func() bool {
+			for _, item := range view().Peers {
+				if item.Node == peer && item.State == "unavailable" {
+					if item.Snapshot != nil {
+						t.Fatal("the offline recipient still exposes a current snapshot")
+					}
+					return true
+				}
+			}
+			return false
+		})
+		offline := intent
+		offline.ID = "native-pair-offline-handoff"
+		if refused := act(offline); refused.Status != "peer-unavailable" || refused.Record != "" {
+			t.Fatalf("the offline recipient admitted new work: %#v", refused)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "outage-observed"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
 		managedPeerWait(t, ctx, "recipient-confirmed handoff", func() bool {
 			for _, m := range view().Outbox {
 				if m.ID == sent.Record && m.State == "completed" && m.Acknowledged != nil && m.Completed != nil {
@@ -223,6 +247,17 @@ func TestOfficialManagedCodexAcrossEnrolledNodes(t *testing.T) {
 		if refused := act(intent); refused.Status != "peer-unavailable" || refused.Record != "" {
 			t.Fatalf("an unavailable peer admitted a new handoff: %#v", refused)
 		}
+	})
+}
+
+func waitManagedPeerMarker(t *testing.T, ctx context.Context, dir, marker string) {
+	t.Helper()
+	managedPeerWait(t, ctx, marker, func() bool {
+		_, err := os.Stat(filepath.Join(dir, marker))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		return err == nil
 	})
 }
 
@@ -280,33 +315,32 @@ func enrollManagedPeerFixture(t *testing.T, ctx context.Context, s *Server, dir 
 	if err != nil {
 		t.Fatal(err)
 	}
-	var handler atomic.Pointer[http.Handler]
-	original := s.Handler()
-	handler.Store(&original)
-	serv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		active := handler.Load()
-		if active == nil {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
+	address := listener.Addr().String()
+	port := listener.Addr().(*net.TCPAddr).Port
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	serve := func(controller *Server, listener net.Listener) *http.Server {
+		serv := &http.Server{Handler: controller.Handler(), ReadHeaderTimeout: 5 * time.Second}
+		go func() { _ = serv.Serve(tls.NewListener(listener, tlsConfig)) }()
+		return serv
+	}
+	serv := serve(s, listener)
+	t.Cleanup(func() {
+		if serv != nil {
+			_ = serv.Close()
 		}
-		(*active).ServeHTTP(w, r)
-	}), ReadHeaderTimeout: 5 * time.Second}
-	t.Cleanup(func() { serv.Close() })
-	go func() {
-		_ = serv.Serve(tls.NewListener(listener, &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}))
-	}()
+	})
 	startDiscovery := func(controller *Server) {
 		if hostname == "" {
 			return
 		}
 		select {
-		case <-controller.StartNodeDiscovery(hostname, 0, listener.Addr().(*net.TCPAddr).Port, ip.String()):
+		case <-controller.StartNodeDiscovery(hostname, 0, port, ip.String()):
 		case <-ctx.Done():
 			t.Fatal("private listener discovery did not start")
 		}
 	}
 	startDiscovery(s)
-	manifest := nodeNetworkManifest{Original: "https://" + listener.Addr().String(), NodeID: local, Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))}
+	manifest := nodeNetworkManifest{Original: "https://" + address, NodeID: local, Certificate: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))}
 	raw, _ := json.Marshal(manifest)
 	if err := os.WriteFile(filepath.Join(dir, "manifest.tmp"), raw, 0600); err != nil {
 		t.Fatal(err)
@@ -372,13 +406,19 @@ func enrollManagedPeerFixture(t *testing.T, ctx context.Context, s *Server, dir 
 	}
 	return local, remote.NodeID, func(controller *Server) {
 		if controller == nil {
-			handler.Store(nil)
+			if err := serv.Close(); err != nil {
+				t.Fatal(err)
+			}
+			serv = nil
 			return
 		}
+		rebound, err := net.Listen("tcp", address)
+		if err != nil {
+			t.Fatal("could not reopen the original peer address:", err)
+		}
 		controller.peerRoots = s.peerRoots
+		serv = serve(controller, rebound)
 		startDiscovery(controller)
-		replacement := controller.Handler()
-		handler.Store(&replacement)
 	}
 }
 
