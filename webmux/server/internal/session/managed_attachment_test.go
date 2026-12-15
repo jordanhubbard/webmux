@@ -115,8 +115,9 @@ func TestManagedReplacementReusesOnlyDisconnectedPredecessor(t *testing.T) {
 	defer b.Close()
 	cwd := t.TempDir()
 	guard := func() error { return nil }
-	original := []string{"/usr/bin/codex", "resume", "--remote", "unix:///native/old.sock", "thread"}
-	next := []string{"/usr/bin/codex", "resume", "--remote", "unix:///native/new.sock", "thread"}
+	binary := filepath.Join(cwd, "fixture-codex")
+	original := []string{binary, "resume", "--remote", "unix:///native/old.sock", "thread"}
+	next := []string{binary, "resume", "--remote", "unix:///native/new.sock", "thread"}
 	pane, err := b.EnsureManagedAttachment("owner", "thread", "old", original, cwd, guard)
 	if err != nil {
 		t.Fatal(err)
