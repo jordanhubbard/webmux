@@ -60,6 +60,7 @@ var errOpenCodeStoreUnavailable = errors.New("the original OpenCode V2 conversat
 var errOpenCodeStorePublication = errors.New("the OpenCode V2 store could not be made durable")
 var errOpenCodeAutomaticRemote = errors.New("OpenCode continuation needs manual review: the original store has remote startup configuration")
 var errOpenCodeAutomaticPendingAutomation = errors.New("OpenCode continuation needs manual review: startup would wake a pending automation input")
+var errOpenCodeAutomaticActiveAutomation = errors.New("OpenCode continuation needs manual review: an active automation can run during startup")
 
 func bindOpenCodeStoredKeys(ctx context.Context, activity Activity, connections map[string]openCodeProfileConnection, key string) error {
 	needsStore := false
@@ -151,7 +152,7 @@ func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots 
 	if activity.NativeEvidence != "native-api" || store == "" {
 		return errOpenCodeStoreUnavailable
 	}
-	var noRemoteSources, pendingAutomation bool
+	var noRemoteSources, pendingAutomation, activeAutomation bool
 	err := readOpenCodeV2Store(ctx, activity, false, func(ctx context.Context, tx *sql.Tx) error {
 		// OpenCode also fetches Console configuration for its selected stored
 		// connection. An external credential leaves that fetch disabled. Use
@@ -167,9 +168,16 @@ func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots 
 			EXISTS (
 				SELECT 1 FROM automation
 				JOIN session_inbox ON session_inbox.id = automation.last_message_id
+			),
+			EXISTS (
+				SELECT 1 FROM automation
+				WHERE status = 'active' AND CASE
+					WHEN ? AND json_valid(action)
+					THEN COALESCE(json_extract(action, '$.type') <> 'shell', 1)
+					ELSE 1 END
 			)
-			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`).
-			Scan(&noRemoteSources, &pendingAutomation)
+			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`, runtime.GOOS == "linux").
+			Scan(&noRemoteSources, &pendingAutomation, &activeAutomation)
 	})
 	if err != nil {
 		return err
@@ -182,6 +190,12 @@ func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots 
 	// from the inbox into the native transcript.
 	if pendingAutomation {
 		return errOpenCodeAutomaticPendingAutomation
+	}
+	// Code Mode and prompt automations can write native state without a
+	// connection. Only Linux's startup connection gate has been qualified
+	// against a due shell action. This check protects the observed snapshot.
+	if activeAutomation {
+		return errOpenCodeAutomaticActiveAutomation
 	}
 	return readOpenCodeSnapshotConfig(ctx, filepath.Dir(store), false, snapshots)
 }

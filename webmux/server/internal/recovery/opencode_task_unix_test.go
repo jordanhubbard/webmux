@@ -101,7 +101,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER);
 		CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, seq INTEGER, type TEXT, data TEXT);
 		CREATE TABLE session_part (message_id TEXT, session_id TEXT, type TEXT, data TEXT);
-		CREATE TABLE automation (id TEXT PRIMARY KEY, last_message_id TEXT);
+		CREATE TABLE automation (id TEXT PRIMARY KEY, last_message_id TEXT, status TEXT, action TEXT);
 		CREATE TABLE session_inbox (id TEXT PRIMARY KEY, session_id TEXT);
 		CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 		CREATE TABLE credential (id TEXT, integration_id TEXT, value TEXT, active INTEGER, time_created INTEGER);`)
@@ -411,9 +411,16 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		t.Cleanup(func() { execute(`DELETE FROM automation; DELETE FROM session_inbox`) })
 		checkStartupChange(t, errOpenCodeAutomaticPendingAutomation, func() error {
 			_, err := db.Exec(`
-				INSERT INTO automation VALUES ('new-automation', 'new-automation-input');
+				INSERT INTO automation (id, last_message_id) VALUES ('new-automation', 'new-automation-input');
 				INSERT INTO session_inbox VALUES ('new-automation-input', 'ses_other_fixture');
 			`)
+			return err
+		})
+	})
+	t.Run("Code Mode automation appears after the native item is staged", func(t *testing.T) {
+		t.Cleanup(func() { execute(`DELETE FROM automation`) })
+		checkStartupChange(t, errOpenCodeAutomaticActiveAutomation, func() error {
+			_, err := db.Exec(`INSERT INTO automation (id, status, action) VALUES ('code', 'active', '{"type":"code"}')`)
 			return err
 		})
 	})
@@ -625,7 +632,7 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		}
 	})
 	t.Run("retained automation input before preflight", func(t *testing.T) {
-		execute(`INSERT INTO automation VALUES ('fixture-automation', 'pending-automation-input')`)
+		execute(`INSERT INTO automation (id, last_message_id, status) VALUES ('fixture-automation', 'pending-automation-input', 'done')`)
 		execute(`INSERT INTO session_inbox VALUES ('ordinary-input', ?)`, id)
 		defer execute(`DELETE FROM automation; DELETE FROM session_inbox`)
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
@@ -644,6 +651,31 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 		}
 		if err := validateOpenCodeV2State(t.Context(), activity); err != nil {
 			t.Fatalf("pending automation prevented manual conversation verification: %v", err)
+		}
+	})
+	t.Run("active automation before preflight", func(t *testing.T) {
+		defer execute(`DELETE FROM automation`)
+		execute(`INSERT INTO automation (id, status, action) VALUES ('scheduled', 'active', '{"type":"code"}')`)
+		_, err := prepareNativeResumeContext(t.Context(), NativeResume{
+			Activity: activity, Task: inProgress, WaitingBoot: waiting.ExecutionBoot,
+		})
+		if !errors.Is(err, errOpenCodeAutomaticActiveAutomation) {
+			t.Fatalf("an active Code Mode automation reached native probes: %v", err)
+		}
+		if err := validateOpenCodeV2State(t.Context(), activity); err != nil {
+			t.Fatalf("active automation prevented manual conversation verification: %v", err)
+		}
+		execute(`UPDATE automation SET action = '{"type":"shell"}' WHERE id = 'scheduled'`)
+		want := errOpenCodeAutomaticActiveAutomation
+		if runtime.GOOS == "linux" {
+			want = nil
+		}
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); !errors.Is(err, want) {
+			t.Fatalf("active shell automation qualification on %s: got %v, want %v", runtime.GOOS, err, want)
+		}
+		execute(`UPDATE automation SET status = 'paused' WHERE id = 'scheduled'`)
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
+			t.Fatalf("paused automation prevented startup: %v", err)
 		}
 	})
 	t.Run("remote startup configuration before preflight", func(t *testing.T) {
