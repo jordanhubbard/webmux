@@ -13,6 +13,11 @@ on:
         description: 'Observe Git child-process lifetimes in the native Windows tests'
         type: boolean
         default: false
+      git_launcher:
+        description: 'Compare the runner Git launcher with its installed native payload'
+        type: choice
+        options: ['runner-path', 'native-payload']
+        default: 'runner-path'
 
 permissions:
   contents: read
@@ -77,6 +82,34 @@ jobs:
           } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$receipts/worker.json"
           Get-FileHash webmux/server/internal/coordination/repository.go, webmux/server/internal/coordination/repository_test.go, webmux/server/internal/maccoord/source.go, webmux/server/internal/maccoord/source_test.go, webmux/server/internal/gitobserve/trace.go -Algorithm SHA256 |
             Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$receipts/source-files.json"
+      - name: Select installed native Git payload for the launcher control
+        if: inputs.git_launcher == 'native-payload'
+        shell: pwsh
+        run: |
+          $native = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          $inventory = Join-Path $env:SOURCE_RECEIPTS 'git-launcher-inventory.json'
+          node scripts/windows-git-inventory.mts --output $inventory --native-machine $native
+          if ($LASTEXITCODE -ne 0) { throw 'Git installation inventory failed.' }
+          $witness = Get-Content -LiteralPath $inventory -Raw | ConvertFrom-Json
+          if ($witness.source -ne $env:EXPECTED_HEAD) { throw 'Git installation inventory has different source.' }
+          $payloadImage = @($witness.images | Where-Object { $_.role -eq 'installation-bin-payload' })
+          if ($payloadImage.Count -ne 1 -or -not $payloadImage[0].imageMachineMatchesNativeOS) {
+            throw 'The runner does not have a matching native Git payload.'
+          }
+          $execDirectory = (git --exec-path)
+          if ($LASTEXITCODE -ne 0 -or $execDirectory.Count -ne 1 -or
+              -not [IO.Path]::IsPathFullyQualified([string]$execDirectory)) { throw 'Git exec path is unavailable.' }
+          $bin = [IO.Path]::GetFullPath((Join-Path $execDirectory '../../bin'))
+          $payload = Join-Path $bin 'git.exe'
+          $payloadHash = (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
+          if ($payloadHash -ne $payloadImage[0].sha256) { throw 'Git payload changed after inventory.' }
+          $payloadVersion = (& $payload --version)
+          if ($LASTEXITCODE -ne 0 -or $payloadVersion -ne $witness.version) { throw 'Git payload version mismatch.' }
+          $env:PATH = "$bin;$env:PATH"
+          if ((Get-Command git.exe -CommandType Application | Select-Object -First 1).Source -ne $payload) {
+            throw 'PATH does not select the witnessed payload.'
+          }
+          $bin >> $env:GITHUB_PATH
       - name: Observe original tests under full native package concurrency
         shell: pwsh
         working-directory: webmux/server
@@ -84,7 +117,16 @@ jobs:
           WEBMUX_SOURCE_TIMINGS: '1'
           SOURCE_SAMPLE_COUNT: ${{ inputs.samples || '1' }}
           SOURCE_PROCESS_TREE: ${{ inputs.process_tree }}
+          SOURCE_GIT_LAUNCHER: ${{ inputs.git_launcher || 'runner-path' }}
         run: |
+          if ($env:SOURCE_GIT_LAUNCHER -eq 'native-payload') {
+            $witness = Get-Content -LiteralPath "$env:SOURCE_RECEIPTS/git-launcher-inventory.json" -Raw | ConvertFrom-Json
+            $expectedPayload = $witness.images | Where-Object { $_.role -eq 'installation-bin-payload' }
+            $resolvedGit = (Get-Command git.exe -CommandType Application | Select-Object -First 1).Source
+            if ((Get-FileHash -LiteralPath $resolvedGit -Algorithm SHA256).Hash -ne $expectedPayload.sha256) {
+              throw 'The test process would resolve a different Git executable.'
+            }
+          }
           $sampleCount = [int]$env:SOURCE_SAMPLE_COUNT
           if ($sampleCount -notin @(1, 2)) { throw 'Unsupported qualification sample count.' }
           # Each sample retains the original package deadline and concurrency.
