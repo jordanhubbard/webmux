@@ -50,6 +50,9 @@ func ensureProvider(ctx context.Context, id, key, helper string) (Event, error) 
 	session := "webmux-" + id
 	provider := Event{Kind: "provider", Mode: "ready", Platform: runtime.GOOS, Helper: helper}
 	_, err = updateHostState(id, key, false, func(state *HostState) error {
+		if state.LinuxStop != nil {
+			return errors.New("this local terminal has a saved stop request")
+		}
 		probe := exec.CommandContext(ctx, tmux, "has-session", "-t", "="+session)
 		probe.Env = environment
 		if probe.Run() == nil {
