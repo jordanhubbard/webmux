@@ -210,6 +210,14 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     observations.push({ at: Date.now(), live: value.live, waiting: value.waiting, shell_ready: value.shell_ready, message: value.message, host_revision: value.host_revision, instance: value.instance, disposition: value.state?.disposition, pending: value.state?.pending, activity_running: value.state?.activity?.running });
     return value;
   };
+  let holdRecoveryUpdates = true;
+  await page.routeWebSocket(url => url.pathname === `/api/term/${session.id}`, route => {
+    const server = route.connectToServer();
+    server.onMessage(message => {
+      if (holdRecoveryUpdates && typeof message === 'string' && JSON.parse(message).type === 'recovery_status') return;
+      route.send(message);
+    });
+  });
   try {
     await page.goto('/');
     // A minimized terminal stays mounted offscreen to preserve its scrollback.
@@ -262,7 +270,7 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
       await expect(tile).toBeVisible();
     };
 
-    // The open tab still has the active session metadata it loaded earlier.
+    // Hold the recovery event to exercise Close with an out-of-date view.
     const protectedDelete = page.waitForResponse(isProtectedDelete);
     await tile.getByTitle('Close', { exact: true }).click();
     const blocked = await protectedDelete;
@@ -271,8 +279,10 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     await expectMinimized();
 
     // A fresh view of the waiting session closes directly to the navigator.
+    holdRecoveryUpdates = false;
     await page.reload();
     await reopenFromNavigator();
+    await expect(tile.getByRole('img', { name: 'Waiting for recovery', exact: true })).toBeVisible();
     await tile.getByRole('button', { name: 'Close window', exact: true }).click();
     await expectMinimized();
     await page.reload();
@@ -292,6 +302,7 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     const response = await request.post(`/api/session-recovery/${session.id}`, { data: action });
     expect(response.ok(), await response.text()).toBe(true);
     await expect.poll(count).toBe(2);
+    await expect(tile.getByRole('img', { name: 'Terminal connection: connected', exact: true })).toBeVisible();
     // Repeating the exact request is a receipt lookup, not another execution.
     expect((await request.post(`/api/session-recovery/${session.id}`, { data: action })).ok()).toBe(true);
     expect((await request.post(`/api/sessions/${session.id}/reconnect`, { data: {} })).ok()).toBe(true);
