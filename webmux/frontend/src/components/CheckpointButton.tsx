@@ -91,7 +91,7 @@ function CheckpointManager({ sessionId, onClose }: { sessionId: string; onClose:
           </div>
           <div className="checkpoint-buttons">
             <button type="button" disabled={busy || !checkpoint.can_restore}
-              title={checkpoint.can_restore ? undefined : 'Available when the original conversation is awaiting recovery'}
+              title={checkpoint.can_restore ? undefined : 'Available when this terminal is awaiting recovery'}
               onClick={() => { void restore(checkpoint); }}>Restore</button>
             {!checkpoint.automatic && <button type="button" disabled={busy}
               onClick={() => { setEditing(checkpoint.id); setName(checkpoint.name); }}>Rename</button>}
