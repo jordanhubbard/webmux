@@ -320,17 +320,23 @@ export function Tile({
           {(state === 'disconnected' || state === 'error') && !session.local_lifecycle?.operation_id && (
             <button style={{ ...styles.chromeBtn, color: '#caaa4a' }} onClick={() => onReconnect(session.id)} title={session.external_attachment ? 'Reconnect viewer transport' : 'Reconnect'}>{'\u21ba'}</button>
           )}
-          <button
-            style={{ ...styles.chromeBtn, color: closeDisabled ? '#444' : '#ff8888', cursor: closeDisabled ? 'not-allowed' : 'pointer' }}
-            disabled={closeDisabled}
-            onClick={() => {
-              if (closeKeepsSession) onToggleCollapse?.(session.id, true);
-              else onClose(session.id);
-            }}
-            aria-label={closeKeepsSession ? 'Close window' : undefined}
-            title={closeKeepsSession ? 'Close window and keep the saved session' : closeDisabled ? 'Window is locked' : session.external_attachment ? 'Close saved viewer' : session.local_lifecycle ? 'Hide or stop local terminal' : 'Close'}
-          >{'\u2715'}</button>
         </div>
+        <button
+          type="button"
+          style={{
+            ...styles.chromeBtn,
+            ...styles.closeBtn,
+            color: closeDisabled ? '#444' : '#ff8888',
+            cursor: closeDisabled ? 'not-allowed' : 'pointer',
+          }}
+          disabled={closeDisabled}
+          onClick={() => {
+            if (closeKeepsSession) onToggleCollapse?.(session.id, true);
+            else onClose(session.id);
+          }}
+          aria-label="Close window"
+          title={closeKeepsSession ? 'Close window and keep the saved session' : closeDisabled ? 'Window is locked' : session.external_attachment ? 'Close saved viewer' : session.local_lifecycle ? 'Hide or stop local terminal' : 'Close'}
+        >{'\u2715'}</button>
       </div>
 
       {handoff && <AuthHandoff key={handoff.key} session={session} url={handoff.url}
@@ -445,6 +451,8 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: 'center',
     gap: 6,
     overflow: 'hidden',
+    flex: '1 1 auto',
+    minWidth: 0,
   },
   stateIndicator: {
     fontSize: 10,
@@ -482,7 +490,15 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     gap: 2,
-    flexShrink: 0,
+    minWidth: 0,
+    overflowX: 'auto',
+    scrollbarWidth: 'none',
+    whiteSpace: 'nowrap',
+  },
+  closeBtn: {
+    flex: '0 0 28px',
+    alignSelf: 'stretch',
+    marginLeft: 4,
   },
   viewers: {
     fontSize: 10,
