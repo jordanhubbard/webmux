@@ -35,14 +35,15 @@ python3 scripts/native-components.py --tool-pid "ssh=$SSH_PID" \
 Supported executable names are `ssh`, `mosh-client`, `mosh-server` and
 `tmux`. The collector compares each own-account process's executable
 device and inode with the file being hashed. It rechecks the PID start time
-and executable after package attribution. A deleted or replaced image,
-inaccessible process, or mismatched tool name causes the process report to
-fail without writing a successful inventory.
+and executable after package attribution. An inaccessible process, mismatched
+tool name, or unexpected identity change causes the process report to fail.
 
-The `runtimeProcesses` entries record matching on-disk files. A version
-probe is included only if the separately selected tool matches that file.
-The command reads no process arguments or environment. Use the launcher or
-service's own records to establish which WebMux session owns the supplied PID.
+When a package update unlinks an executable that is still running, the
+collector fingerprints the original inode through `/proc/PID/exe`. The entry
+records `unlinked: true` and the former path. Package attribution is unavailable
+for that entry. The version probe is included only when the separately
+selected tool matches the observed executable. Use the launcher or service's
+own records to establish which WebMux session owns the supplied PID.
 
 ## Loaded guacd plugins and libraries on Linux
 
