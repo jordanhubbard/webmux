@@ -103,7 +103,7 @@ const makeSession = (overrides: Partial<Session> = {}): Session => ({
   ...overrides,
 });
 
-function renderWorkspace() {
+function renderWorkspace(globalLock = false) {
   return render(
     <WorkspacePaneProvider>
       <InputBroadcastProvider>
@@ -114,7 +114,7 @@ function renderWorkspace() {
           globalAutoScroll={true}
           globalAutoScrollVersion={0}
           onGlobalAutoScrollChange={vi.fn()}
-          globalLock={false}
+          globalLock={globalLock}
           globalLockVersion={0}
           onGlobalLockChange={vi.fn()}
         />
@@ -238,6 +238,31 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
       expect(api.setMinimized).toHaveBeenCalledWith('s1', false);
       expect(terminalFocus).toHaveBeenCalledWith('s1');
     });
+  });
+
+  it.each([
+    { state: 'waiting', session: makeSession({ transport: 'local', recovery: { pending: true, disposition: 'waiting' } }) },
+    { state: 'unavailable', session: makeSession({ transport: 'local', local_lifecycle: { contract: 'webmux-local-provider-lifecycle/v1', state: 'unavailable' } }) },
+  ])('closes a locked $state window and keeps its saved session', async ({ session }) => {
+    vi.mocked(api.getSessions).mockResolvedValue([
+      session,
+      makeSession({ id: 's2', col: 1 }),
+    ]);
+    renderWorkspace(true);
+
+    const waiting = await screen.findByTestId('tile-cell-s1');
+    const active = await screen.findByTestId('tile-cell-s2');
+    expect(within(active).getByTitle('Window is locked')).toBeDisabled();
+    fireEvent.click(within(waiting).getByRole('button', { name: /^Close window$/ }));
+    await waitFor(() => expect(screen.getByTestId('tile-cell-s1')).not.toBeVisible());
+    expect(api.setMinimized).toHaveBeenCalledWith('s1', true);
+    expect(api.deleteSession).not.toHaveBeenCalled();
+    expect(screen.getByTestId('tile-cell-s2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to session' }));
+    fireEvent.click(screen.getByTestId('session-option-s1'));
+    await waitFor(() => expect(screen.getByTestId('tile-cell-s1')).toBeVisible());
+    expect(api.setMinimized).toHaveBeenCalledWith('s1', false);
   });
 
   it('highlights the session menu entry for the focused terminal and navigates via Alt+Shift+Arrow', async () => {

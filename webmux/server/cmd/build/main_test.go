@@ -1,8 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -122,44 +123,57 @@ func TestCanonicalBuilderLinksMetadataIntoRunningServer(t *testing.T) {
 		}
 	}
 	command.Env = append(command.Env, "WEBMUX_COORDINATION_DISABLED=1")
-	output, err := command.StderrPipe()
+	outputPath := filepath.Join(root, "server-stderr.log")
+	output, err := os.Create(outputPath)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer output.Close()
+	// A regular file keeps child reaping independent of how readiness is read.
+	command.Stderr = output
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
-	address := make(chan string, 1)
-	go func() {
-		scanner := bufio.NewScanner(output)
-		pattern := regexp.MustCompile(`url=(http://127\.0\.0\.1:[0-9]+)`)
-		for scanner.Scan() {
-			if match := pattern.FindStringSubmatch(scanner.Text()); len(match) == 2 {
-				select {
-				case address <- match[1]:
-				default:
-				}
-			}
-		}
-	}()
 	waited := make(chan struct{})
 	var waitErr error
 	go func() { waitErr = command.Wait(); close(waited) }()
 	t.Cleanup(func() {
-		_ = command.Process.Kill()
+		killErr := command.Process.Kill()
 		select {
 		case <-waited:
+			if killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
+				t.Errorf("stop owned fixture server: %v", killErr)
+			}
 		case <-time.After(5 * time.Second):
-			t.Error("owned fixture server did not reap")
+			t.Errorf("owned fixture server did not reap after Kill returned %v", killErr)
 		}
 	})
+	reader, err := os.Open(outputPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	address := regexp.MustCompile(`url=(http://127\.0\.0\.1:[0-9]+)[[:space:]]`)
+	deadline := time.NewTimer(15 * time.Second)
+	defer deadline.Stop()
+	poll := time.NewTicker(50 * time.Millisecond)
+	defer poll.Stop()
 	var origin string
-	select {
-	case origin = <-address:
-	case <-waited:
-		t.Fatalf("owned fixture server exited before listening: %v", waitErr)
-	case <-time.After(15 * time.Second):
-		t.Fatal("owned fixture server did not listen")
+	for origin == "" {
+		select {
+		case <-poll.C:
+			log, err := io.ReadAll(io.NewSectionReader(reader, 0, 64<<10))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if match := address.FindSubmatch(log); len(match) == 2 {
+				origin = string(match[1])
+			}
+		case <-waited:
+			t.Fatalf("owned fixture server exited before listening: %v", waitErr)
+		case <-deadline.C:
+			t.Fatal("owned fixture server did not listen")
+		}
 	}
 	client := http.Client{Timeout: 3 * time.Second}
 	response, err := client.Get(origin + "/api/server-info")

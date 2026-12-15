@@ -26,6 +26,7 @@ export interface ProgramStatus {
 export interface Session {
   managed_thread?: string;
   program_status?: ProgramStatus;
+  recovery?: Pick<NonNullable<SessionRecovery['state']>, 'pending' | 'disposition'>;
 	local_lifecycle?: {
 	  contract: 'webmux-local-provider-lifecycle/v1';
 	  state: 'running' | 'unavailable' | 'requested' | 'uncertain' | 'stopped';

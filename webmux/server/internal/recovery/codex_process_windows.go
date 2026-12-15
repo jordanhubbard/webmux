@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -163,9 +164,23 @@ func (p *codexProcessPin) filesCommand(ctx context.Context, executable string, a
 	cmd.Stdin = bytes.NewReader(request)
 	var output boundedCLIOutput
 	cmd.Stdout = &output
+	var progress *codexObservationProgress
+	var started time.Time
+	if os.Getenv(codexObservationDiagnostics) == "1" {
+		progress = &codexObservationProgress{}
+		cmd.Stderr = progress
+		started = time.Now()
+	}
 	// No inherited terminal handles, target environment changes, or file data
 	// access are needed by this worker. CommandContext kills only this worker.
-	if err := cmd.Run(); err != nil || output.exceeded || !processAlive(p.handle) {
+	if err := cmd.Run(); err != nil {
+		if progress != nil {
+			fmt.Fprintf(os.Stderr, "Codex journal observation failed: phase=%s deadline=%t elapsed_ms=%d\n",
+				codexObservationPhaseNames[progress.last], errors.Is(ctx.Err(), context.DeadlineExceeded), time.Since(started).Milliseconds())
+		}
+		return nil
+	}
+	if output.exceeded || !processAlive(p.handle) {
 		return nil
 	}
 	var result codexFileResult
@@ -180,6 +195,11 @@ func (p *codexProcessPin) filesCommand(ctx context.Context, executable string, a
 // RunCodexFilesHelper reads only process/file metadata. Its caller must enforce
 // the deadline: GetFinalPathNameByHandle can block on a filesystem provider.
 func RunCodexFilesHelper() error {
+	var trace io.Writer
+	if os.Getenv(codexObservationDiagnostics) == "1" {
+		trace = os.Stderr
+	}
+	traceCodexObservation(trace, codexWorkerRequest)
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		return errCodexObservation
 	}
@@ -189,7 +209,9 @@ func RunCodexFilesHelper() error {
 	if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF || request.PID == 0 || request.Created == 0 {
 		return errCodexObservation
 	}
-	files, err := scanCodexFiles(request, windowsCodexFiles)
+	files, err := scanCodexFiles(request, func(identity codexProcessIdentity) ([]string, error) {
+		return windowsCodexFiles(identity, trace)
+	})
 	if err != nil {
 		return err
 	}
@@ -197,6 +219,7 @@ func RunCodexFilesHelper() error {
 	if err != nil || len(data) > 64<<10 {
 		return errCodexObservation
 	}
+	traceCodexObservation(trace, codexWorkerPublish)
 	_, err = os.Stdout.Write(data)
 	return err
 }
@@ -329,12 +352,14 @@ func duplicateCodexMetadataHandle(process windows.Handle, row codexHandleEntry) 
 	return duplicate, nil
 }
 
-func codexHandlePath(process windows.Handle, row codexHandleEntry) (string, error) {
+func codexHandlePath(process windows.Handle, row codexHandleEntry, trace io.Writer) (string, error) {
+	traceCodexObservation(trace, codexWorkerDuplicate)
 	duplicate, err := duplicateCodexMetadataHandle(process, row)
 	if err != nil {
 		return "", codexObservationFailure("duplicate-file-metadata", err)
 	}
 	defer windows.CloseHandle(duplicate)
+	traceCodexObservation(trace, codexWorkerFileType)
 	kind, err := codexFileType(duplicate)
 	if err != nil {
 		return "", codexObservationFailure("file-handle-type", err)
@@ -343,6 +368,7 @@ func codexHandlePath(process windows.Handle, row codexHandleEntry) (string, erro
 		return "", nil
 	}
 	buffer := make([]uint16, 32768)
+	traceCodexObservation(trace, codexWorkerFileName)
 	n, err := windows.GetFinalPathNameByHandle(duplicate, &buffer[0], uint32(len(buffer)), 0)
 	if err != nil || n == 0 || n >= uint32(len(buffer)) {
 		return "", codexObservationFailure("disk-handle-name", errors.Join(err, errCodexObservation))
@@ -350,7 +376,8 @@ func codexHandlePath(process windows.Handle, row codexHandleEntry) (string, erro
 	return ordinaryWindowsPath(windows.UTF16ToString(buffer[:n])), nil
 }
 
-func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
+func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, error) {
+	traceCodexObservation(trace, codexWorkerSessionsRoot)
 	sessions, err := codexSessionsRoot()
 	if err != nil {
 		return nil, codexObservationFailure("sessions-root", err)
@@ -363,6 +390,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 	if err != nil {
 		return nil, codexObservationFailure("current-process-user", err)
 	}
+	traceCodexObservation(trace, codexWorkerProcessSnapshot)
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
 		return nil, codexObservationFailure("process-snapshot", err)
@@ -398,6 +426,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 	}()
 	files := map[string]bool{}
 	for i := 0; i < len(pending); i++ {
+		traceCodexObservation(trace, codexWorkerProcessIdentity)
 		if len(pending) > codexProcessLimit {
 			return nil, errCodexObservation
 		}
@@ -475,6 +504,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 		for _, child := range children[selected.pid] {
 			pending = append(pending, ownedProcess{child, selected.pid, created})
 		}
+		traceCodexObservation(trace, codexWorkerHandleTable)
 		rows, err := codexHandles(h)
 		if err != nil {
 			return nil, codexObservationFailure(scope+"-handle-table", err)
@@ -483,7 +513,7 @@ func windowsCodexFiles(root codexProcessIdentity) ([]string, error) {
 			if row.TypeIndex != fileType {
 				continue
 			}
-			path, err := codexHandlePath(h, row)
+			path, err := codexHandlePath(h, row, trace)
 			if err != nil {
 				return nil, err
 			}

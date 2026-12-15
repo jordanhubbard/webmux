@@ -109,3 +109,32 @@ func TestManagedAttachmentRechecksGuardAtNativeLaunch(t *testing.T) {
 	default:
 	}
 }
+
+func TestManagedReplacementReusesOnlyDisconnectedPredecessor(t *testing.T) {
+	b, _, launched := fixture(t)
+	defer b.Close()
+	cwd := t.TempDir()
+	guard := func() error { return nil }
+	binary := filepath.Join(cwd, "fixture-codex")
+	original := []string{binary, "resume", "--remote", "unix:///native/old.sock", "thread"}
+	next := []string{binary, "resume", "--remote", "unix:///native/new.sock", "thread"}
+	pane, err := b.EnsureManagedAttachment("owner", "thread", "old", original, cwd, guard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-launched
+	if _, err := b.RebindManagedAttachment("owner", "thread", "new", []string{"old"}, next, cwd, guard); !errors.Is(err, ErrManagedAttachment) {
+		t.Fatal("replacement displaced a live pane", err)
+	}
+	if err := b.RetireManagedAttachments("owner", "thread"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.RebindManagedAttachment("owner", "thread", "new", []string{"wrong"}, next, cwd, guard); !errors.Is(err, ErrManagedAttachment) {
+		t.Fatal("replacement used a different predecessor", err)
+	}
+	result, err := b.RebindManagedAttachment("owner", "thread", "new", []string{"old"}, next, cwd, guard)
+	if err != nil || result.ID != pane.ID || result.ManagedBinding != "new" {
+		t.Fatal("replacement lost the original pane", result, err)
+	}
+	<-launched
+}

@@ -371,3 +371,31 @@ func Lookup(directory string, spec executiondomain.Spec, executable string) (Tic
 	}
 	return Ticket{ID: retained.ID, Directory: directory}, nil
 }
+
+// PreviousBoot verifies the retained exact launch and supervisor identity. A
+// missing socket, process, or transient unit is not evidence of a previous boot.
+// Handoff sources keep their original execution fence.
+func PreviousBoot(ticket Ticket, spec executiondomain.Spec, binary string, domain executiondomain.Identity) error {
+	retained, err := Lookup(ticket.Directory, spec, binary)
+	if err != nil || retained != ticket {
+		return ErrRetained
+	}
+	root, err := os.OpenRoot(ticket.Directory)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var state State
+	if err := readPrivate(root, "state.json", &state); err != nil ||
+		state.Contract != Contract || state.ID != ticket.ID || state.Domain != domain ||
+		state.Phase != "running" || state.Binding != nil || state.Receipt != nil || state.InputFenced {
+		return ErrRetained
+	}
+	raw, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	boot := strings.ReplaceAll(strings.TrimSpace(string(raw)), "-", "")
+	if err != nil || len(domain.Boot) != 36 || !hexadecimal(strings.ReplaceAll(domain.Boot, "-", ""), 16) ||
+		!hexadecimal(boot, 16) || strings.TrimSpace(string(raw)) == domain.Boot {
+		return ErrRetained
+	}
+	return nil
+}
