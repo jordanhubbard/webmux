@@ -203,3 +203,29 @@ it('reports the native launch failure without sending another recovery request',
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
   expect(recover).not.toHaveBeenCalled();
 });
+
+it('reviews a completed managed handoff without reconnecting or replaying the source', async () => {
+  const view = waiting({
+    managed_review: true,
+    lifecycle_owner: 'managed-native',
+    waiting: false,
+    message: 'The destination finished this task.',
+  });
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(view);
+  const history = vi.spyOn(api, 'getSessionRecoveryHistory').mockResolvedValue({
+    ...view,
+    history: 'Codex\nReview finished.',
+    history_available: true,
+  });
+  const reconnect = vi.spyOn(api, 'reconnectInactiveSession');
+  const recover = vi.spyOn(api, 'recoverSession');
+
+  render(<RecoveryButton sessionId="managed-source" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Saved Codex conversation excerpt' });
+  expect(dialog.textContent).toContain('Review finished.');
+  expect(history).toHaveBeenCalledWith('managed-source', expect.any(AbortSignal));
+  expect(reconnect).not.toHaveBeenCalled();
+  expect(recover).not.toHaveBeenCalled();
+});

@@ -30,9 +30,18 @@ func handoffResultFixture(t *testing.T) (*harness, CoordinatorTask, HandoffResul
 }
 func TestHandoffOneAcceptedResultClosesOriginalAcrossLostReplies(t *testing.T) {
 	h, original, in := handoffResultFixture(t)
+	claim := managedFixture()
+	claim.Thread = original.Spec.NativeSession
 	ready, err := h.s.RecordHandoffResult(testNode, "owner", in)
 	if err != nil || ready.Task.ID != original.ID || ready.Task.Handoff.State != "result-ready" || ready.Task.Handoff.Acceptance != nil || !reflect.DeepEqual(ready.Task.Spec, original.Spec) {
 		t.Fatal("result declared success or replaced original", ready, err)
+	}
+	claim.Domain = ready.Task.Handoff.Domain
+	if err := h.s.RegisterManagedExecution(claim); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.s.CompletedManagedSource(claim.Owner, claim.Thread); err == nil {
+		t.Fatal("offered completed history before result acceptance")
 	}
 	if err = h.s.Close(); err != nil {
 		t.Fatal(err)
@@ -51,6 +60,16 @@ func TestHandoffOneAcceptedResultClosesOriginalAcrossLostReplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.s = New(h.home)
+	history, err := h.s.CompletedManagedSource(claim.Owner, claim.Thread)
+	if err != nil || history != claim {
+		t.Fatal("did not retain the exact completed source claim for review", err)
+	}
+	if _, err := h.s.CompletedManagedSource("foreign-owner", claim.Thread); err == nil {
+		t.Fatal("offered managed history to a foreign account")
+	}
+	if err := h.s.ManagedExecutionWritable(claim); err == nil {
+		t.Fatal("read review reopened execution on the stopped source")
+	}
 	again, err := h.s.AcceptHandoffResult(testNode, "owner", accept)
 	if err != nil || again.Status != "handoff-retained" || !reflect.DeepEqual(again.Task, accepted.Task) {
 		t.Fatal("acceptance replay changed original", again, err)
