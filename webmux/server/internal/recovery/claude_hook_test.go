@@ -44,6 +44,32 @@ func TestClaudeJournalFindsProjectAfterEarlierWorktreeRecords(t *testing.T) {
 	}
 }
 
+func TestClaudeTaskHooksRequireQualifiedVersionAndPlatform(t *testing.T) {
+	for _, test := range []struct {
+		platform, architecture, version string
+		supported                       bool
+	}{
+		{"darwin", "arm64", "2.1.345 (Claude Code)", true},
+		{"darwin", "amd64", "2.1.345 (Claude Code)", false},
+		{"linux", "arm64", "2.1.345 (Claude Code)", false},
+		{"linux", "arm64", "2.1.347 (Claude Code)", true},
+		{"linux", "amd64", "2.1.346 (Claude Code)", true},
+		{"linux", "arm64", "2.1.346 (Claude Code)", false},
+		{"linux", "amd64", "2.1.347 (Claude Code)", true},
+		{"darwin", "arm64", "2.1.347 (Claude Code)", false},
+		{"windows", "arm64", "2.1.345 (Claude Code)", false},
+		{"darwin", "arm64", "2.1.344 (Claude Code)", false},
+		{"darwin", "arm64", "2.1.346 (Claude Code)", false},
+		{"darwin", "arm64", claudeTaskObservationVersion, true},
+		{"linux", "amd64", claudeTaskObservationVersion, true},
+		{"windows", "arm64", claudeTaskObservationVersion, true},
+	} {
+		if got := claudeTaskHooksSupported(test.platform, test.architecture, test.version); got != test.supported {
+			t.Errorf("%s/%s %s: task hooks supported = %t, want %t", test.platform, test.architecture, test.version, got, test.supported)
+		}
+	}
+}
+
 func TestClaudeHookEligibilityPreservesSettingsAndNativeOptOuts(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_SAFE_MODE", "")
 	for _, version := range []string{"2.1.322 (Claude Code)", "2.1.341 (Claude Code)"} {
@@ -265,6 +291,8 @@ func TestClaudeReviewCommandUsesQualifiedNativeBuilds(t *testing.T) {
 		{"linux", "arm64", "2.1.337 (Claude Code)", false},
 		{"linux", "amd64", "2.1.346 (Claude Code)", true},
 		{"linux", "arm64", "2.1.346 (Claude Code)", true},
+		{"linux", "arm64", "2.1.347 (Claude Code)", true},
+		{"linux", "amd64", "2.1.347 (Claude Code)", true},
 		{"darwin", "arm64", "2.1.346 (Claude Code)", false},
 		{"windows", "amd64", "2.1.346 (Claude Code)", false},
 		{"linux", "arm64", "2.1.333 (Claude Code)", true},
