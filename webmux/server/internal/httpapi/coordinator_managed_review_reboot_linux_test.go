@@ -268,6 +268,62 @@ enabled = false
 		t.Fatal("a different repository started a replacement supervisor", err)
 	}
 	coordinationGit(t, work, "remote", "set-url", "origin", fixtureOrigin)
+	if os.Getenv("WEBMUX_MANAGED_REVIEW_MISSING") == "1" {
+		rollouts := filepath.Join(home, "sessions")
+		matches := 0
+		if err := filepath.WalkDir(rollouts, func(path string, entry os.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() && strings.HasSuffix(path, seed.Claim.Thread+".jsonl") {
+				matches++
+			}
+			return err
+		}); err != nil || matches != 1 {
+			t.Fatal("expected the original rollout before the missing journal control", matches, err)
+		}
+		if err := os.Rename(rollouts, filepath.Join(root, "held-rollouts")); err != nil {
+			t.Fatal(err)
+		}
+		for attempt := 0; attempt < 2; attempt++ {
+			reply := request(h, "POST", "/api/sessions/"+seed.Pane+"/reconnect", `{"onlyIfInactive":true}`, admin)
+			if reply.Code != http.StatusServiceUnavailable && reply.Code != http.StatusConflict {
+				t.Fatalf("missing rollout recovery returned %d, body %s", reply.Code, reply.Body.String())
+			}
+		}
+		claims, err := s.sessionCoord.service.ManagedExecutions("owner")
+		if err != nil || len(claims) != 1 || claims[0] != seed.Claim || requests.Load() != 0 {
+			t.Fatal("missing rollout changed ownership or reached the model", err)
+		}
+		pane, err := s.sessions.Get("owner", seed.Pane)
+		if err != nil || pane.State != "disconnected" || pane.ManagedThread != seed.Claim.Thread {
+			t.Fatal("missing rollout changed the original pane", err)
+		}
+		data, err := os.ReadFile(filepath.Join(replacement, "state.json"))
+		if os.IsNotExist(err) {
+			t.Log("missing rollout refused before provider startup")
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var state struct {
+			Domain struct {
+				Unit string `json:"unit"`
+			} `json:"domain"`
+		}
+		if err := json.Unmarshal(data, &state); err != nil || !strings.HasPrefix(state.Domain.Unit, "webmux-work-") {
+			t.Fatal("replacement identity is unavailable", err)
+		}
+		status, err := exec.CommandContext(ctx, "systemctl", "--user", "show", state.Domain.Unit, "-p", "ActiveState", "--value").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch strings.TrimSpace(string(status)) {
+		case "failed", "inactive":
+			t.Log("failed replacement stopped without changing pane, custody, or model state")
+		default:
+			t.Fatalf("missing rollout left a replacement worker in %s state", strings.TrimSpace(string(status)))
+		}
+		return
+	}
 	for attempt := 0; attempt < 2; attempt++ {
 		reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
 		requireStatus(t, reply, 200)

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,7 +35,7 @@ type Client struct {
 // specification. It launches nothing. A different specification cannot overwrite
 // an existing launch; callers retain the original ticket across lost responses.
 func Prepare(directory string, spec executiondomain.Spec, executable string) (Ticket, error) {
-	return prepare(directory, spec, executable, false)
+	return prepare(directory, spec, executable, false, "")
 }
 
 // PrepareNative additionally provisions a distinct supervisor-owned input socket.
@@ -44,9 +45,20 @@ func PrepareNative(directory string, spec executiondomain.Spec, executable strin
 	if nativeTarget(spec) == "" {
 		return Ticket{}, ErrInvalid
 	}
-	return prepare(directory, spec, executable, true)
+	return prepare(directory, spec, executable, true, "")
 }
-func prepare(directory string, spec executiondomain.Spec, executable string, nativeInput bool) (Ticket, error) {
+
+// PrepareNativeReview gives the caller a private discard capability for an
+// idle review. Only its digest is retained in the launch record.
+func PrepareNativeReview(directory string, spec executiondomain.Spec, executable, discardKey string) (Ticket, error) {
+	if nativeTarget(spec) == "" || !hexadecimal(discardKey, 16) {
+		return Ticket{}, ErrInvalid
+	}
+	digest := sha256.Sum256([]byte(discardKey))
+	return prepare(directory, spec, executable, true, hex.EncodeToString(digest[:]))
+}
+
+func prepare(directory string, spec executiondomain.Spec, executable string, nativeInput bool, reviewDiscardSHA string) (Ticket, error) {
 	if privateDirectory(directory) != nil || len(spec.Command) == 0 || len(spec.Command) > 128 || !filepath.IsAbs(spec.Command[0]) || !filepath.IsAbs(spec.Dir) || filepath.Clean(spec.Dir) != spec.Dir || !hexadecimal(executable, 32) {
 		return Ticket{}, ErrInvalid
 	}
@@ -71,7 +83,7 @@ func prepare(directory string, spec executiondomain.Spec, executable string, nat
 	defer root.Close()
 	var previous launch
 	if err = readPrivate(root, "launch.json", &previous); err == nil {
-		if previous.Contract != Contract || !hexadecimal(previous.ID, 16) || !hexadecimal(previous.Token, 32) || previous.SHA256 != executable || (previous.InputSocket != "") != nativeInput || !reflect.DeepEqual(previous.Spec, spec) {
+		if previous.Contract != Contract || !hexadecimal(previous.ID, 16) || !hexadecimal(previous.Token, 32) || previous.SHA256 != executable || previous.ReviewDiscardSHA != reviewDiscardSHA || (previous.InputSocket != "") != nativeInput || !reflect.DeepEqual(previous.Spec, spec) {
 			return Ticket{}, ErrRetained
 		}
 		return Ticket{ID: previous.ID, Directory: directory}, nil
@@ -111,7 +123,7 @@ func prepare(directory string, spec executiondomain.Spec, executable string, nat
 			return Ticket{}, ErrInvalid
 		}
 	}
-	config := launch{InputSocket: inputSocket, Contract: Contract, ID: hex.EncodeToString(id[:]), Token: hex.EncodeToString(token[:]), SHA256: executable, Spec: spec}
+	config := launch{InputSocket: inputSocket, Contract: Contract, ID: hex.EncodeToString(id[:]), Token: hex.EncodeToString(token[:]), SHA256: executable, Spec: spec, ReviewDiscardSHA: reviewDiscardSHA}
 	raw, err := json.Marshal(config)
 	if err != nil {
 		return Ticket{}, err
@@ -154,6 +166,21 @@ func Open(ticket Ticket) (*Client, error) {
 }
 
 func (c *Client) Close() error { c.transport.CloseIdleConnections(); return nil }
+
+// DiscardNativeReview stops only a worker started with the caller's review
+// capability. The caller must still own the unpublished recovery attempt.
+func DiscardNativeReview(ctx context.Context, ticket Ticket, key string) error {
+	c, err := Open(ticket)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	state, err := c.call(ctx, "POST", "/v1/discard-review", reviewDiscardRequest{Key: key})
+	if err != nil || state.Phase != "review-discarded" || state.Receipt == nil || state.Receipt.Source != state.Domain || state.Receipt.VerifiedAt.IsZero() {
+		return ErrRetained
+	}
+	return nil
+}
 
 func (c *Client) call(ctx context.Context, method, path string, in any) (State, error) {
 	var body io.Reader
