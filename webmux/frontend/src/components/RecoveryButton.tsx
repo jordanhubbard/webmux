@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { RecoveryRequest, SessionRecovery } from '../types';
+import { Dialog } from './Dialog';
 import { ApiError, api } from '../utils/api';
 
 export function recoveryID(): string {
@@ -30,9 +31,16 @@ async function submitRecovery(sessionId: string, input: RecoveryRequest, signal:
   }
 }
 
-async function recover(sessionId: string, signal: AbortSignal): Promise<string> {
+async function recover(sessionId: string, signal: AbortSignal, showReview: (review: SessionRecovery) => void): Promise<string> {
   let view = await api.getSessionRecovery(sessionId);
   if (signal.aborted) return '';
+  if (view.managed_review) {
+    const review = await api.getSessionRecoveryHistory(sessionId, signal);
+    if (signal.aborted) return '';
+    if (!review.managed_review) throw new Error('The managed handoff state changed. Click Recover to try again.');
+    showReview(review);
+    return '';
+  }
   const reconnected = !view.live || view.lifecycle_owner === 'managed-native';
   if (reconnected) {
     const session = await api.reconnectInactiveSession(sessionId);
@@ -104,6 +112,7 @@ export function RecoveryButton({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
+  const [review, setReview] = useState<SessionRecovery>();
   const remote = sessionId.startsWith('@');
   useEffect(() => () => action.current?.abort(), []);
 
@@ -115,7 +124,7 @@ export function RecoveryButton({ sessionId }: { sessionId: string }) {
     setMessage('');
     setFailed(false);
     try {
-      const result = await recover(sessionId, controller.signal);
+      const result = await recover(sessionId, controller.signal, setReview);
       if (!controller.signal.aborted) setMessage(result);
     } catch (cause) {
       if (!controller.signal.aborted) {
@@ -133,6 +142,11 @@ export function RecoveryButton({ sessionId }: { sessionId: string }) {
       aria-describedby={message ? messageId : undefined}
       title={remote ? 'Open the owning server to recover this session' : 'Recover this session'}
       onClick={() => { void start(); }}>{busy ? 'Recovering…' : 'Recover'}</button>
+    {review && <Dialog title="Saved Codex conversation excerpt" subtitle={review.message} onClose={() => setReview(undefined)} width={760}>
+      {review.history_available
+        ? <pre style={{ maxHeight: '60vh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.history}</pre>
+        : <p>The saved conversation excerpt is unavailable.</p>}
+    </Dialog>}
     {message && <span id={messageId} className="terminal-recovery-message" role={failed ? 'alert' : 'status'}>{message}</span>}
   </div>;
 }
