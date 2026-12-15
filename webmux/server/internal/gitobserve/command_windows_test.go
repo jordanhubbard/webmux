@@ -42,7 +42,8 @@ func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
 	}
 	wait := timing.WindowsWait
 	if wait == nil || wait.ExitObservedAfter == nil || *wait.ExitObservedAfter < 0 || wait.OutputDrain < 0 ||
-		wait.JobCleanup < 0 || wait.OutputDrain+wait.JobCleanup > timing.Start+timing.Wait {
+		wait.JobCleanup < 0 || wait.OutputDrain+wait.JobCleanup > timing.Start+timing.Wait ||
+		wait.JobAccounting < 0 || wait.JobHandleClose < 0 || wait.DeadlineToJobClose != nil {
 		t.Fatalf("Windows wait timing was lost or outside the wait interval: %+v", wait)
 	}
 }
@@ -82,6 +83,10 @@ func TestWindowsOwnedGitCancellationStopsDescendants(t *testing.T) {
 	}
 	if job := timing.WindowsJob; job == nil || job.TotalProcesses < 2 || job.ActiveProcesses == 0 {
 		t.Fatalf("owned Git job did not account for live descendants at cancellation: %+v", job)
+	}
+	if timing.WindowsWait == nil || timing.WindowsWait.JobAccounting < 0 || timing.WindowsWait.JobHandleClose < 0 ||
+		timing.WindowsWait.DeadlineToJobClose != nil {
+		t.Fatalf("manual cancellation did not retain job-close timing: %+v", timing.WindowsWait)
 	}
 	time.Sleep(2200 * time.Millisecond)
 	if _, err := os.Stat(filepath.Join(command.Dir, "child-late")); !errors.Is(err, os.ErrNotExist) {
