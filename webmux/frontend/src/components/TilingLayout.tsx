@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, type ReactNode } from 'react';
 import {
   clampRatio,
+  computeMinTreeSize,
   type DropZone,
   type LayoutNode,
   type SplitNode,
@@ -21,6 +22,9 @@ interface TilingLayoutProps {
 export const TILING_DIVIDER_SIZE = 6;
 export const TILING_PADDING = 6;
 const DIVIDER_SIZE = TILING_DIVIDER_SIZE;
+// Keep the title bar and its close target inside even a deeply nested split.
+const MIN_PANE_CHROME_WIDTH = 64;
+const MIN_PANE_CHROME_HEIGHT = 36;
 
 function detectDropZone(rect: DOMRect, clientX: number, clientY: number): DropZone {
   const rx = (clientX - rect.left) / Math.max(1, rect.width);
@@ -59,6 +63,9 @@ function SplitContainer({
 
   const isHorizontal = node.direction === 'horizontal';
   const ratioPct = clampRatio(node.ratio) * 100;
+  const axis = isHorizontal ? 'width' : 'height';
+  const firstMin = computeMinTreeSize(node.first, MIN_PANE_CHROME_WIDTH, MIN_PANE_CHROME_HEIGHT, DIVIDER_SIZE)[axis];
+  const secondMin = computeMinTreeSize(node.second, MIN_PANE_CHROME_WIDTH, MIN_PANE_CHROME_HEIGHT, DIVIDER_SIZE)[axis];
 
   const startResize = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -105,7 +112,7 @@ function SplitContainer({
     >
       <div
         style={{
-          flex: `0 0 calc(${ratioPct}% - ${DIVIDER_SIZE / 2}px)`,
+          flex: `0 0 clamp(${firstMin}px, calc(${ratioPct}% - ${DIVIDER_SIZE / 2}px), calc(100% - ${secondMin + DIVIDER_SIZE}px))`,
           minWidth: 0,
           minHeight: 0,
           display: 'flex',

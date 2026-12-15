@@ -4,6 +4,66 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { browserTestHome } from '../../webmux/scripts/browser-test-home.mts';
+import { disposeFixtureTerminal } from './terminal-lifecycle.mts';
+
+test('nested pane resizing keeps Close at the upper-right corner', async ({ page, request }, info) => {
+  const ids: string[] = [];
+  try {
+    for (let count = 0; count < 5; count++) {
+      const created = await request.post('/api/sessions', { data: { transport: 'local', cols: 80, rows: 24 } });
+      expect(created.ok()).toBe(true);
+      ids.push((await created.json()).id);
+    }
+    const leaf = (sessionId: string) => ({ kind: 'leaf', sessionId } as const);
+    const vertical = {
+      kind: 'split', id: 'close-height', direction: 'vertical', ratio: 0.5,
+      first: leaf(ids[0]), second: leaf(ids[1]),
+    };
+    const heightOuter = {
+      kind: 'split', id: 'outer-height', direction: 'vertical', ratio: 0.12,
+      first: vertical, second: leaf(ids[2]),
+    };
+    const horizontal = {
+      kind: 'split', id: 'close-width', direction: 'horizontal', ratio: 0.65,
+      first: heightOuter, second: leaf(ids[3]),
+    };
+    const layout = {
+      kind: 'split', id: 'outer-width', direction: 'horizontal', ratio: 0.12,
+      first: horizontal, second: leaf(ids[4]),
+    };
+    await page.setViewportSize({ width: 1050, height: 650 });
+    await page.addInitScript(tree => localStorage.setItem('webmux-tiling-layout-v1', JSON.stringify(tree)), layout);
+    await page.goto('/');
+    const pane = page.locator(`[data-tiling-pane="${ids[0]}"]`);
+    const close = pane.getByRole('button', { name: /^(Close window|✕)$/ });
+    await expect(close).toBeVisible();
+    const initial = (await pane.boundingBox())!;
+
+    for (const [id, axis] of [['close-width', 'x'], ['close-height', 'y']] as const) {
+      const split = page.locator(`[data-split-id="${id}"]`);
+      const divider = (await split.locator(':scope > [role="separator"]').boundingBox())!;
+      const bounds = (await split.boundingBox())!;
+      const x = divider.x + Math.min(16, divider.width / 2);
+      const y = divider.y + Math.min(16, divider.height / 2);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(axis === 'x' ? bounds.x + 1 : x, axis === 'y' ? bounds.y + 1 : y);
+      await page.mouse.up();
+    }
+
+    const resized = (await pane.boundingBox())!;
+    const button = (await close.boundingBox())!;
+    expect(resized.width).toBeLessThan(initial.width);
+    expect(resized.height).toBeLessThan(initial.height);
+    expect(button.x + button.width).toBeLessThanOrEqual(resized.x + resized.width);
+    expect(resized.x + resized.width - button.x - button.width).toBeLessThanOrEqual(12);
+    expect(button.y - resized.y).toBeLessThanOrEqual(4);
+    expect(button.y + button.height).toBeLessThanOrEqual(resized.y + resized.height);
+    await close.click({ trial: true });
+  } finally {
+    for (const id of ids) await disposeFixtureTerminal(request, id, info);
+  }
+});
 
 test('a normally closed viewer reconnects to the same live terminal', async ({ page, request }) => {
   test.skip(process.platform === 'win32', 'Native tmux lifecycle qualification requires Unix');
@@ -149,6 +209,44 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     expect(count()).toBe(1);
     const replacementPid = panePid();
     expect(replacementPid).not.toBe(originalPid);
+
+    const waitingInstance = (await recovery()).instance;
+    const isProtectedDelete = (response: import('@playwright/test').Response) => {
+      const url = new URL(response.url());
+      return response.request().method() === 'DELETE' &&
+        url.pathname === `/api/sessions/${session.id}` &&
+        url.searchParams.get('preserve_recovery') === 'true';
+    };
+    const expectMinimized = async () => {
+      await expect(tile).toBeHidden();
+      await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).minimized).toBe(true);
+    };
+    const reopenFromNavigator = async () => {
+      await page.getByRole('button', { name: 'Go to session', exact: true }).click();
+      await expect(tile).toBeHidden();
+      await page.getByTestId(`session-option-${session.id}`).click();
+      await expect(tile).toBeVisible();
+    };
+
+    // The open tab still has the active session metadata it loaded earlier.
+    const protectedDelete = page.waitForResponse(isProtectedDelete);
+    await tile.getByTitle('Close', { exact: true }).click();
+    const blocked = await protectedDelete;
+    expect(blocked.status()).toBe(409);
+    expect((await blocked.json()).code).toBe('session-recovery-waiting');
+    await expectMinimized();
+
+    // A fresh view of the waiting session closes directly to the navigator.
+    await page.reload();
+    await reopenFromNavigator();
+    await tile.getByRole('button', { name: 'Close window', exact: true }).click();
+    await expectMinimized();
+    await page.reload();
+    await reopenFromNavigator();
+    expect(panePid()).toBe(replacementPid);
+    expect(await recovery()).toMatchObject({ waiting: true, instance: waitingInstance });
+    expect(count()).toBe(1);
+
     const preview = await recovery();
     const action = {
       id: randomUUID(), kind: 'replay', instance: preview.instance, host_revision: preview.host_revision,
