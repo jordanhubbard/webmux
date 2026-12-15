@@ -209,7 +209,8 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
   };
   try {
     await page.goto('/');
-    const tile = page.getByTestId(`tile-cell-${session.id}`);
+    // A minimized terminal stays mounted offscreen to preserve its scrollback.
+    const tile = page.getByTestId(`tile-cell-${session.id}`).filter({ visible: true });
     await expect(tile.locator('.xterm-screen')).toBeVisible();
     await expect.poll(async () => (await recovery()).shell_ready).toBe(true);
     const originalPid = panePid();
@@ -248,12 +249,12 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
         url.searchParams.get('preserve_recovery') === 'true';
     };
     const expectMinimized = async () => {
-      await expect(tile).toBeHidden();
+      await expect(tile).toHaveCount(0);
       await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).minimized).toBe(true);
     };
     const reopenFromNavigator = async () => {
       await page.getByRole('button', { name: 'Go to session', exact: true }).click();
-      await expect(tile).toBeHidden();
+      await expect(tile).toHaveCount(0);
       await page.getByTestId(`session-option-${session.id}`).click();
       await expect(tile).toBeVisible();
     };
