@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"strings"
+	"runtime"
 )
 
 type claudeTurnReceipt struct {
@@ -67,8 +67,7 @@ func recordClaudeTurn(id, key, instance, cwd string, event claudeSessionObservat
 		if !state.Recording || state.CLI == nil || state.CLI.CLI != "claude" || state.CLI.Instance != instance {
 			return nil
 		}
-		version, _, _ := strings.Cut(state.CLI.Version, " ")
-		if version != claudeTaskObservationVersion {
+		if !claudeTaskHooksSupported(runtime.GOOS, runtime.GOARCH, state.CLI.Version) {
 			return nil
 		}
 		if event.Event != "UserPromptSubmit" {

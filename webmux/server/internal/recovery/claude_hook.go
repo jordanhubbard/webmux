@@ -13,6 +13,13 @@ import (
 
 const claudeTaskObservationVersion = "2.1.341"
 
+// Only verified interactive hook and journal pairs may publish task observations.
+func claudeTaskHooksSupported(platform, architecture, version string) bool {
+	release, _, _ := strings.Cut(version, " ")
+	return release == claudeTaskObservationVersion ||
+		platform == "darwin" && architecture == "arm64" && release == "2.1.345"
+}
+
 type claudeSessionObservation struct {
 	Quiescent      bool   `json:"quiescent,omitempty"`
 	Event          string `json:"hook_event_name"`
@@ -50,7 +57,7 @@ type claudeObserver struct {
 func claudeHookSettings(version string, command map[string]any) map[string]any {
 	handler := []map[string]any{command}
 	hooks := map[string]any{"SessionStart": []map[string]any{{"hooks": handler}}}
-	if release, _, _ := strings.Cut(version, " "); release == claudeTaskObservationVersion {
+	if claudeTaskHooksSupported(runtime.GOOS, runtime.GOARCH, version) {
 		hooks["UserPromptSubmit"] = []map[string]any{{"hooks": handler}}
 		hooks["Stop"] = []map[string]any{{"hooks": handler}}
 		hooks["Interrupt"] = []map[string]any{{"matcher": "user", "hooks": handler}}
