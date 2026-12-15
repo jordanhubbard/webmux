@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -35,16 +36,33 @@ func TestManagedReviewAcrossLinuxReboot(t *testing.T) {
 	if (phase != "seed" && phase != "reopen") || !filepath.IsAbs(root) || !filepath.IsAbs(binary) || len(digest) != 64 {
 		t.Fatal("expected an explicit phase, absolute private paths and pinned native executable")
 	}
+	activeControl := os.Getenv("WEBMUX_MANAGED_REVIEW_ACTIVE") == "1"
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	var requests atomic.Int64
+	var allowSeedRequest atomic.Bool
+	seedRequested := make(chan struct{}, 1)
 	listener, err := net.Listen("tcp", "127.0.0.1:27711")
 	if err != nil {
 		t.Fatal(err)
 	}
 	provider := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		http.Error(w, "idle review fixture must not submit inference", 500)
+		if !allowSeedRequest.Load() {
+			http.Error(w, "review fixture must not submit inference", 500)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-held-active-fixture\"}}\n\n")
+		w.(http.Flusher).Flush()
+		select {
+		case seedRequested <- struct{}{}:
+		default:
+		}
+		select {
+		case <-ctx.Done():
+		case <-r.Context().Done():
+		}
 	})}
 	go provider.Serve(listener)
 	defer provider.Close()
@@ -122,7 +140,7 @@ enabled = false
 		if err != nil {
 			t.Fatal(err)
 		}
-		thread, _, err := catalog.CreateManagedGoal(ctx, "owner", work, "Original paused recovery fixture goal.", nil, nil, worker.Check)
+		thread, paused, err := catalog.CreateManagedGoal(ctx, "owner", work, "Original paused recovery fixture goal.", nil, nil, worker.Check)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,6 +161,29 @@ enabled = false
 		if err := os.WriteFile(filepath.Join(root, "before.json"), raw, 0600); err != nil {
 			t.Fatal(err)
 		}
+		if activeControl {
+			allowSeedRequest.Store(true)
+			outcome, err := catalog.ResumeGoal(ctx, "owner", paused, worker.Check)
+			if err != nil || outcome.Outcome != "acknowledged" {
+				t.Fatal("could not arm the fixture's active goal", err)
+			}
+			select {
+			case <-seedRequested:
+			case <-ctx.Done():
+				t.Fatal("the active fixture goal never reached the loopback provider")
+			}
+			active, err := catalog.Task(ctx, "owner", thread, worker.Check)
+			if err != nil || active.Goal == nil || active.Goal.Status != "active" ||
+				active.Turn == nil || active.Turn.Status != "inProgress" {
+				t.Fatal("fixture did not retain a native active goal and turn", err)
+			}
+			if err := exec.CommandContext(ctx, "sync").Run(); err != nil {
+				t.Fatal(err)
+			}
+			fmt.Println("WEBMUX_REVIEW_ACTIVE_ARMED")
+			<-ctx.Done()
+			t.Fatal("fixture guest must power off while the active request remains held")
+		}
 		return
 	}
 	raw, err := os.ReadFile(filepath.Join(root, "before.json"))
@@ -154,6 +195,27 @@ enabled = false
 		t.Fatal(err)
 	}
 	admin := responseToken(t, request(h, "POST", "/api/auth/login", `{"username":"owner","password":"managed-review-fixture-password"}`, ""))
+	if activeControl {
+		reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
+		requireStatus(t, reply, http.StatusConflict)
+		if !strings.Contains(reply.Body.String(), "active or queued work") {
+			t.Fatal("recovery did not report the active goal refusal")
+		}
+		claims, err := s.sessionCoord.service.ManagedExecutions("owner")
+		if err != nil || len(claims) != 1 || claims[0] != seed.Claim {
+			t.Fatal("refused recovery replaced the original claim", err)
+		}
+		pane, err := s.sessions.Get("owner", seed.Pane)
+		if err != nil || pane.State != "disconnected" || pane.ManagedThread != seed.Claim.Thread {
+			t.Fatal("refused recovery changed the original pane", err)
+		}
+		time.Sleep(2 * time.Second)
+		if requests.Load() != 0 {
+			t.Fatal("refused recovery reached the model", requests.Load())
+		}
+		t.Log("active post-reboot recovery refused before native resume; original pane and claim retained; zero inference requests")
+		return
+	}
 	for attempt := 0; attempt < 2; attempt++ {
 		reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
 		requireStatus(t, reply, 200)

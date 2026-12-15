@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,6 +124,9 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 	snapshot, err := catalog.ReopenIdleManagedThread(ctx, old.Owner, native.Thread{
 		ID: old.Thread, CreatedAt: old.ThreadCreated, Cwd: old.Directory,
 	}, guard)
+	if errors.Is(err, native.ErrManagedReviewNotIdle) {
+		return empty, errManagedReviewNotIdle
+	}
 	if err != nil {
 		return empty, err
 	}

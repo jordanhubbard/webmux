@@ -5,8 +5,11 @@ package codexruntime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 )
+
+var ErrManagedReviewNotIdle = errors.New("managed Codex conversation has ongoing or queued work")
 
 // ReopenIdleManagedThread loads exactly the original conversation without
 // dispatching a prompt. The caller owns a new private supervisor and has
@@ -28,12 +31,18 @@ func (c *AuthorizedCatalog) ReopenIdleManagedThread(ctx context.Context, owner s
 		return nil
 	}
 	goal, err := c.client.taskGoal(ctx, before.ID, guard)
-	if err != nil || goal == nil || goal.Status != "complete" && goal.Status != "paused" {
+	if err != nil || goal == nil {
 		return TaskSnapshot{}, ErrTaskUnavailable
 	}
+	if goal.Status != "complete" && goal.Status != "paused" {
+		return TaskSnapshot{}, ErrManagedReviewNotIdle
+	}
 	turn, err := c.client.taskTurn(ctx, before.ID, guard)
-	if err != nil || turn != nil && turn.Status == "inProgress" {
+	if err != nil {
 		return TaskSnapshot{}, ErrTaskUnavailable
+	}
+	if turn != nil && turn.Status == "inProgress" {
+		return TaskSnapshot{}, ErrManagedReviewNotIdle
 	}
 	var queue struct {
 		Data []json.RawMessage `json:"data"`
@@ -42,8 +51,11 @@ func (c *AuthorizedCatalog) ReopenIdleManagedThread(ctx context.Context, owner s
 	var raw json.RawMessage
 	if err := c.client.call(ctx, 5, "thread/queue/list", map[string]any{"threadId": before.ID, "limit": 1}, &raw, guard); err != nil ||
 		!uniqueJSON(raw) || !canonicalTranscriptFields(raw, "data", "nextCursor") ||
-		json.Unmarshal(raw, &queue) != nil || queue.Data == nil || len(queue.Data) != 0 || queue.Next != nil {
+		json.Unmarshal(raw, &queue) != nil || queue.Data == nil {
 		return TaskSnapshot{}, ErrTaskUnavailable
+	}
+	if len(queue.Data) != 0 || queue.Next != nil {
+		return TaskSnapshot{}, ErrManagedReviewNotIdle
 	}
 	if _, err := c.client.resumeMessageTarget(ctx, before, guard); err != nil {
 		return TaskSnapshot{}, err
