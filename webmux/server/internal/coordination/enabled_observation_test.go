@@ -134,6 +134,61 @@ func TestTryAgentViewDoesNotQueueBehindPendingLedgerWriter(t *testing.T) {
 	}
 }
 
+func TestTryExecuteWithPeersLeavesCanceledRequestIDAvailable(t *testing.T) {
+	h := fixture(t)
+	db, err := h.s.database()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := Request{ID: "scoped-action-retry", Action: "work", Text: "canceled action"}
+	attempt := func(ctx context.Context) (Result, error) {
+		return h.s.TryExecuteWithPeers(ctx, testNode, h.tokens[0], h.inputs, request, nil, nil)
+	}
+
+	func() {
+		db.writer <- struct{}{}
+		defer func() { <-db.writer }()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		busy := make(chan error, 1)
+		go func() {
+			_, err := attempt(ctx)
+			busy <- err
+		}()
+		select {
+		case err := <-busy:
+			if !errors.Is(err, ErrLedgerWriterBusy) {
+				t.Fatalf("action admitted behind another writer: %v", err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("scoped action waited on the ledger writer")
+		}
+	}()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	h.s.Now = func() time.Time {
+		cancel() // Cancel inside the transaction after it passes its entry check.
+		return h.now.Add(time.Minute)
+	}
+	if _, err := attempt(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("action failed to roll back on cancellation before commit: %v", err)
+	}
+
+	h.s.Now = func() time.Time { return h.now }
+	view := h.view(t, 0)
+	if view.Self.Task != "" || !view.AuthorityTime.Equal(h.now) {
+		t.Fatal("the canceled transaction published task or clock changes")
+	}
+	request.Text = "current action"
+	if result, err := attempt(t.Context()); err != nil || result.Status != "updated" {
+		t.Fatalf("canceled action consumed its request ID: status=%q err=%v", result.Status, err)
+	}
+	if view := h.view(t, 0); view.Self.Task != request.Text {
+		t.Fatal("the successful action did not publish its task")
+	}
+}
+
 func TestEnabledObservationDoesNotQueueBehindPendingAuthorityWrite(t *testing.T) {
 	h := fixture(t)
 	db, err := h.s.database()
