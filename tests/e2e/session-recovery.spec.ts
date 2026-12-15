@@ -149,6 +149,22 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     expect(count()).toBe(1);
     const replacementPid = panePid();
     expect(replacementPid).not.toBe(originalPid);
+
+    // Closing the waiting window must leave the original recovery worker and
+    // session available from the navigator, even after the browser reloads.
+    await page.reload();
+    await tile.getByRole('button', { name: 'Close window', exact: true }).click();
+    await expect(tile).toBeHidden();
+    await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).minimized).toBe(true);
+    await page.reload();
+    await page.getByRole('button', { name: 'Go to session', exact: true }).click();
+    await expect(tile).toBeHidden();
+    await page.getByTestId(`session-option-${session.id}`).click();
+    await expect(tile).toBeVisible();
+    expect(panePid()).toBe(replacementPid);
+    expect((await recovery()).waiting).toBe(true);
+    expect(count()).toBe(1);
+
     const preview = await recovery();
     const action = {
       id: randomUUID(), kind: 'replay', instance: preview.instance, host_revision: preview.host_revision,

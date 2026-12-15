@@ -451,8 +451,8 @@ export function Workspace({
     });
   }, []);
 
-  const handleToggleCollapse = useCallback((sessionId: string) => {
-    const minimized = !collapsedSessionsRef.current.has(sessionId);
+  const handleToggleCollapse = useCallback((sessionId: string, nextMinimized?: boolean) => {
+    const minimized = nextMinimized ?? !collapsedSessionsRef.current.has(sessionId);
     void api
       .setMinimized(sessionId, minimized)
       .then(() => {

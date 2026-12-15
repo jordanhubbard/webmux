@@ -31,7 +31,7 @@ interface TileProps {
   locked?: boolean;
   onLockToggle?: (id: string) => void;
   collapsed?: boolean;
-  onToggleCollapse?: (id: string) => void;
+  onToggleCollapse?: (id: string, minimized?: boolean) => void;
   onBell?: (id: string) => void;
   onFocus?: () => void;
   onClose: (id: string) => void;
@@ -86,6 +86,11 @@ export function Tile({
   onThemeChange,
 }: TileProps) {
   const [state, setState] = useState<ConnectionState>(session.state);
+  const closeKeepsSession = !!onToggleCollapse && (
+    session.recovery?.pending || session.recovery?.disposition === 'waiting' ||
+    session.recovery?.disposition === 'native-recovery-failed' || session.local_lifecycle?.state === 'unavailable'
+  );
+  const closeDisabled = locked && !closeKeepsSession;
   const [viewerState, setViewerState] = useState<ConnectionState>('connecting');
   const [viewerGeneration, setViewerGeneration] = useState(0);
   const handleTransportChange = useCallback((connected: boolean) => {
@@ -316,9 +321,14 @@ export function Tile({
             <button style={{ ...styles.chromeBtn, color: '#caaa4a' }} onClick={() => onReconnect(session.id)} title={session.external_attachment ? 'Reconnect viewer transport' : 'Reconnect'}>{'\u21ba'}</button>
           )}
           <button
-            style={{ ...styles.chromeBtn, color: locked ? '#444' : '#ff8888', cursor: locked ? 'not-allowed' : 'pointer' }}
-            onClick={() => { if (!locked) onClose(session.id); }}
-            title={locked ? 'Window is locked' : session.external_attachment ? 'Close saved viewer' : session.local_lifecycle ? 'Hide or stop local terminal' : 'Close'}
+            style={{ ...styles.chromeBtn, color: closeDisabled ? '#444' : '#ff8888', cursor: closeDisabled ? 'not-allowed' : 'pointer' }}
+            disabled={closeDisabled}
+            onClick={() => {
+              if (closeKeepsSession) onToggleCollapse?.(session.id, true);
+              else onClose(session.id);
+            }}
+            aria-label={closeKeepsSession ? 'Close window' : undefined}
+            title={closeKeepsSession ? 'Close window and keep the saved session' : closeDisabled ? 'Window is locked' : session.external_attachment ? 'Close saved viewer' : session.local_lifecycle ? 'Hide or stop local terminal' : 'Close'}
           >{'\u2715'}</button>
         </div>
       </div>
