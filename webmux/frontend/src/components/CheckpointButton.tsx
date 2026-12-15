@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { SessionCheckpoint, SessionCheckpointList } from '../types';
+import type { RecoveryRequest, SessionCheckpoint, SessionCheckpointList } from '../types';
 import { api } from '../utils/api';
 import { Dialog } from './Dialog';
-import { recoveryID } from './RecoveryButton';
+import { recoveryID, recoveryUncertain, submitRecovery } from '../utils/recovery';
 
 export function CheckpointButton({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
@@ -68,11 +68,12 @@ function CheckpointManager({ sessionId, onClose }: { sessionId: string; onClose:
     if (!view.waiting || !view.instance || view.host_revision == null || !view.state) {
       throw new Error('The session is no longer waiting for recovery. Refresh the checkpoints.');
     }
-    const result = await api.restoreSessionCheckpoint(sessionId, checkpoint.id, {
+    const input: RecoveryRequest = {
       id: recoveryID(), kind: 'native', confirm: true, instance: view.instance,
       revision: view.state.revision, host_revision: view.host_revision,
-    });
-    if (result.outcome !== 'consumed') throw new Error('Check the terminal for the recovery outcome.');
+    };
+    const outcome = await submitRecovery(sessionId, input.id, () => api.restoreSessionCheckpoint(sessionId, checkpoint.id, input));
+    if (outcome !== 'consumed') throw new Error(recoveryUncertain);
     onClose();
   });
 

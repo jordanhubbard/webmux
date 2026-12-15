@@ -2,33 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { RecoveryRequest, SessionRecovery } from '../types';
 import { Dialog } from './Dialog';
 import { ApiError, api } from '../utils/api';
-
-export function recoveryID(): string {
-  // Recover is also available over HTTP on trusted LAN hosts.
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
+import { recoveryID, recoveryUncertain, submitRecovery } from '../utils/recovery';
 
 function recoveryKind(view: SessionRecovery): RecoveryRequest['kind'] {
   return view.can_resume_cli ? 'native' : view.can_choose_native ? 'native-picker' : 'shell';
-}
-
-const recoveryUncertain = 'Recovery may have started. Check the terminal before continuing.';
-
-async function submitRecovery(sessionId: string, input: RecoveryRequest, signal: AbortSignal): Promise<string> {
-  try {
-    return (await api.recoverSession(sessionId, input)).outcome;
-  } catch (error) {
-    if (error instanceof ApiError || signal.aborted) throw error;
-    // A lost reply can follow a durable acceptance. Read the receipt for this
-    // action without dispatching it again or treating another action as ours.
-    const status = await api.getSessionRecovery(sessionId).catch(() => null);
-    const receipt = status?.state?.intent;
-    return receipt?.id === input.id ? receipt.outcome : 'uncertain';
-  }
 }
 
 async function recover(sessionId: string, signal: AbortSignal, showReview: (review: SessionRecovery) => void): Promise<string> {
@@ -82,7 +59,7 @@ async function recover(sessionId: string, signal: AbortSignal, showReview: (revi
   };
   let outcome;
   try {
-    outcome = await submitRecovery(sessionId, input, signal);
+    outcome = await submitRecovery(sessionId, input.id, () => api.recoverSession(sessionId, input), signal);
   } catch (error) {
     // This response confirms that the broker never dispatched the action.
     if (!(error instanceof ApiError && error.status === 409 &&
@@ -95,7 +72,8 @@ async function recover(sessionId: string, signal: AbortSignal, showReview: (revi
       fresh.lifecycle_owner !== view.lifecycle_owner || recoveryKind(fresh) !== kind ||
       JSON.stringify(fresh.state.activity) !== JSON.stringify(view.state.activity) ||
       JSON.stringify(fresh.state.intent) !== JSON.stringify(view.state.intent)) throw error;
-    outcome = await submitRecovery(sessionId, { ...input, revision: fresh.state.revision }, signal);
+    const updated = { ...input, revision: fresh.state.revision };
+    outcome = await submitRecovery(sessionId, updated.id, () => api.recoverSession(sessionId, updated), signal);
   }
   if (signal.aborted) return '';
   if (outcome === 'requested') return 'Recovery is already in progress.';
