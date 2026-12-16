@@ -113,6 +113,12 @@ func TestMain(m *testing.M) {
 			traceCodexObservation(os.Stderr, codexWorkerFileName)
 			fmt.Fprintln(os.Stderr, "untrusted helper stderr")
 			time.Sleep(time.Minute)
+		case "refusal":
+			traceCodexObservation(os.Stderr, codexWorkerProcessIdentity)
+			fmt.Fprint(os.Stderr, "\x1funtrusted 00000005 00000000\x1f")
+			traceCodexRefusal(os.Stderr, codexObservationFailure("root-query-owner", windows.ERROR_ACCESS_DENIED))
+			fmt.Fprintln(os.Stderr, "untrusted helper stderr")
+			os.Exit(1)
 		case "overflow":
 			fmt.Print(strings.Repeat(" ", (64<<10)+1))
 			fmt.Print(`{}`)
@@ -516,6 +522,51 @@ func TestWindowsCodexWorkerDeadlineReportsLastPhase(t *testing.T) {
 	if !strings.HasPrefix(string(data), "Codex journal observation failed: phase=file-name deadline=true elapsed_ms=") ||
 		strings.Contains(string(data), "untrusted helper stderr") {
 		t.Fatalf("wrong bounded diagnostic: %q", data)
+	}
+}
+
+func TestWindowsCodexWorkerRefusalReportsOperation(t *testing.T) {
+	t.Setenv(codexObservationDiagnostics, "1")
+	pin, err := pinCodexProcess(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pin.Close()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.CreateTemp(t.TempDir(), "journal-worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	stderr := os.Stderr
+	os.Stderr = log
+	defer func() { os.Stderr = stderr }()
+	if files := pin.filesCommand(t.Context(), executable, "--codex-file-worker-fixture", "refusal"); len(files) != 0 {
+		t.Fatal("refused worker supplied file evidence")
+	}
+	if _, err := log.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(data), "Codex journal observation failed: phase=process-identity refusal=root-query-owner win32=5 ntstatus=0x0 deadline=false elapsed_ms=") ||
+		strings.Contains(string(data), "untrusted") {
+		t.Fatalf("wrong bounded refusal diagnostic: %q", data)
+	}
+}
+
+func TestWindowsCodexHelperRequestRefusalIsLabeled(t *testing.T) {
+	for _, input := range []string{"", "{}", `{"pid":1,"created":1}{}`, `{"pid":1,"created":1,"extra":1}`} {
+		_, err := codexFilesHelperResult(strings.NewReader(input), nil)
+		var failure *codexObservationError
+		if !errors.As(err, &failure) || failure.operation != "request" || !errors.Is(err, errCodexObservation) {
+			t.Fatalf("request %q: %v", input, err)
+		}
 	}
 }
 
