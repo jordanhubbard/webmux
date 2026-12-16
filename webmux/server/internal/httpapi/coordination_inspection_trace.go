@@ -35,43 +35,62 @@ func coordinationInspectionTrace(ctx context.Context, logger *slog.Logger, reque
 		overflow := dropped
 		mu.Unlock()
 		for _, event := range snapshot {
-			fields := []any{"request", request,
-				"phase", event.Phase, "executable_resolution", event.ExecutableResolution,
-				"prepare_ns", event.Prepare.Nanoseconds(), "start_ns", event.Start.Nanoseconds(),
-				"wait_ns", event.Wait.Nanoseconds(), "remaining_ns", event.Remaining.Nanoseconds(),
-				"has_deadline", event.HasDeadline, "outcome", event.Outcome, "exit_code", event.ExitCode}
-			if timing := event.WindowsProcess; timing != nil {
-				fields = append(fields, slog.Group("windows_process",
-					slog.Int64("elapsed_ns", timing.Elapsed.Nanoseconds()),
-					slog.Int64("cpu_ns", timing.CPU.Nanoseconds()),
-					slog.Int64("after_exit_ns", timing.AfterExit.Nanoseconds())))
-			}
-			if accounting := event.WindowsJob; accounting != nil {
-				fields = append(fields, slog.Group("windows_job",
-					slog.Int64("cpu_ns", accounting.CPU.Nanoseconds()),
-					slog.Uint64("total_processes", uint64(accounting.TotalProcesses)),
-					slog.Uint64("active_processes", uint64(accounting.ActiveProcesses))))
-			}
-			if timing := event.WindowsWait; timing != nil {
-				wait := []any{slog.Int64("output_drain_ns", timing.OutputDrain.Nanoseconds()),
-					slog.Int64("job_cleanup_ns", timing.JobCleanup.Nanoseconds()),
-					slog.Int64("job_accounting_ns", timing.JobAccounting.Nanoseconds()),
-					slog.Int64("job_handle_close_ns", timing.JobHandleClose.Nanoseconds())}
-				if timing.ExitObservedAfter != nil {
-					wait = append(wait, slog.Int64("exit_observed_after_ns", timing.ExitObservedAfter.Nanoseconds()))
-				}
-				if timing.DeadlineToJobClose != nil {
-					wait = append(wait, slog.Int64("deadline_to_job_close_ns", timing.DeadlineToJobClose.Nanoseconds()))
-				}
-				fields = append(fields, slog.Group("windows_wait", wait...))
-			}
-			logger.DebugContext(ctx, "coordination repository witness", fields...)
+			logger.DebugContext(ctx, "coordination repository witness", coordinationWitnessFields(request, event)...)
 		}
 		if overflow != 0 {
 			logger.DebugContext(ctx, "coordination repository witnesses truncated", "request", request, "dropped", overflow)
 		}
 	}
 	return traced, flush
+}
+
+// coordinationWitnessFields keeps launch, job and wait evidence separate so a
+// deadline can be attributed to process creation, repository reads, or exit.
+func coordinationWitnessFields(request int64, event gitobserve.Event) []any {
+	fields := []any{"request", request,
+		"phase", event.Phase, "executable_resolution", event.ExecutableResolution,
+		"prepare_ns", event.Prepare.Nanoseconds(), "start_ns", event.Start.Nanoseconds(),
+		"wait_ns", event.Wait.Nanoseconds(), "remaining_ns", event.Remaining.Nanoseconds(),
+		"has_deadline", event.HasDeadline, "outcome", event.Outcome, "exit_code", event.ExitCode}
+	if launch := event.WindowsLaunch; launch != nil {
+		group := []any{slog.Int64("streams_ns", launch.Streams.Nanoseconds()),
+			slog.Int64("before_create_ns", launch.BeforeCreate.Nanoseconds())}
+		if launch.CreateProcess != nil {
+			group = append(group, slog.Int64("create_process_ns", launch.CreateProcess.Nanoseconds()))
+		}
+		fields = append(fields, slog.Group("windows_launch", group...))
+	}
+	if timing := event.WindowsProcess; timing != nil {
+		fields = append(fields, slog.Group("windows_process",
+			slog.Int64("elapsed_ns", timing.Elapsed.Nanoseconds()),
+			slog.Int64("cpu_ns", timing.CPU.Nanoseconds()),
+			slog.Int64("after_exit_ns", timing.AfterExit.Nanoseconds())))
+	}
+	if accounting := event.WindowsJob; accounting != nil {
+		group := []any{slog.Int64("cpu_ns", accounting.CPU.Nanoseconds()),
+			slog.Uint64("total_processes", uint64(accounting.TotalProcesses)),
+			slog.Uint64("active_processes", uint64(accounting.ActiveProcesses)),
+			slog.Uint64("read_operations", accounting.ReadOperations),
+			slog.Uint64("read_bytes", accounting.ReadBytes)}
+		if len(accounting.Processes) != 0 {
+			group = append(group, slog.Any("processes", accounting.Processes))
+		}
+		fields = append(fields, slog.Group("windows_job", group...))
+	}
+	if timing := event.WindowsWait; timing != nil {
+		wait := []any{slog.Int64("output_drain_ns", timing.OutputDrain.Nanoseconds()),
+			slog.Int64("job_cleanup_ns", timing.JobCleanup.Nanoseconds()),
+			slog.Int64("job_accounting_ns", timing.JobAccounting.Nanoseconds()),
+			slog.Int64("job_handle_close_ns", timing.JobHandleClose.Nanoseconds())}
+		if timing.ExitObservedAfter != nil {
+			wait = append(wait, slog.Int64("exit_observed_after_ns", timing.ExitObservedAfter.Nanoseconds()))
+		}
+		if timing.DeadlineToJobClose != nil {
+			wait = append(wait, slog.Int64("deadline_to_job_close_ns", timing.DeadlineToJobClose.Nanoseconds()))
+		}
+		fields = append(fields, slog.Group("windows_wait", wait...))
+	}
+	return fields
 }
 
 // Only bounded status fields are retained for correlation with the request log.

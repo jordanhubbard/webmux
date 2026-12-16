@@ -20,6 +20,8 @@ import (
 // ProcThreadAttributeValue(ProcThreadAttributeJobList, FALSE, TRUE, FALSE).
 const jobListAttribute = 0x2000d
 
+var getProcessIoCounters = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessIoCounters")
+
 func startCommand(ctx context.Context, command *exec.Cmd, ownedGit bool, trace *Event) (func() error, error) {
 	if !ownedGit {
 		return command.Wait, command.Start()
@@ -137,6 +139,10 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 	}
 	defer windows.CloseHandle(info.Thread)
 	defer windows.CloseHandle(info.Process)
+	var root gitJobRoot
+	if trace != nil {
+		root = newGitJobRoot(info.Process, info.ProcessId)
+	}
 	// Keep the process returned by CreateProcess pinned while FindProcess
 	// opens its own handle for the existing ProcessState and timing consumers.
 	command.Process, err = os.FindProcess(int(info.ProcessId))
@@ -157,7 +163,7 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 			elapsed := started.Sub(deadline)
 			timing.DeadlineToJobClose = &elapsed
 		}
-		accounting = readGitJobAccounting(job)
+		accounting = readGitJobAccounting(job, root)
 		closing := time.Now()
 		timing.JobAccounting = closing.Sub(started)
 		_ = windows.CloseHandle(job)
@@ -212,21 +218,91 @@ func startGitJob(ctx context.Context, command *exec.Cmd, job windows.Handle, str
 	}, nil
 }
 
-func readGitJobAccounting(job windows.Handle) *WindowsJobAccounting {
-	// JOBOBJECT_BASIC_ACCOUNTING_INFORMATION stores time in 100 ns ticks.
+// gitJobRoot identifies the process WebMux created for relative child timing.
+type gitJobRoot struct {
+	pid     uint32
+	created int64
+}
+
+func newGitJobRoot(process windows.Handle, pid uint32) gitJobRoot {
+	var created, exited, kernel, user windows.Filetime
+	if windows.GetProcessTimes(process, &created, &exited, &kernel, &user) != nil {
+		return gitJobRoot{pid: pid}
+	}
+	return gitJobRoot{pid: pid, created: created.Nanoseconds()}
+}
+
+func readGitJobAccounting(job windows.Handle, root gitJobRoot) *WindowsJobAccounting {
+	// JOBOBJECT_BASIC_AND_IO_ACCOUNTING_INFORMATION stores time in 100 ns ticks.
 	var stats struct {
 		UserTime, KernelTime, PeriodUserTime, PeriodKernelTime  int64
 		PageFaults, TotalProcesses, ActiveProcesses, Terminated uint32
+		IO                                                      windows.IO_COUNTERS
 	}
-	err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation,
+	err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAndIoAccountingInformation,
 		uintptr(unsafe.Pointer(&stats)), uint32(unsafe.Sizeof(stats)), nil)
 	if err != nil {
 		return nil
 	}
-	return &WindowsJobAccounting{
+	accounting := &WindowsJobAccounting{
 		CPU:            time.Duration(stats.UserTime+stats.KernelTime) * 100 * time.Nanosecond,
 		TotalProcesses: stats.TotalProcesses, ActiveProcesses: stats.ActiveProcesses,
+		ReadOperations: stats.IO.ReadOperationCount, ReadBytes: stats.IO.ReadTransferCount,
 	}
+	if stats.ActiveProcesses != 0 {
+		accounting.Processes = readGitJobProcesses(job, root)
+	}
+	return accounting
+}
+
+// readGitJobProcesses snapshots live members before the job is closed. A
+// member that exits or cannot be opened in the meantime is omitted.
+func readGitJobProcesses(job windows.Handle, root gitJobRoot) []WindowsJobProcess {
+	var list struct {
+		Assigned, Listed uint32
+		IDs              [MaxWindowsJobProcesses]uintptr
+	}
+	err := windows.QueryInformationJobObject(job, windows.JobObjectBasicProcessIdList,
+		uintptr(unsafe.Pointer(&list)), uint32(unsafe.Sizeof(list)), nil)
+	if err != nil && !errors.Is(err, windows.ERROR_MORE_DATA) {
+		return nil
+	}
+	processes := make([]WindowsJobProcess, 0, min(int(list.Listed), MaxWindowsJobProcesses))
+	for _, id := range list.IDs[:min(int(list.Listed), MaxWindowsJobProcesses)] {
+		if process, ok := readGitJobProcess(uint32(id), root); ok {
+			processes = append(processes, process)
+		}
+	}
+	return processes
+}
+
+func readGitJobProcess(pid uint32, root gitJobRoot) (WindowsJobProcess, bool) {
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return WindowsJobProcess{}, false
+	}
+	defer windows.CloseHandle(handle)
+	var created, exited, kernel, user windows.Filetime
+	if windows.GetProcessTimes(handle, &created, &exited, &kernel, &user) != nil {
+		return WindowsJobProcess{}, false
+	}
+	process := WindowsJobProcess{
+		Root: pid == root.pid,
+		CPU:  time.Duration(filetimeTicks(kernel)+filetimeTicks(user)) * 100 * time.Nanosecond,
+	}
+	if root.created != 0 {
+		process.CreatedAfterRoot = time.Duration(created.Nanoseconds() - root.created)
+	}
+	var io windows.IO_COUNTERS
+	if ok, _, _ := getProcessIoCounters.Call(uintptr(handle), uintptr(unsafe.Pointer(&io))); ok != 0 {
+		process.ReadOperations, process.ReadBytes = io.ReadOperationCount, io.ReadTransferCount
+	}
+	return process, true
+}
+
+// Process CPU times are durations, not dates, in the FILETIME layout.
+func filetimeTicks(value windows.Filetime) int64 {
+	return int64(value.HighDateTime)<<32 | int64(value.LowDateTime)
 }
 
 func gitEnvironmentBlock(entries []string) ([]uint16, error) {
