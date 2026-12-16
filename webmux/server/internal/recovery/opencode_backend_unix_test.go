@@ -23,9 +23,23 @@ import (
 	"github.com/creack/pty"
 )
 
+// runIsolatedTests clears host loader variables that automatic OpenCode continuation refuses,
+// so the suite does not depend on the developer's shell. Tests that need them set them explicitly.
+func runIsolatedTests(m *testing.M) int {
+	for _, name := range []string{
+		"LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH",
+		"DYLD_INSERT_LIBRARIES", "DYLD_ROOT_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
+		"DYLD_VERSIONED_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "DYLD_FALLBACK_FRAMEWORK_PATH",
+		"DYLD_VERSIONED_FRAMEWORK_PATH",
+	} {
+		_ = os.Unsetenv(name)
+	}
+	return m.Run()
+}
+
 func TestMain(m *testing.M) {
 	if len(os.Args) < 2 {
-		os.Exit(m.Run())
+		os.Exit(runIsolatedTests(m))
 	}
 
 	switch os.Args[1] {
@@ -159,7 +173,7 @@ func TestMain(m *testing.M) {
 		}
 	}
 
-	os.Exit(m.Run())
+	os.Exit(runIsolatedTests(m))
 }
 
 func TestOpenCodeSelectedConversationClaimsBeforeStart(t *testing.T) {
