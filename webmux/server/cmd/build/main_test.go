@@ -2,7 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -138,14 +138,11 @@ func TestCanonicalBuilderLinksMetadataIntoRunningServer(t *testing.T) {
 	var waitErr error
 	go func() { waitErr = command.Wait(); close(waited) }()
 	t.Cleanup(func() {
-		killErr := command.Process.Kill()
-		select {
-		case <-waited:
-			if killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
-				t.Errorf("stop owned fixture server: %v", killErr)
-			}
-		case <-time.After(5 * time.Second):
-			t.Errorf("owned fixture server did not reap after Kill returned %v", killErr)
+		pid := command.Process.Pid
+		reap := reapOwnedFixture(command.Process.Kill, waited, func() error { return waitErr },
+			func() string { return nativeProcessState(pid) }, 5*time.Second, 10*time.Second)
+		if failure := reap.failure(); failure != "" {
+			t.Errorf("%s stderrTail=%q", failure, fileTail(outputPath, 2048))
 		}
 	})
 	reader, err := os.Open(outputPath)
@@ -206,4 +203,23 @@ func TestCanonicalBuilderLinksMetadataIntoRunningServer(t *testing.T) {
 	if wasmResp.StatusCode != 200 || wasmResp.Header.Get("Content-Type") != "application/wasm" {
 		t.Fatalf("embedded server failed to serve ghostty-vt.wasm: status=%d content-type=%q", wasmResp.StatusCode, wasmResp.Header.Get("Content-Type"))
 	}
+}
+
+// fileTail returns at most limit trailing bytes of path for failure evidence.
+func fileTail(path string, limit int64) string {
+	file, err := os.Open(path)
+	if err != nil {
+		return "unreadable: " + err.Error()
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "unreadable: " + err.Error()
+	}
+	offset := max(info.Size()-limit, 0)
+	data, err := io.ReadAll(io.NewSectionReader(file, offset, limit))
+	if err != nil {
+		return fmt.Sprintf("unreadable at %d: %v", offset, err)
+	}
+	return string(data)
 }
