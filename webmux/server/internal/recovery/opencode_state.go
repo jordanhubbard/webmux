@@ -169,14 +169,8 @@ func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots 
 				SELECT 1 FROM automation
 				JOIN session_inbox ON session_inbox.id = automation.last_message_id
 			),
-			EXISTS (
-				SELECT 1 FROM automation
-				WHERE status = 'active' AND CASE
-					WHEN ? AND json_valid(action)
-					THEN COALESCE(json_extract(action, '$.type') <> 'shell', 1)
-					ELSE 1 END
-			)
-			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`, runtime.GOOS == "linux").
+			EXISTS (SELECT 1 FROM automation WHERE status = 'active')
+			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`).
 			Scan(&noRemoteSources, &pendingAutomation, &activeAutomation)
 	})
 	if err != nil {
@@ -191,9 +185,10 @@ func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots 
 	if pendingAutomation {
 		return errOpenCodeAutomaticPendingAutomation
 	}
-	// Code Mode and prompt automations can write native state without a
-	// connection. Only Linux's startup connection gate has been qualified
-	// against a due shell action. This check protects the observed snapshot.
+	// The stock scheduler runs any active shell, Code Mode or prompt action
+	// once it holds the SQLite leader lease. A shell action needs no
+	// connection, so neither the Linux connect gate nor a macOS network
+	// sandbox fences it. Leave every active automation to manual review.
 	if activeAutomation {
 		return errOpenCodeAutomaticActiveAutomation
 	}

@@ -117,6 +117,9 @@ func TestOpenCodeStartupConnectGate(t *testing.T) {
 	}
 }
 
+// This is a bounded observation of the connect gate, not an admission basis.
+// Stock shell actions need no connection, so automatic recovery refuses any
+// active automation (see openCodeAutomaticStartup).
 func TestOfficialOpenCodeAutomationWaitsForStartupGrant(t *testing.T) {
 	owner, _ := officialOpenCodeOwner(t)
 	for _, entry := range owner.Env {

@@ -425,6 +425,13 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			return err
 		})
 	})
+	t.Run("shell automation appears after the native item is staged", func(t *testing.T) {
+		t.Cleanup(func() { execute(`DELETE FROM automation`) })
+		checkStartupChange(t, errOpenCodeAutomaticActiveAutomation, func() error {
+			_, err := db.Exec(`INSERT INTO automation (id, status, action) VALUES ('shell', 'active', '{"type":"shell","command":"true"}')`)
+			return err
+		})
+	})
 	for _, change := range []struct {
 		name, file, before, after string
 	}{
@@ -667,12 +674,14 @@ func TestOpenCodeV2TaskCheckpoint(t *testing.T) {
 			t.Fatalf("active automation prevented manual conversation verification: %v", err)
 		}
 		execute(`UPDATE automation SET action = '{"type":"shell"}' WHERE id = 'scheduled'`)
-		want := errOpenCodeAutomaticActiveAutomation
-		if runtime.GOOS == "linux" {
-			want = nil
+		// A due shell action runs without any connection, so no startup
+		// gate on any platform admits it.
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); !errors.Is(err, errOpenCodeAutomaticActiveAutomation) {
+			t.Fatalf("active shell automation reached startup on %s: %v", runtime.GOOS, err)
 		}
-		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); !errors.Is(err, want) {
-			t.Fatalf("active shell automation qualification on %s: got %v, want %v", runtime.GOOS, err, want)
+		execute(`UPDATE automation SET action = 'invalid' WHERE id = 'scheduled'`)
+		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); !errors.Is(err, errOpenCodeAutomaticActiveAutomation) {
+			t.Fatalf("active automation with an unreadable action reached startup: %v", err)
 		}
 		execute(`UPDATE automation SET status = 'paused' WHERE id = 'scheduled'`)
 		if err := verifyOpenCodeAutomaticStartup(t.Context(), activity); err != nil {
