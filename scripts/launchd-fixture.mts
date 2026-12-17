@@ -55,6 +55,47 @@ export function prepareLaunchdFixture(mode: FixtureMode, options: { state?: stri
   } catch (error) { cleanup(); throw error; }
   const args = [path.join(import.meta.dirname, 'check-launchd.mts'), 'gui/501/fixture', log, path.join(directory, 'fixture.plist')];
   return { directory, log, env, args, preparationMs: performance.now() - started,
+    trace: (since?: number) => launchdFixtureTrace(directory, since),
     state: () => JSON.parse(fs.readFileSync(path.join(directory, 'state.json'), 'utf8')) as { bootouts: number; bootstraps: number; registered: boolean },
     cleanup };
+}
+
+const readOptional = (file: string) => { try { return fs.readFileSync(file, 'utf8').trim(); } catch { return undefined; } };
+
+// Attribution for a timed-out query: per-invocation entry/exit receipts from the
+// fake manager, offsets relative to `since` (wall-clock ms when the checker was
+// spawned), unmatched entries, and host load/pressure at the time of failure.
+export function launchdFixtureTrace(directory: string, since?: number): string {
+  const lines = (readOptional(path.join(directory, 'timings')) || '').split('\n').filter(Boolean);
+  const events = lines.map(line => {
+    const [micros, pid, event, action, code] = line.split(' ');
+    return { ms: Number(micros) / 1000, pid, event, action, code };
+  });
+  const base = since ?? events[0]?.ms ?? 0;
+  const open = new Map<string, { ms: number; action: string }>();
+  const out = [`launchd fixture trace (${events.length} receipts; offsets from ${since === undefined ? 'first receipt' : 'checker spawn'}):`];
+  let last = base;
+  for (const e of events) {
+    let detail = '';
+    if (e.event === 'enter') {
+      open.set(e.pid, e);
+      detail = ` gap=${(e.ms - last).toFixed(1)}ms`;
+    } else {
+      const entered = open.get(e.pid);
+      if (entered) detail = ` ran=${(e.ms - entered.ms).toFixed(1)}ms`;
+      open.delete(e.pid);
+    }
+    last = e.ms;
+    out.push(`  +${(e.ms - base).toFixed(1)}ms pid=${e.pid} ${e.event} ${e.action}${e.event === 'exit' ? ` code=${e.code}` : ''}${detail}`);
+  }
+  // Keep readiness and the most recent receipts; a failure is in the tail.
+  if (out.length > 47) out.splice(3, out.length - 43, `  ... ${out.length - 43} receipts omitted ...`);
+  for (const [pid, e] of open) out.push(`  UNFINISHED pid=${pid} ${e.action} entered +${(e.ms - base).toFixed(1)}ms`);
+  out.push(`  trace captured +${(Date.now() - base).toFixed(1)}ms`);
+  for (const source of ['/proc/loadavg', '/proc/pressure/cpu', '/proc/pressure/io', '/proc/pressure/memory']) {
+    const value = readOptional(source);
+    if (value !== undefined) out.push(`  ${source}: ${value.replace(/\n/g, ' | ')}`);
+  }
+  if (!fs.existsSync('/proc/loadavg')) out.push(`  loadavg: ${os.loadavg().map(n => n.toFixed(2)).join(' ')}`);
+  return out.join('\n');
 }
