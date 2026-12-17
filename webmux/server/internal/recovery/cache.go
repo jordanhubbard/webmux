@@ -41,6 +41,7 @@ type HostState struct {
 	Control                 *Event                    `json:"control,omitempty"`
 	NativeRecoveryFailure   string                    `json:"native_recovery_failure,omitempty"`
 	Consumed                []string                  `json:"consumed,omitempty"`
+	OpenCodeContinuation    *Event                    `json:"opencode_continuation,omitempty"`
 	Replay                  *ReplayIntent             `json:"replay,omitempty"`
 }
 
@@ -383,7 +384,7 @@ func SignedHostEvents(state HostState, key string) ([]Event, error) {
 	if state.Control != nil && nativeUUID.MatchString(state.NativeRecoveryFailure) {
 		events = append(events, &Event{Kind: "control", Mode: NativeRecoveryFailedControl, Instance: state.NativeRecoveryFailure})
 	}
-	events = append(events, state.Control)
+	events = append(events, state.Control, state.OpenCodeContinuation)
 	if state.Task != nil {
 		events = append(events, &Event{Kind: "task", Task: state.Task.Clone()})
 	}

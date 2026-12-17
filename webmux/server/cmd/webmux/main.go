@@ -70,6 +70,9 @@ func main() {
 }
 
 func run() (resultErr error) {
+	if filepath.Base(os.Args[0]) == "git" {
+		return recovery.RunOpenCodeSnapshotGit(os.Args[1:])
+	}
 	manualEnabled := os.Getenv("WEBMUX_MANUAL_CONTROL") == "1"
 	_ = os.Unsetenv("WEBMUX_MANUAL_CONTROL")
 	var manual *manualcontrol.Owner
@@ -158,8 +161,26 @@ func run() (resultErr error) {
 	if len(os.Args) >= 2 && os.Args[1] == "--browser-open" {
 		return browseropen.Open(os.Args[2:])
 	}
-	if len(os.Args) == 3 && os.Args[1] == "--recovery-opencode-backend" {
-		return recovery.RunOpenCodeBackend(os.Args[2])
+	if len(os.Args) == 2 && os.Args[1] == "--recovery-opencode-git-view" {
+		return recovery.RunOpenCodeGitView()
+	}
+	if len(os.Args) >= 5 && os.Args[1] == "--recovery-opencode-viewer-start" {
+		return recovery.RunOpenCodeViewerStart(os.Args[2], os.Args[3:])
+	}
+	if len(os.Args) >= 5 && os.Args[1] == "--recovery-opencode-snapshot-start" {
+		return recovery.RunOpenCodeSnapshotStart(os.Args[2], os.Args[3:])
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--recovery-opencode-snapshot-guard" {
+		return recovery.RunOpenCodeSnapshotGuard()
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-catalog-guard" {
+		return recovery.RunOpenCodeCatalogGuard(os.Args[2:]...)
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-mounted" {
+		return recovery.RunMountedOpenCodeCommand(os.Args[2:])
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-backend" {
+		return recovery.RunOpenCodeBackend(os.Args[2:])
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-event" {
 		return recovery.ShellEvent(os.Args[2:], os.Stdout)

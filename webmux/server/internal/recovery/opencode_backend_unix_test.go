@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -27,11 +29,72 @@ func TestMain(m *testing.M) {
 	}
 
 	switch os.Args[1] {
+	case "--test-opencode-snapshot-git":
+		if err := RunOpenCodeSnapshotGit(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	case "--test-opencode-sealed-image":
+		fmt.Fprintln(os.Stdout, "original-executable")
+		os.Exit(0)
 	case "--recovery-opencode-backend":
-		if err := RunOpenCodeBackend(os.Args[2]); err != nil {
+		if err := RunOpenCodeBackend(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 		os.Exit(1)
+	case "--recovery-opencode-git-view":
+		if err := RunOpenCodeGitView(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	case "--recovery-opencode-snapshot-start":
+		if err := RunOpenCodeSnapshotStart(os.Args[2], os.Args[3:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	case "--recovery-opencode-snapshot-guard":
+		if err := RunOpenCodeSnapshotGuard(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	case "--recovery-opencode-mounted":
+		if err := RunMountedOpenCodeCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	case "--recovery-opencode-catalog-guard":
+		if err := RunOpenCodeCatalogGuard(os.Args[2:]...); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	case "--test-opencode-snapshot-guard":
+		drained, writer, err := os.Pipe()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		_ = drained.Close()
+		owner, _, err := startOpenCodeSnapshotGuard(writer)
+		_ = writer.Close()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		child := exec.Command("/bin/sleep", "60")
+		if err := child.Start(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stdout, child.Process.Pid)
+		_ = child.Wait()
+		_ = owner.Close()
+		os.Exit(0)
 	case "--test-opencode-exact-restore":
 		raw, err := os.ReadFile(os.Args[2])
 		if err != nil {
@@ -58,12 +121,12 @@ func TestMain(m *testing.M) {
 		if len(os.Args) == 3 {
 			binary = os.Args[2]
 		}
-		owner, ready, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout)
+		owner, ready, done, err := launchOpenCodeBackend(binary, "", os.Environ(), os.Stdout, nil, false)
 		if err != nil {
 			panic(err)
 		}
 		if id := os.Getenv("WEBMUX_TEST_OPENCODE_CLAIM"); id != "" {
-			if err := assignOpenCodeConversation(owner, ready, id); err != nil {
+			if err := assignOpenCodeConversation(owner, ready, id, false); err != nil {
 				panic(err)
 			}
 			fmt.Println("owned OpenCode conversation ready")
@@ -99,12 +162,56 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
-	for _, abrupt := range []bool{false, true} {
-		label := "pipe closed"
-		if abrupt {
-			label = "wrapper killed"
+func TestOpenCodeSelectedConversationClaimsBeforeStart(t *testing.T) {
+	root := t.TempDir()
+	data, marker := filepath.Join(root, "data"), filepath.Join(root, "backend-started")
+	t.Setenv("XDG_DATA_HOME", data)
+	if err := os.MkdirAll(filepath.Join(data, "opencode"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const id = "ses_existing_before_start"
+	first, err := claimOpenCodeSession(id, 0)
+	if err != nil || first == nil {
+		t.Fatalf("could not claim the selected fixture session: %v", err)
+	}
+	t.Cleanup(func() { _ = first.Close() })
+
+	binary := filepath.Join(root, "opencode")
+	const executable = "#!/bin/sh\nprintf started > \"$WEBMUX_TEST_OPENCODE_LAUNCH_MARKER\"\n"
+	if err := os.WriteFile(binary, []byte(executable), 0700); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"XDG_DATA_HOME=" + data, "WEBMUX_TEST_OPENCODE_LAUNCH_MARKER=" + marker}
+	restore := func() error {
+		server, _, err := newOpenCodeObserver(binary, openCodeV2Version, root,
+			[]string{"--session", id}, env, false, nil)
+		if server != nil {
+			server.close()
 		}
+		return err
+	}
+	if err := restore(); !errors.Is(err, errOpenCodeConversationOwner) {
+		t.Fatalf("competing owner returned %v", err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the unowned executable reached startup: %v", err)
+	}
+
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The fixture executable exits without an HTTP server. Its marker shows
+	// that claiming the same conversation after release admits startup.
+	if err := restore(); err == nil || errors.Is(err, errOpenCodeConversationOwner) {
+		t.Fatalf("unexpected result after releasing the owner: %v", err)
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "started" {
+		t.Fatalf("released session did not start its backend: %v", err)
+	}
+}
+
+func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
+	for _, label := range []string{"pipe closed", "wrapper killed", "supervisor killed"} {
 		t.Run(label, func(t *testing.T) {
 			const session = "ses_owned_process_fixture"
 			data := t.TempDir()
@@ -161,19 +268,39 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("OpenCode fixture did not start")
 			}
-			if duplicate, err := claimOpenCodeSession(session); err == nil {
+			if duplicate, err := claimOpenCodeSession(session, 25*time.Millisecond); err == nil {
 				if duplicate != nil {
 					_ = duplicate.Close()
 				}
 				t.Fatal("another backend acquired the live owner's conversation")
 			}
 
-			if abrupt {
+			var killedSupervisor int
+			switch label {
+			case "pipe closed":
+				if err := input.Close(); err != nil {
+					t.Fatal(err)
+				}
+			case "wrapper killed":
 				if err := cmd.Process.Kill(); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := input.Close(); err != nil {
-				t.Fatal(err)
+			case "supervisor killed":
+				killedSupervisor = openCodeFixtureSupervisor(t, cmd.Process.Pid)
+				if err := syscall.Kill(killedSupervisor, syscall.SIGKILL); err != nil {
+					t.Fatal(err)
+				}
+				if err := input.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			replacement, err := claimOpenCodeSession(session, 2*time.Second)
+			if err != nil || replacement == nil {
+				t.Fatalf("the replacement could not claim the conversation while the old owner exited: %v", err)
+			}
+			_ = replacement.Close()
+			if killedSupervisor != 0 && !errors.Is(syscall.Kill(-killedSupervisor, 0), syscall.ESRCH) {
+				t.Fatal("a replacement claimed the conversation while the original backend group was still present")
 			}
 			select {
 			case err := <-ended:
@@ -183,23 +310,35 @@ func TestOpenCodeBackendEndsWithOwnedWrapper(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("the backend group still holds the output pipe after wrapper termination")
 			}
-			if err := cmd.Wait(); (err != nil) != abrupt {
+			if err := cmd.Wait(); (err != nil) != (label == "wrapper killed") {
 				t.Fatalf("wrapper exit: %v", err)
-			}
-			deadline := time.Now().Add(2 * time.Second)
-			for {
-				replacement, err := claimOpenCodeSession(session)
-				if err == nil && replacement != nil {
-					_ = replacement.Close()
-					break
-				}
-				if !time.Now().Before(deadline) {
-					t.Fatalf("the former owner's lease remained held after process cleanup: %v", err)
-				}
-				time.Sleep(10 * time.Millisecond)
 			}
 		})
 	}
+}
+
+func openCodeFixtureSupervisor(t *testing.T, wrapper int) int {
+	t.Helper()
+	rows, err := exec.Command("/bin/ps", "-axo", "pid=,ppid=").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var supervisor int
+	for _, row := range strings.Split(string(rows), "\n") {
+		fields := strings.Fields(row)
+		if len(fields) != 2 || fields[1] != strconv.Itoa(wrapper) {
+			continue
+		}
+		pid, err := strconv.Atoi(fields[0])
+		if err != nil || pid <= 1 || supervisor != 0 {
+			t.Fatal("fixture wrapper had ambiguous supervisor processes")
+		}
+		supervisor = pid
+	}
+	if supervisor == 0 {
+		t.Fatal("fixture wrapper was missing its backend supervisor")
+	}
+	return supervisor
 }
 
 func officialOpenCodeOwner(t *testing.T) (*exec.Cmd, string) {
@@ -245,6 +384,13 @@ func probeOpenCodeBackend(address, password string) (int, error) {
 }
 
 func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
+	for _, victim := range []string{"wrapper", "supervisor"} {
+		t.Run(victim, func(t *testing.T) { verifyOfficialOpenCodeOwnerDeath(t, victim) })
+	}
+}
+
+func verifyOfficialOpenCodeOwnerDeath(t *testing.T, victim string) {
+	t.Helper()
 	cmd, password := officialOpenCodeOwner(t)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()
@@ -273,12 +419,24 @@ func TestOfficialOpenCodeBackendEndsAfterWrapperKill(t *testing.T) {
 	if err != nil || status != http.StatusOK {
 		t.Fatalf("official backend response: %d %v", status, err)
 	}
-	if err := cmd.Process.Kill(); err != nil {
+	if victim == "supervisor" {
+		if err := syscall.Kill(openCodeFixtureSupervisor(t, cmd.Process.Pid), syscall.SIGKILL); err != nil {
+			t.Fatal(err)
+		}
+		_ = input.Close()
+	} else if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	_ = cmd.Wait()
-	if status, err = probeOpenCodeBackend(address, password); err == nil {
-		t.Fatalf("the private official listener survived wrapper termination: HTTP %d", status)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if status, err = probeOpenCodeBackend(address, password); err != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the private official listener survived %s termination: HTTP %d", victim, status)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
@@ -371,6 +529,48 @@ func TestOfficialOpenCodeBackendFollowsDurableTerminal(t *testing.T) {
 	})
 }
 
+func TestOfficialOpenCodeRecoveryRejectsChangedGitProject(t *testing.T) {
+	owner, _ := officialOpenCodeOwner(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	environment := append(owner.Env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir, cmd.Env = owner.Dir, environment
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("fixture Git %s: %v (%s)", args[0], err, out)
+		}
+	}
+	git("init", "-q")
+	git("remote", "add", "origin", "https://original.invalid/team/webmux-fixture.git")
+	binary := owner.Args[2]
+	original, _, err := newOpenCodeObserver(binary, openCodeV2Version, owner.Dir, nil, environment, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(original.close)
+	if _, err := original.readStatus(ctx, true); err != nil {
+		t.Fatalf("unchanged original project was refused: %v", err)
+	}
+	selected := original.session
+	original.close()
+
+	git("remote", "set-url", "origin", "https://replacement.invalid/team/webmux-fixture.git")
+	reopened, _, err := newOpenCodeObserver(binary, openCodeV2Version, owner.Dir,
+		[]string{"--session", selected}, environment, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.close()
+	if _, err := reopened.read(ctx); err != nil {
+		t.Fatalf("the original conversation should remain readable: %v", err)
+	}
+	if _, err := reopened.readStatus(ctx, true); !errors.Is(err, errOpenCodeRecoveryProjectChanged) {
+		t.Fatalf("automatic continuation did not refuse the replacement project: %v", err)
+	}
+}
+
 func TestOfficialOpenCodeV2ExactRestore(t *testing.T) {
 	owner, _ := officialOpenCodeOwner(t)
 	for _, entry := range owner.Env {
@@ -386,7 +586,7 @@ func TestOfficialOpenCodeV2ExactRestore(t *testing.T) {
 	official := owner.Args[2]
 	ctx, stop := context.WithTimeout(t.Context(), 30*time.Second)
 	defer stop()
-	source, _, err := newOpenCodeObserver(official, openCodeV2Version, owner.Dir, nil, os.Environ())
+	source, _, err := newOpenCodeObserver(official, openCodeV2Version, owner.Dir, nil, os.Environ(), false, nil)
 	if err != nil || source == nil {
 		t.Fatalf("start official V2 fixture: %v", err)
 	}

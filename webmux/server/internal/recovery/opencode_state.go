@@ -3,6 +3,7 @@ package recovery
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -57,6 +58,147 @@ func validateOpenCodeV2State(parent context.Context, activity Activity) error {
 
 var errOpenCodeStoreUnavailable = errors.New("the original OpenCode V2 conversation or project could not be verified")
 var errOpenCodeStorePublication = errors.New("the OpenCode V2 store could not be made durable")
+var errOpenCodeAutomaticRemote = errors.New("OpenCode continuation needs manual review: the original store has remote startup configuration")
+var errOpenCodeAutomaticPendingAutomation = errors.New("OpenCode continuation needs manual review: startup would wake a pending automation input")
+var errOpenCodeAutomaticActiveAutomation = errors.New("OpenCode continuation needs manual review: an active automation can run during startup")
+
+func bindOpenCodeStoredKeys(ctx context.Context, activity Activity, connections map[string]openCodeProfileConnection, key string) error {
+	needsStore := false
+	for _, connection := range connections {
+		if connection.Method == "key" {
+			needsStore = true
+			break
+		}
+	}
+	if !needsStore {
+		return nil
+	}
+	return readOpenCodeV2Store(ctx, activity, false, func(ctx context.Context, tx *sql.Tx) error {
+		for integration, connection := range connections {
+			if connection.Method != "key" {
+				continue
+			}
+			var id string
+			var raw []byte
+			// Recheck the active selection and read only its bounded key
+			// record. The native API lists connections in this order.
+			err := tx.QueryRowContext(ctx, `SELECT id,
+				CASE WHEN length(CAST(value AS BLOB)) <= 65536 THEN value END
+				FROM credential WHERE integration_id = ?
+				ORDER BY active DESC, time_created DESC, id DESC LIMIT 1`, integration).Scan(&id, &raw)
+			var stored struct {
+				Type string `json:"type"`
+				Key  string `json:"key"`
+			}
+			if err != nil || id != connection.Reference || json.Unmarshal(raw, &stored) != nil ||
+				stored.Type != "key" || stored.Key == "" {
+				return ErrOpenCodeNotDispatched
+			}
+			// Key metadata can also affect model resolution.
+			connection.KeyProof = openCodeConnectionKeyProof(key, connection.Kind, raw)
+			connections[integration] = connection
+		}
+		return nil
+	})
+}
+
+type openCodeSnapshotFiles struct {
+	Config     string
+	Settings   string
+	Head       string
+	PackedRefs []byte
+	LooseRefs  map[string][]byte
+}
+
+type openCodeLocalInput struct {
+	Path         string
+	Present      bool
+	Directory    bool `json:",omitempty"`
+	Empty        bool `json:",omitempty"`
+	GitConfig    bool `json:",omitempty"`
+	Content      []byte
+	ParentDevice uint64
+	ParentInode  uint64
+	ExecuteMode  *uint32 `json:",omitempty"`
+}
+
+type openCodeGitConfigFiles struct {
+	Executable     *NativeExecutable
+	Global         []string
+	System         string
+	Local          []openCodeLocalInput
+	ConfigWriteKey string `json:",omitempty"`
+}
+
+type openCodeSnapshotLaunch struct {
+	Root               string
+	Files              map[string]openCodeSnapshotFiles
+	Git                openCodeGitConfigFiles
+	ModelCatalog       []byte
+	StartupInputs      []openCodeLocalInput `json:",omitempty"`
+	GateStartupConnect bool                 `json:",omitempty"`
+}
+
+func verifyOpenCodeAutomaticStartup(ctx context.Context, activity Activity) error {
+	return openCodeAutomaticStartup(ctx, activity, nil)
+}
+
+func openCodeAutomaticStartup(ctx context.Context, activity Activity, snapshots map[string]openCodeSnapshotFiles) error {
+	// The OS runs injected libraries even for a version or help probe.
+	if err := verifyOpenCodeLoaderEnvironment(); err != nil {
+		return err
+	}
+	store := openCodeV2Store(activity.Configuration)
+	if activity.NativeEvidence != "native-api" || store == "" {
+		return errOpenCodeStoreUnavailable
+	}
+	var noRemoteSources, pendingAutomation, activeAutomation bool
+	err := readOpenCodeV2Store(ctx, activity, false, func(ctx context.Context, tx *sql.Tx) error {
+		// OpenCode also fetches Console configuration for its selected stored
+		// connection. An external credential leaves that fetch disabled. Use
+		// the native connection order and return only an admission decision.
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(
+			(SELECT COALESCE(value = '[]', 0) FROM kv WHERE key = 'wellknown:sources'), 1)
+			AND COALESCE((SELECT CASE
+				WHEN length(CAST(value AS BLOB)) <= 65536 AND json_valid(value)
+				THEN COALESCE(json_extract(value, '$.type') = 'external', 0)
+				ELSE 0 END
+				FROM credential WHERE integration_id = 'opencode'
+				ORDER BY active DESC, time_created DESC, id DESC LIMIT 1), 1),
+			EXISTS (
+				SELECT 1 FROM automation
+				JOIN session_inbox ON session_inbox.id = automation.last_message_id
+			),
+			EXISTS (
+				SELECT 1 FROM automation
+				WHERE status = 'active' AND CASE
+					WHEN ? AND json_valid(action)
+					THEN COALESCE(json_extract(action, '$.type') <> 'shell', 1)
+					ELSE 1 END
+			)
+			WHERE EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'kv' AND type = 'table')`, runtime.GOOS == "linux").
+			Scan(&noRemoteSources, &pendingAutomation, &activeAutomation)
+	})
+	if err != nil {
+		return err
+	}
+	if !noRemoteSources {
+		return errOpenCodeAutomaticRemote
+	}
+	// Stock OpenCode wakes these inputs when its scheduler starts, even
+	// on another conversation. Blocking connections does not stop delivery
+	// from the inbox into the native transcript.
+	if pendingAutomation {
+		return errOpenCodeAutomaticPendingAutomation
+	}
+	// Code Mode and prompt automations can write native state without a
+	// connection. Only Linux's startup connection gate has been qualified
+	// against a due shell action. This check protects the observed snapshot.
+	if activeAutomation {
+		return errOpenCodeAutomaticActiveAutomation
+	}
+	return readOpenCodeSnapshotConfig(ctx, filepath.Dir(store), false, snapshots)
+}
 
 // On Unix, closing any descriptor for a SQLite database can release the
 // process's advisory locks on that file. Keep our publication descriptors

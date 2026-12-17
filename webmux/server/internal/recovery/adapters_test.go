@@ -319,7 +319,7 @@ func TestNativeOpenCodeSessionAllocation(t *testing.T) {
 
 func qualifyNativeOpenCodeV2Session(t *testing.T, binary, version, cwd string, environment []string) {
 	t.Helper()
-	observer, _, err := newOpenCodeObserver(binary, version, cwd, nil, environment)
+	observer, _, err := newOpenCodeObserver(binary, version, cwd, nil, environment, false, nil)
 	if err != nil || observer == nil {
 		t.Fatalf("allocate native OpenCode V2 session: %v", err)
 	}
@@ -335,7 +335,7 @@ func qualifyNativeOpenCodeV2Session(t *testing.T, binary, version, cwd string, e
 	if err := validateOpenCodeV2State(t.Context(), activity); err != nil {
 		t.Fatalf("validate original OpenCode V2 session: %v", err)
 	}
-	reopened, argv, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", id}, environment)
+	reopened, argv, err := newOpenCodeObserver(binary, version, cwd, []string{"--session", id}, environment, false, nil)
 	if err != nil || reopened == nil {
 		t.Fatalf("reopen native OpenCode V2 session: %v", err)
 	}

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 )
 
+const openCodeSnapshotDurabilityUnavailable = "native-opencode-snapshot-durability-unavailable"
+
 // OpenCodeTaskBoundary retains only ordered metadata from the official V2
 // store. A suspended turn or incomplete tool record carries no execution grant.
 type OpenCodeTaskBoundary struct {
@@ -41,6 +43,10 @@ func (t *TaskCheckpoint) validateOpenCodeBoundary() error {
 		return errors.New("unsupported OpenCode task status")
 	}
 	return nil
+}
+
+func observeOpenCodeTask(parent context.Context, a Activity, previous *TaskCheckpoint) *TaskCheckpoint {
+	return inspectOpenCodeTask(parent, a, previous, false)
 }
 
 func inspectOpenCodeTask(parent context.Context, a Activity, previous *TaskCheckpoint, publish bool) *TaskCheckpoint {
@@ -125,6 +131,18 @@ func inspectOpenCodeTask(parent context.Context, a Activity, previous *TaskCheck
 			checkpoint.Sequence < old.Sequence || (checkpoint.Sequence == old.Sequence) != (checkpoint.TaskID == old.TaskID) ||
 			(boundary.Revision == prior.Revision && (*boundary != *prior || checkpoint.Status != old.Status)) {
 			return unknownTask(a, "native-opencode-history-conflict")
+		}
+	}
+	// Snapshot config can be created just before the first model request. The
+	// SQLite barrier protects the task but does not flush those Git files.
+	if publish && checkpoint.Status == "in-progress" && a.ExecutionBoot != nil {
+		boot := currentExecutionBoot()
+		if boot != nil && *boot == *a.ExecutionBoot {
+			if err := verifyOpenCodeSnapshotConfig(parent, filepath.Dir(a.NativeStateFile), true); err != nil {
+				checkpoint.Reason = openCodeSnapshotDurabilityUnavailable
+			}
+		} else if previous != nil && previous.TaskID == checkpoint.TaskID && previous.Reason == openCodeSnapshotDurabilityUnavailable {
+			checkpoint.Reason = previous.Reason
 		}
 	}
 	return checkpoint
