@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,7 +63,11 @@ func codexMeta(file, cwd string) (string, bool) {
 // The owning process's open rollout file is authoritative. Searching for the
 // latest file by directory or timestamp can select another concurrent agent.
 func codexSessionForProcess(pid int, cwd string) (string, string) {
-	return codexSessionFromFiles(processTreeOpenFiles(pid, func(file string) bool { return strings.HasSuffix(file, ".jsonl") }), cwd)
+	return codexSessionForProcessTraced(pid, cwd, nil)
+}
+
+func codexSessionForProcessTraced(pid int, cwd string, trace *processObservation) (string, string) {
+	return codexSessionFromFiles(processTreeOpenFilesTraced(pid, func(file string) bool { return strings.HasSuffix(file, ".jsonl") }, nil, trace), cwd)
 }
 
 func codexSessionFromFiles(files []string, cwd string) (string, string) {
@@ -85,14 +90,60 @@ func processTreeOpenFiles(pid int, keep func(string) bool) []string {
 }
 
 func processTreeOpenFilesWithOwner(pid int, keep func(string) bool, found func(int, string)) []string {
+	return processTreeOpenFilesTraced(pid, keep, found, nil)
+}
+
+// processObservation is bounded per-phase evidence for one process-tree file
+// observation, so a missing native state names where it was lost and how long
+// each phase took instead of only reporting an empty result.
+type processObservation struct {
+	Inventory      time.Duration
+	InventoryError string
+	Processes      int
+	Method         string
+	Files          time.Duration
+	FilesError     string
+	FilesBytes     int
+	Kept           int
+	Refusal        string
+}
+
+func (o processObservation) String() string {
+	return fmt.Sprintf("inventory=%s inventory_error=%q processes=%d method=%s files=%s files_error=%q files_bytes=%d kept=%d refusal=%q",
+		o.Inventory.Round(time.Microsecond), o.InventoryError, o.Processes, o.Method, o.Files.Round(time.Microsecond), o.FilesError, o.FilesBytes, o.Kept, o.Refusal)
+}
+
+func boundedObservationError(err error) string {
+	if err == nil {
+		return ""
+	}
+	text := err.Error()
+	if len(text) > 160 {
+		text = text[:160]
+	}
+	return text
+}
+
+// observeOpenFilesWithLsof selects the lsof observer on Linux so tests can
+// qualify the macOS/BSD path without native hardware.
+var observeOpenFilesWithLsof = runtime.GOOS != "linux"
+
+func processTreeOpenFilesTraced(pid int, keep func(string) bool, found func(int, string), trace *processObservation) []string {
+	if trace == nil {
+		trace = &processObservation{}
+	}
 	if runtime.GOOS == "windows" {
+		trace.Refusal = "unsupported-platform"
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	pids := []int{pid}
+	started := time.Now()
 	inventory := exec.CommandContext(ctx, "ps", "-axo", "pid=,ppid=")
-	if output, err := inventory.Output(); err == nil && len(output) < 1<<20 {
+	output, err := inventory.Output()
+	trace.Inventory, trace.InventoryError = time.Since(started), boundedObservationError(err)
+	if err == nil && len(output) < 1<<20 {
 		children := map[int][]int{}
 		for _, line := range strings.Split(string(output), "\n") {
 			parts := strings.Fields(line)
@@ -112,26 +163,34 @@ func processTreeOpenFilesWithOwner(pid int, keep func(string) bool, found func(i
 			descendants := children[pids[i]]
 			if len(descendants) > maxProcesses-len(pids) {
 				// An omitted process could own another matching journal.
+				trace.Processes, trace.Refusal = len(pids)+len(descendants), "process-limit"
 				return nil
 			}
 			pids = append(pids, descendants...)
 		}
 	} else if found != nil {
 		// Recovery ownership cannot be inferred from a partial tree census.
+		trace.Refusal = "partial-inventory"
 		return nil
 	}
+	trace.Processes = len(pids)
 	var files []string
-	if runtime.GOOS == "linux" {
+	started = time.Now()
+	defer func() { trace.Files, trace.Kept = time.Since(started), len(files) }()
+	if !observeOpenFilesWithLsof {
+		trace.Method = "proc"
 		for _, child := range pids {
 			dir := "/proc/" + strconv.Itoa(child) + "/fd"
 			entries, err := os.ReadDir(dir)
 			if err != nil {
 				if found != nil && !os.IsNotExist(err) {
+					trace.FilesError, trace.Refusal = boundedObservationError(err), "descriptor-list"
 					return nil
 				}
 				continue
 			}
 			if found != nil && len(entries) > 256 {
+				trace.Refusal = "descriptor-limit"
 				return nil
 			}
 			for i, entry := range entries {
@@ -149,12 +208,19 @@ func processTreeOpenFilesWithOwner(pid int, keep func(string) bool, found func(i
 		}
 		return files
 	}
+	trace.Method = "lsof"
 	selected := make([]string, len(pids))
 	for i, child := range pids {
 		selected[i] = strconv.Itoa(child)
 	}
-	output, _ := exec.CommandContext(ctx, "lsof", "-a", "-p", strings.Join(selected, ","), "-Fn").Output()
-	if ctx.Err() != nil || len(output) > 1<<20 {
+	output, err = exec.CommandContext(ctx, "lsof", "-a", "-p", strings.Join(selected, ","), "-Fn").Output()
+	trace.FilesError, trace.FilesBytes = boundedObservationError(err), len(output)
+	if ctx.Err() != nil {
+		trace.Refusal = "deadline"
+		return nil
+	}
+	if len(output) > 1<<20 {
+		trace.Refusal = "output-limit"
 		return nil
 	}
 	for _, line := range strings.Split(string(output), "\n") {
