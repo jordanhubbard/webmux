@@ -195,3 +195,30 @@ process into the reduced-privilege worker's Toolhelp map as a child of that
 tree. With handle-free birth disabled, the worker must reproduce
 `open-descendant-query` Win32 5. With it enabled, the worker must return only
 the owned journal and record the exclusion of that exact PID.
+
+### Native qualification and natural attribution
+
+[Run 49978209531](https://github.com/jordanhubbard/webmux/actions/runs/49978209531)
+at `922be2e0` passed on both native architectures (AMD64 with race, ARM64). Both
+frozen negative controls reproduced their expected failures. All twelve
+inventory tests passed ten times each, with no failures or skips. Both stale-link
+counterexamples passed ten times; the unreadable one reproduced
+`open-descendant-query` Win32 5 with snapshot birth disabled.
+
+On AMD64, the unchanged original
+`TestWindowsCodexDescendantAndHandleBound/descendant` naturally excluded one
+stale Toolhelp link:
+
+```text
+stale Toolhelp parent link excluded: WorkerChildKnown:true
+WorkerMatchedFixturePID:false WorkerMatchedChildBirth:false
+WorkerMatchedParentBirth:true FixtureEarlier:false EarlierBy100NS:5208783087
+```
+
+The worker excluded a process that Toolhelp listed as a child of the pinned
+root. It was not the fixture's child, and it was born 520.9 s before the root.
+The previous scanner would have refused this run at
+`descendant-query-earlier-birth`, which is the labelled ARM64 recurrence. This
+is a native observation of the refusal mechanism in the original test. The
+original `7b777f01` log carries no operation label, so its individual cause
+remains inferred from the identical guard and timing, not observed.
