@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Other
+- Attribute Windows Git witness deadlines to process creation, repository reads, or live job members in coordination inspection traces (#1528)
+
 ## [1.9.20] - 2026-12-14
 
 ### Other
@@ -1313,3 +1316,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-17T10:25:01Z] Attribute launchd fake-manager query timeouts (#324): the native fixture records per-invocation entry/exit receipts and timed launchd tests print them with host load/pressure on failure; production checker, one-second query deadline and assertions unchanged (task:01a27d98, by:Software Engineer/software_engineer)
 - [2026-12-17T10:51:08Z] Browser companion e2e failures with a still-pending first navigate now wait (bounded 20 s) behind it for the worker's navigation trace and retain it as workerSettlement in browser-input-diagnostics; test deadlines unchanged (#282) (task:01a27d98, by:Software Engineer/software_engineer)
 - [2026-12-17T14:02:21Z] Correct vteam.project.json: deployment sources point at packaging.yml, drop release-prep 'make release' from build commands, add linux/arm64 and windows/arm64 workers (PR #1576) (task:01a27dd7, by:Software Engineer/software_engineer)
+- [2026-12-17T15:46:09Z] Attribute Windows AMD64 repository witness timeouts to launch, job reads, or live members in the coordination refusal trace; fixture assertions, timeouts and retries unchanged (#1528) (task:01a27d96, by:Software Engineer/software_engineer)

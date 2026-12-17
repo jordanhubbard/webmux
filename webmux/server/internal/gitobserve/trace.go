@@ -62,10 +62,31 @@ type WindowsWaitTiming struct {
 }
 
 // WindowsJobAccounting measures Git and all of its descendants at job close.
+// Read counters include every process that ever belonged to the job, so a
+// deadline with no reads separates a stalled launch from slow repository access.
+// Processes lists at most MaxWindowsJobProcesses members that were still
+// present when the job closed; it is empty after an ordinary exit.
 type WindowsJobAccounting struct {
-	CPU             time.Duration `json:"cpu_ns"`
-	TotalProcesses  uint32        `json:"total_processes"`
-	ActiveProcesses uint32        `json:"active_processes"`
+	CPU             time.Duration       `json:"cpu_ns"`
+	TotalProcesses  uint32              `json:"total_processes"`
+	ActiveProcesses uint32              `json:"active_processes"`
+	ReadOperations  uint64              `json:"read_operations"`
+	ReadBytes       uint64              `json:"read_bytes"`
+	Processes       []WindowsJobProcess `json:"processes,omitempty"`
+}
+
+// MaxWindowsJobProcesses bounds the per-process snapshot taken at job close.
+const MaxWindowsJobProcesses = 8
+
+// WindowsJobProcess describes one live job member without its image, command
+// line or identity. CreatedAfterRoot is relative to the Git process WebMux
+// created, so a late child shows how long the launcher took to start it.
+type WindowsJobProcess struct {
+	Root             bool          `json:"root"`
+	CreatedAfterRoot time.Duration `json:"created_after_root_ns"`
+	CPU              time.Duration `json:"cpu_ns"`
+	ReadOperations   uint64        `json:"read_operations"`
+	ReadBytes        uint64        `json:"read_bytes"`
 }
 
 type traceKey struct{}
