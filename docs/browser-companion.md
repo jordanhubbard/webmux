@@ -389,3 +389,12 @@ This observes the existing asynchronous navigation behavior. It does not wait
 for a document to load, repeat a request, change ownership or increase a
 navigation/assertion deadline. Windows browser CI enables it and retains it
 inside the existing browser-profile action trace.
+
+The worker runs one action at a time and returns this trace only in a reply. A
+navigate whose document never gets response headers therefore holds the trace
+until its 15-second step bound ends, after the companion test's 5-second URL
+poll has already failed. When the first navigate is still pending at failure,
+`tests/e2e/browser-companion.spec.ts` sends one more `frame` request, which
+waits behind it (bounded to 20 seconds). It stores the returned trace as
+`workerSettlement` in the `browser-input-diagnostics` attachment. The test
+still fails as before; no deadline changes.
