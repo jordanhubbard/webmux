@@ -1310,3 +1310,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Express + ws + node-pty backend
 - launchd/systemd service management
 - Full test suite: unit, integration, and E2E (Playwright)
+- [2026-12-17T00:46:38Z] Add native orchestration qualification ledger, exact-source runner and receipt; unsupported requirements remain tracked as open gaps (#989) (task:01a27d97, by:Software Engineer/software_engineer)
