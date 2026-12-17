@@ -184,7 +184,8 @@ jobs:
             'TestWindowsCodexInvalidFileHandleFailsClosed',
             'TestCodexObservationErrorPreservesNativeIdentity',
             'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal',
-            'TestWindowsCodexForeignFixturePreservesDriverPrivilege'
+            'TestWindowsCodexForeignFixturePreservesDriverPrivilege',
+            'TestWindowsCodexStaleToolhelpParentDoesNotPoisonOwnedJournal'
           )
           $pattern = '^(' + ($tests -join '|') + ')$'
           $arguments = @('test', '-json', '-tags=webmux_native_foreign_process', './internal/recovery', '-run', $pattern, '-count=10', '-failfast', '-timeout=8m')

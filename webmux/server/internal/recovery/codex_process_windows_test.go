@@ -96,6 +96,8 @@ func TestMain(m *testing.M) {
 				recordCodexBirthRefusal(earlier)
 			}
 		}
+		// Retain bounded evidence when a stale Toolhelp parent link is excluded.
+		codexStaleParentExcluded = recordCodexBirthRefusal
 		trace("started", nil)
 		if err := RunCodexFilesHelper(); err != nil {
 			trace("refused", err)
@@ -580,6 +582,15 @@ func TestWindowsCodexDescendantAndHandleBound(t *testing.T) {
 			t.Fatalf("descendant ownership unavailable: candidatePresent=%t rootAlive=%t rootCreationMatches=%t worker=%s operation=%s win32=%d ntstatus=%#x",
 				got != "", alive, sameCreation, phase.Stage, phase.Operation, phase.Win32, phase.NTStatus)
 		}
+		var excluded codexBirthRefusalReceipt
+		if err := readCodexBirthReceipt(refusalFile, &excluded); err == nil {
+			// #837 attribution: an earlier-born Toolhelp child of the root was
+			// excluded as a stale parent link. It must never be the fixture child.
+			t.Logf("stale Toolhelp parent link excluded: %+v", excluded)
+			if excluded.WorkerMatchedFixturePID {
+				t.Fatal("fixture descendant was excluded as a stale parent link")
+			}
+		}
 	})
 	t.Run("handle-bound", func(t *testing.T) {
 		cmd, _ := codexHolderMode(t, "--codex-file-holder-many", file)
@@ -607,4 +618,78 @@ func TestCodexObservationErrorPreservesNativeIdentity(t *testing.T) {
 	if !errors.As(err, &native) || native != windows.ERROR_ACCESS_DENIED || !errors.As(err, &phase) || phase.operation != "open-owned-process" {
 		t.Fatal("native phase identity lost")
 	}
+}
+
+// #837: Toolhelp's parent PID can name a live process that reused an exited
+// parent's PID. Such a stale child was born before the pinned parent. The scan
+// previously refused at descendant-query-earlier-birth (Win32 0, NTSTATUS 0).
+func TestWindowsCodexStaleToolhelpParentDoesNotPoisonOwnedJournal(t *testing.T) {
+	root, project := t.TempDir(), t.TempDir()
+	t.Setenv("CODEX_HOME", root)
+	id := "01a1c268-92c8-7393-bfc3-e387e33d52b9"
+	file := codexFixture(t, root, project, id)
+	// The earlier-born same-user process holds a different journal that must
+	// never be attributed to the pinned tree.
+	decoy, err := os.Open(codexFixture(t, root, project, "01a1c268-92c8-7393-bfc3-e387e33d52ba"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer decoy.Close()
+	cmd, _ := codexHolderMode(t, "--codex-file-tree", file)
+	pin, err := pinCodexProcess(cmd.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pin.Close()
+	driver := uint32(os.Getpid())
+
+	// Prove the injected link reproduces the historical guard signature.
+	probe, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = queryCodexProcessBirth(probe, "descendant", pin.identity.Created, false)
+	windows.CloseHandle(probe)
+	var failure *codexObservationError
+	var native syscall.Errno
+	var status windows.NTStatus
+	if !errors.As(err, &failure) || failure.operation != "descendant-query-earlier-birth" || errors.As(err, &native) || errors.As(err, &status) {
+		t.Fatalf("stale link did not reproduce the #837 guard signature: %v", err)
+	}
+
+	snapshot := codexProcessChildren
+	t.Cleanup(func() { codexProcessChildren, codexStaleParentExcluded = snapshot, nil })
+	inject := func(stale uint32) {
+		codexProcessChildren = func() (map[uint32][]uint32, error) {
+			children, err := snapshot()
+			if err == nil {
+				children[pin.identity.PID] = append([]uint32{stale}, children[pin.identity.PID]...)
+			}
+			return children, err
+		}
+	}
+	t.Run("earlier-born-excluded", func(t *testing.T) {
+		inject(driver)
+		var excluded []uint32
+		codexStaleParentExcluded = func(e *codexEarlierBirth) { excluded = append(excluded, e.pid) }
+		files, err := windowsCodexFiles(pin.identity, nil)
+		if err != nil || len(files) != 1 || !strings.EqualFold(filepath.Base(files[0]), "rollout-"+id+".jsonl") {
+			t.Fatalf("stale parent link poisoned owned journal: files=%v err=%v", files, err)
+		}
+		if len(excluded) != 1 || excluded[0] != driver {
+			t.Fatalf("stale link exclusion not observed: %v", excluded)
+		}
+	})
+	t.Run("later-born-unrelated-refused", func(t *testing.T) {
+		// A process born after the root but not its child is not provably
+		// stale; the existing parent verification must still refuse the scan.
+		other, _ := codexHolder(t)
+		inject(uint32(other.Process.Pid))
+		codexStaleParentExcluded = nil
+		files, err := windowsCodexFiles(pin.identity, nil)
+		var failure *codexObservationError
+		if len(files) != 0 || !errors.As(err, &failure) || failure.operation != "descendant-query-parent" {
+			t.Fatalf("unrelated later process accepted: files=%v err=%v", files, err)
+		}
+	})
 }

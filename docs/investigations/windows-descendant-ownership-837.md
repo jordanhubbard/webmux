@@ -117,3 +117,51 @@ report its driver mutation. The original frozen production permission-order
 counterexample remains independent. All ten current root controls must then pass
 ten times on each native architecture, with original deadlines and no fail/skip.
 Passing samples cannot close historical #837 or substitute for full platform CI.
+
+## Earlier-birth refusal: stale Toolhelp parent links
+
+The hosted ARM64 recurrence in
+[job 150738947218](https://github.com/jordanhubbard/webmux/actions/runs/49007657157/job/150738947218)
+identified the refusing guard:
+
+```text
+TestWindowsCodexDescendantAndHandleBound/descendant
+candidatePresent=false rootAlive=true rootCreationMatches=true
+worker=refused operation=descendant-query-earlier-birth win32=0 ntstatus=0x0
+```
+
+The root was pinned, alive and creation-matched. One Toolhelp "child" of the
+root was born before the root. No Win32 or NTSTATUS failure occurred. The
+original `7b777f01` scanner had the same `created < parentCreated` refusal after
+its full-rights open, so it would refuse there too, or with Win32 5 if that
+process denied `PROCESS_DUP_HANDLE`.
+
+[Toolhelp](https://learn.microsoft.com/windows/win32/api/tlhelp32/ns-tlhelp32-processentry32)
+records the parent PID at creation and never revalidates it. If a former parent
+exits and the root reuses its PID, the old parent's surviving children appear
+as the root's children. `InheritedFromUniqueProcessId` reports the same stale
+PID, so only creation order separates them. A process born before its pinned,
+still-live alleged parent cannot be that parent's descendant. The scan aborted
+on such a process instead of excluding it. That is consistent with a fast
+(0.18 s) refusal on busy hosted runners that reuse PIDs.
+
+### Repair
+
+For descendants only, an earlier-birth result now closes the query handle and
+excludes that process and its subtree. No further rights are opened and none of
+its handles are read. Everything else is unchanged. The root keeps its exact
+creation check. Later-born processes with a mismatched parent still refuse at
+`descendant-query-parent`. Query, owner, exited and handle-table failures all
+still refuse. Pinning, limits and deadlines are not changed. Exclusion can only
+remove candidates; it cannot admit a conversation.
+
+`TestWindowsCodexStaleToolhelpParentDoesNotPoisonOwnedJournal` injects the
+earlier-born test driver, which holds a decoy journal, as a Toolhelp child of a
+pinned tree. It first proves the guard returns the historical
+`descendant-query-earlier-birth` signature with no Win32 or NTSTATUS failure.
+Then it requires the scan to return only the tree's journal and record exactly
+one exclusion. A later-born unrelated injected child must still refuse. The
+descendant inventory now logs a bounded receipt for any natural exclusion. It
+fails if that receipt names the fixture's own child, which would mean a real
+descendant had an earlier birth. The new test is part of the native repeated
+inventory.

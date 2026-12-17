@@ -1312,3 +1312,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Full test suite: unit, integration, and E2E (Playwright)
 - [2026-12-17T00:46:38Z] Add native orchestration qualification ledger, exact-source runner and receipt; unsupported requirements remain tracked as open gaps (#989) (task:01a27d97, by:Software Engineer/software_engineer)
 - [2026-12-17T04:22:06Z] Bound coordination-agent repository-binding refresh by request age (3.5s) so responses precede the original 5s client header deadline; attributed from hosted ARM64 trace 91c0dc54 (bindings 1.055s→5.333s) (#844) (task:01a27d97, by:Software Engineer/software_engineer)
+- [2026-12-17T04:27:20Z] Windows Codex discovery excludes earlier-born stale Toolhelp parent links instead of refusing the owned scan; native regression added (#837) (task:01a27d97, by:Software Engineer/software_engineer)
