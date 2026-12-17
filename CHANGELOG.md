@@ -1310,3 +1310,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Express + ws + node-pty backend
 - launchd/systemd service management
 - Full test suite: unit, integration, and E2E (Playwright)
+- [2026-12-17T07:01:40Z] Codex process observer retains bounded per-phase evidence (inventory/file-listing timing, method, lsof status, refusal reason) and the identity test prints it on failure; lsof observer path now qualified on Linux (#714) (task:01a27d97, by:Software Engineer/software_engineer)
