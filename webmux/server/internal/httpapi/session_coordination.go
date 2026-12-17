@@ -152,6 +152,20 @@ func (s *Server) withdrawCoordinationBindings() {
 	clear(s.sessionCoord.managedBindings)
 	s.sessionCoord.bindingsPolicy = &coordinationBindingRequest{}
 }
+
+// coordinationRequestBindingBudget is measured from request entry, leaving
+// admission, the ledger and the response inside the client's 5s header deadline.
+const coordinationRequestBindingBudget = 3500 * time.Millisecond
+
+func coordinationBindingDeadline(started, now time.Time) time.Time {
+	return minTime(now.Add(4*time.Second), started.Add(coordinationRequestBindingBudget))
+}
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
+}
 func (s *Server) refreshCoordinationBindings(ctx context.Context, snapshots []session.Session) int {
 	observed, _ := s.inspectCoordinationBindings(ctx, snapshots)
 	return observed
@@ -786,7 +800,11 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 				own = append(own, snapshot)
 			}
 		}
-		inspect, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		// Repository witnesses run serially per same-account session. Bound them
+		// by the request's own age so the response still precedes the original
+		// five-second client header deadline (#844: 1.1s of earlier phases plus a
+		// full 4s binding budget answered at 5.3s).
+		inspect, cancel := context.WithDeadline(r.Context(), coordinationBindingDeadline(started, time.Now()))
 		inspect, flushInspectionTrace := coordinationInspectionTrace(inspect, s.logger, started.UnixNano())
 		phase("bindings-begin")
 		s.refreshCoordinationBindings(inspect, own)

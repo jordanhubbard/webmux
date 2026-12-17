@@ -40,6 +40,8 @@ jobs:
         run: python3 -m unittest discover -s tests -p test_usb_hold_diagnostics.py
       - name: Test Ubuntu package mirror configuration
         run: python3 -m unittest discover -s tests -p test_ci_apt.py
+      - name: Native orchestration ledger
+        run: python3 -m unittest discover -s tests -p test_native_orchestration_ledger.py
       - name: Install native kernel USB fixture prerequisites
         run: |
           # Hosted Azure kernels omit gadget drivers. Boot an isolated generic

@@ -271,6 +271,10 @@ func foreignFixtureRoot() (code int) {
 	return 0
 }
 
+// codexStaleLinkHook is set by the separate stale-link fixture so frozen
+// negative-control overlays can omit it without changing this harness.
+var codexStaleLinkHook func()
+
 func init() {
 	codexForeignFixtureHook = func() int {
 
@@ -293,6 +297,9 @@ func init() {
 		}
 		if foreignRoot {
 			return foreignFixtureRoot()
+		}
+		if selectedWorker && codexStaleLinkHook != nil {
+			codexStaleLinkHook()
 		}
 		return -1
 	}
@@ -326,6 +333,44 @@ func runForeignPermissionControl(t *testing.T, readable, limitedQuery bool) {
 	t.Setenv("CODEX_HOME", root)
 	id := "01a1c268-92c8-7393-bfc3-e387e33d52b9"
 	file := codexFixture(t, root, project, id)
+	command := startForeignFixture(t, credential, file)
+	trace := filepath.Join(t.TempDir(), "phase.json")
+	t.Setenv("WEBMUX_TEST_CODEX_WORKER_TRACE", trace)
+	observe, closer := newCodexProcessObserver(command.Process.Pid)
+	if closer == nil {
+		t.Fatal("fixture root could not be pinned")
+	}
+	defer closer.Close()
+	got, _ := observe(project)
+	if !readable {
+		if got != "" {
+			t.Fatal("unverifiable descendant produced an owned identity")
+		}
+		phase := codexWorkerPhase{}
+		data := readForeignPhase(t, trace)
+		_ = json.Unmarshal(data, &phase)
+		if phase.Stage != "refused" || phase.Win32 != uint64(windows.ERROR_ACCESS_DENIED) || !processAlive(closer.(*codexProcessPin).handle) {
+			t.Fatal("unverifiable owner was not refused while root stayed alive")
+		}
+		return
+	}
+	if got != id {
+		phase := codexWorkerPhase{}
+		data := readForeignPhase(t, trace)
+		_ = json.Unmarshal(data, &phase)
+		if len(data) > 1024 {
+			t.Fatal("invalid worker phase")
+		}
+		pin := closer.(*codexProcessPin)
+		created, creationErr := processCreated(pin.handle)
+		t.Fatalf("verified foreign descendant poisoned owned journal: candidatePresent=%t rootAlive=%t rootCreationMatches=%t worker=%s operation=%s win32=%d ntstatus=%#x", got != "", processAlive(pin.handle), creationErr == nil && created == pin.identity.Created, phase.Stage, phase.Operation, phase.Win32, phase.NTStatus)
+	}
+}
+
+// startForeignFixture starts a fixture tree whose owned holder keeps file open
+// and whose suspended foreign-account child has the requested process DACL.
+func startForeignFixture(t *testing.T, credential foreignFixtureCredential, file string) *exec.Cmd {
+	t.Helper()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -364,37 +409,7 @@ func runForeignPermissionControl(t *testing.T, readable, limitedQuery bool) {
 		command.Process.Kill()
 		t.Fatal("native permission fixture readiness deadline")
 	}
-	trace := filepath.Join(t.TempDir(), "phase.json")
-	t.Setenv("WEBMUX_TEST_CODEX_WORKER_TRACE", trace)
-	observe, closer := newCodexProcessObserver(command.Process.Pid)
-	if closer == nil {
-		t.Fatal("fixture root could not be pinned")
-	}
-	defer closer.Close()
-	got, _ := observe(project)
-	if !readable {
-		if got != "" {
-			t.Fatal("unverifiable descendant produced an owned identity")
-		}
-		phase := codexWorkerPhase{}
-		data := readForeignPhase(t, trace)
-		_ = json.Unmarshal(data, &phase)
-		if phase.Stage != "refused" || phase.Win32 != uint64(windows.ERROR_ACCESS_DENIED) || !processAlive(closer.(*codexProcessPin).handle) {
-			t.Fatal("unverifiable owner was not refused while root stayed alive")
-		}
-		return
-	}
-	if got != id {
-		phase := codexWorkerPhase{}
-		data := readForeignPhase(t, trace)
-		_ = json.Unmarshal(data, &phase)
-		if len(data) > 1024 {
-			t.Fatal("invalid worker phase")
-		}
-		pin := closer.(*codexProcessPin)
-		created, creationErr := processCreated(pin.handle)
-		t.Fatalf("verified foreign descendant poisoned owned journal: candidatePresent=%t rootAlive=%t rootCreationMatches=%t worker=%s operation=%s win32=%d ntstatus=%#x", got != "", processAlive(pin.handle), creationErr == nil && created == pin.identity.Created, phase.Stage, phase.Operation, phase.Win32, phase.NTStatus)
-	}
+	return command
 }
 
 func readForeignPhase(t *testing.T, path string) []byte {

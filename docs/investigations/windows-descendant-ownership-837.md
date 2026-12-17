@@ -117,3 +117,108 @@ report its driver mutation. The original frozen production permission-order
 counterexample remains independent. All ten current root controls must then pass
 ten times on each native architecture, with original deadlines and no fail/skip.
 Passing samples cannot close historical #837 or substitute for full platform CI.
+
+## Earlier-birth refusal: stale Toolhelp parent links
+
+The hosted ARM64 recurrence in
+[job 150738947218](https://github.com/jordanhubbard/webmux/actions/runs/49007657157/job/150738947218)
+identified the refusing guard:
+
+```text
+TestWindowsCodexDescendantAndHandleBound/descendant
+candidatePresent=false rootAlive=true rootCreationMatches=true
+worker=refused operation=descendant-query-earlier-birth win32=0 ntstatus=0x0
+```
+
+The root was pinned, alive and creation-matched. One Toolhelp "child" of the
+root was born before the root. No Win32 or NTSTATUS failure occurred. The
+original `7b777f01` scanner had the same `created < parentCreated` refusal after
+its full-rights open, so it would refuse there too, or with Win32 5 if that
+process denied `PROCESS_DUP_HANDLE`.
+
+[Toolhelp](https://learn.microsoft.com/windows/win32/api/tlhelp32/ns-tlhelp32-processentry32)
+records the parent PID at creation and never revalidates it. If a former parent
+exits and the root reuses its PID, the old parent's surviving children appear
+as the root's children. `InheritedFromUniqueProcessId` reports the same stale
+PID, so only creation order separates them. A process born before its pinned,
+still-live alleged parent cannot be that parent's descendant. The scan aborted
+on such a process instead of excluding it. That is consistent with a fast
+(0.18 s) refusal on busy hosted runners that reuse PIDs.
+
+### Repair
+
+For descendants only, an earlier-birth result now closes the query handle and
+excludes that process and its subtree. No further rights are opened and none of
+its handles are read. Everything else is unchanged. The root keeps its exact
+creation check. Later-born processes with a mismatched parent still refuse at
+`descendant-query-parent`. Query, owner, exited and handle-table failures all
+still refuse. Pinning, limits and deadlines are not changed. Exclusion can only
+remove candidates; it cannot admit a conversation.
+
+`TestWindowsCodexStaleToolhelpParentDoesNotPoisonOwnedJournal` injects the
+earlier-born test driver, which holds a decoy journal, as a Toolhelp child of a
+pinned tree. It first proves the guard returns the historical
+`descendant-query-earlier-birth` signature with no Win32 or NTSTATUS failure.
+Then it requires the scan to return only the tree's journal and record exactly
+one exclusion. A later-born unrelated injected child must still refuse. The
+descendant inventory now logs a bounded receipt for any natural exclusion. It
+fails if that receipt names the fixture's own child, which would mean a real
+descendant had an earlier birth. The new test is part of the native repeated
+inventory.
+
+### Unreadable stale links (first candidate run)
+
+The first native run of this candidate,
+[49975806739](https://github.com/jordanhubbard/webmux/actions/runs/49975806739),
+passed both frozen negative controls and AMD64/race 10x. On ARM64 the new
+stale-link test passed eight iterations. Then iteration 9's current-source
+`readable-owner` foreign control refused at `open-descendant-query` with Win32 5
+(the #863 signature). That fixture proves before readiness that its own foreign
+child is query-readable under the same reduced worker token. The denying
+descendant was most likely another Toolhelp "child" of the fixture root that
+denies even `PROCESS_QUERY_LIMITED_INFORMATION`. Without a handle, the
+earlier-birth check could not run.
+
+`NtQuerySystemInformation(SystemProcessInformation)` reports each live
+process's `CreateTime` without opening it. When a descendant's query-rights
+open fails, the scan now reads that PID's creation time from one bounded
+snapshot (1-32 MiB, at most four attempts). It excludes the process only if
+that time precedes the pinned, still-live parent. A process born before the
+parent held its PID throughout the earlier Toolhelp snapshot, so it cannot be a
+descendant. A missing or later birth keeps the original
+`open-descendant-query` refusal.
+
+`TestWindowsCodexUnreadableStaleToolhelpParentDoesNotPoisonOwnedJournal`
+(native foreign-account tag) starts the unreadable foreign fixture first, holding
+a decoy journal. It then starts a later owned tree and injects the foreign
+process into the reduced-privilege worker's Toolhelp map as a child of that
+tree. With handle-free birth disabled, the worker must reproduce
+`open-descendant-query` Win32 5. With it enabled, the worker must return only
+the owned journal and record the exclusion of that exact PID.
+
+### Native qualification and natural attribution
+
+[Run 49978209531](https://github.com/jordanhubbard/webmux/actions/runs/49978209531)
+at `922be2e0` passed on both native architectures (AMD64 with race, ARM64). Both
+frozen negative controls reproduced their expected failures. All twelve
+inventory tests passed ten times each, with no failures or skips. Both stale-link
+counterexamples passed ten times; the unreadable one reproduced
+`open-descendant-query` Win32 5 with snapshot birth disabled.
+
+On AMD64, the unchanged original
+`TestWindowsCodexDescendantAndHandleBound/descendant` naturally excluded one
+stale Toolhelp link:
+
+```text
+stale Toolhelp parent link excluded: WorkerChildKnown:true
+WorkerMatchedFixturePID:false WorkerMatchedChildBirth:false
+WorkerMatchedParentBirth:true FixtureEarlier:false EarlierBy100NS:5208783087
+```
+
+The worker excluded a process that Toolhelp listed as a child of the pinned
+root. It was not the fixture's child, and it was born 520.9 s before the root.
+The previous scanner would have refused this run at
+`descendant-query-earlier-birth`, which is the labelled ARM64 recurrence. This
+is a native observation of the refusal mechanism in the original test. The
+original `7b777f01` log carries no operation label, so its individual cause
+remains inferred from the identical guard and timing, not observed.
