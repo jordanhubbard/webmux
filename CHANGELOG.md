@@ -1310,3 +1310,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Express + ws + node-pty backend
 - launchd/systemd service management
 - Full test suite: unit, integration, and E2E (Playwright)
+- [2026-12-17T01:28:11Z] Fix coordination ledger-writer wait livelock: WaitForLedgerWriter no longer reserves the writer, so concurrent scoped views cannot starve each other (#722) (task:01a27d97, by:Software Engineer/software_engineer)
