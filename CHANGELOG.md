@@ -1310,6 +1310,9 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Express + ws + node-pty backend
 - launchd/systemd service management
 - Full test suite: unit, integration, and E2E (Playwright)
+- [2026-12-17T10:25:01Z] Attribute launchd fake-manager query timeouts (#324): the native fixture records per-invocation entry/exit receipts and timed launchd tests print them with host load/pressure on failure; production checker, one-second query deadline and assertions unchanged (task:01a27d98, by:Software Engineer/software_engineer)
+- [2026-12-17T10:51:08Z] Browser companion e2e failures with a still-pending first navigate now wait (bounded 20 s) behind it for the worker's navigation trace and retain it as workerSettlement in browser-input-diagnostics; test deadlines unchanged (#282) (task:01a27d98, by:Software Engineer/software_engineer)
+- [2026-12-17T14:02:21Z] Correct vteam.project.json: deployment sources point at packaging.yml, drop release-prep 'make release' from build commands, add linux/arm64 and windows/arm64 workers (PR #1576) (task:01a27dd7, by:Software Engineer/software_engineer)
 - [2026-12-17T00:46:38Z] Add native orchestration qualification ledger, exact-source runner and receipt; unsupported requirements remain tracked as open gaps (#989) (task:01a27d97, by:Software Engineer/software_engineer)
 - [2026-12-17T04:22:06Z] Bound coordination-agent repository-binding refresh by request age (3.5s) so responses precede the original 5s client header deadline; attributed from hosted ARM64 trace 91c0dc54 (bindings 1.055s→5.333s) (#844) (task:01a27d97, by:Software Engineer/software_engineer)
 - [2026-12-17T04:27:20Z] Windows Codex discovery excludes earlier-born stale Toolhelp parent links instead of refusing the owned scan; native regression added (#837) (task:01a27d97, by:Software Engineer/software_engineer)

@@ -12,9 +12,10 @@ import { prepareLaunchdFixture as fixture } from './launchd-fixture.mts';
 test('installer waits for removal, retries bootstrap errors, and recovers lost registration', { skip: process.platform === 'win32' }, () => {
   const f = fixture('race');
   try {
+    const spawnedAt = Date.now();
     const result = spawnSync(process.execPath, f.args, { env: f.env, encoding: 'utf8', timeout: 20000 });
     assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stdout + result.stderr + (fs.existsSync(f.log) ? fs.readFileSync(f.log, 'utf8') : ''));
+    assert.equal(result.status, 0, result.stdout + result.stderr + (fs.existsSync(f.log) ? fs.readFileSync(f.log, 'utf8') : '') + f.trace(spawnedAt));
     assert.equal(f.state().bootouts, 1);
     assert.equal(f.state().bootstraps, 3);
     assert.equal(f.state().registered, true);
@@ -37,6 +38,7 @@ test('installer accepts a fresh installation but preserves a service it cannot s
 
 test('installer survives loss of its invoking terminal process group', { skip: process.platform === 'win32' }, async () => {
   const f = fixture('interrupt');
+  const spawnedAt = Date.now();
   const child = spawn(process.execPath, f.args, { env: f.env, detached: true, stdio: 'ignore' });
   fs.writeFileSync(path.join(f.directory, 'parent.pid'), String(child.pid));
   try {
@@ -46,7 +48,7 @@ test('installer survives loss of its invoking terminal process group', { skip: p
     while (!fs.existsSync(f.log) || !fs.readFileSync(f.log, 'utf8').includes('installation completed')) {
       if (Date.now() >= deadline) {
         const progress = fs.existsSync(f.log) ? fs.readFileSync(f.log, 'utf8').slice(-2048) : '(no worker log)';
-        assert.fail(`Detached worker did not finish after terminal loss:\n${progress}`);
+        assert.fail(`Detached worker did not finish after terminal loss:\n${progress}\n${f.trace(spawnedAt)}`);
       }
       await setTimeout(100);
     }
@@ -119,11 +121,13 @@ test('installer reports persistent bootstrap errors and does not restart a crash
   for (const mode of ['denied', 'crash'] as const) {
     const f = fixture(mode);
     try {
+      const spawnedAt = Date.now();
       const result = spawnSync(process.execPath, f.args, { env: f.env, encoding: 'utf8', timeout: 20000 });
       assert.ifError(result.error);
-      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.equal(result.status, 1, result.stdout + result.stderr + f.trace(spawnedAt));
       assert.match(result.stderr, /installation failed/);
-      assert.match(fs.readFileSync(f.log, 'utf8'), mode === 'denied' ? /permission denied/ : /did not remain running/);
+      const log = fs.readFileSync(f.log, 'utf8');
+      assert.match(log, mode === 'denied' ? /permission denied/ : /did not remain running/, `${log}\n${f.trace(spawnedAt)}`);
       if (mode === 'crash') assert.equal(f.state().bootstraps, 1);
     } finally { f.cleanup(); }
   }

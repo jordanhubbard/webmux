@@ -22,7 +22,25 @@ type state struct {
 	RemovingUntil int64 `json:"removingUntil"`
 }
 
-func fail(message string, code int) { fmt.Fprintln(os.Stderr, message); os.Exit(code) }
+// Each invocation appends entry and exit receipts so a timed-out query can be
+// attributed: a missing entry means the delay preceded fixture code (spawn,
+// exec or runtime start); an entry without an exit means fixture work stalled.
+var traceFile, traceAction = "", ""
+
+func trace(event string, code int) {
+	if traceFile == "" {
+		return
+	}
+	f, err := os.OpenFile(traceFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(f, "%d %d %s %s %d\n", time.Now().UnixMicro(), os.Getpid(), event, traceAction, code)
+	f.Close()
+}
+
+func exit(code int)                 { trace("exit", code); os.Exit(code) }
+func fail(message string, code int) { fmt.Fprintln(os.Stderr, message); exit(code) }
 func write(path string, value any) {
 	data, err := json.Marshal(value)
 	if err == nil {
@@ -39,6 +57,8 @@ func main() {
 	if err != nil || !info.IsDir() || mode == "" || len(os.Args) < 2 {
 		fail("Private launchd fixture configuration is required", 1)
 	}
+	traceFile, traceAction = filepath.Join(dir, "timings"), os.Args[1]
+	trace("enter", 0)
 	initialized := filepath.Join(dir, "initialized")
 	if _, err := os.Stat(initialized); os.IsNotExist(err) {
 		delay := 0
@@ -71,7 +91,7 @@ func main() {
 		}
 		sum := sha256.Sum256(data)
 		write(filepath.Join(dir, "ready.json"), map[string]string{"kind": "webmux-native-launchd-fixture/v1", "imageSHA256": hex.EncodeToString(sum[:])})
-		return
+		exit(0)
 	}
 	file := filepath.Join(dir, "state.json")
 	var s state
@@ -95,11 +115,11 @@ func main() {
 		switch mode {
 		case "state":
 			fmt.Println(os.Getenv("WEBMUX_LAUNCHD_STATE"))
-			return
+			exit(0)
 		case "query-timeout":
 			time.Sleep(2 * time.Second)
 			fmt.Println("state = running\npid = 222")
-			return
+			exit(0)
 		case "query-error":
 			fail("Query failed: permission denied", 5)
 		}
@@ -158,4 +178,5 @@ func main() {
 		fail("Unexpected private launchctl action", 1)
 	}
 	write(file, s)
+	exit(0)
 }
