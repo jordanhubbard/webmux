@@ -80,22 +80,24 @@ func TestNativeNavigationTraceCancellation(t *testing.T) {
 	var trace *firstNavigationTrace
 	issued, confirmed := false, false
 	navigateCalls := 0
+	admission := &firstNavigationAdmissionRecord{Phase: "not_measured"}
 	t.Cleanup(func() {
 		dir := os.Getenv("WEBMUX_BROWSER_NAVIGATION_ARTIFACT_DIR")
 		if dir == "" {
 			return
 		}
 		record := struct {
-			Mode                    string                `json:"mode"`
-			Platform                string                `json:"platform"`
-			Architecture            string                `json:"architecture"`
-			IntentionalCancellation bool                  `json:"intentionalCancellation"`
-			StopIssued              bool                  `json:"stopIssued"`
-			ControlConfirmed        bool                  `json:"controlConfirmed"`
-			NavigateCalls           int                   `json:"navigateCalls"`
-			FixtureRequests         int64                 `json:"fixtureRequests"`
-			BrowserTrace            *firstNavigationTrace `json:"browserTrace,omitempty"`
-		}{"controlled-stop-trace", runtime.GOOS, runtime.GOARCH, true, issued, confirmed, navigateCalls, hits.Load(), trace}
+			Mode                    string                          `json:"mode"`
+			Platform                string                          `json:"platform"`
+			Architecture            string                          `json:"architecture"`
+			IntentionalCancellation bool                            `json:"intentionalCancellation"`
+			StopIssued              bool                            `json:"stopIssued"`
+			ControlConfirmed        bool                            `json:"controlConfirmed"`
+			NavigateCalls           int                             `json:"navigateCalls"`
+			FixtureRequests         int64                           `json:"fixtureRequests"`
+			BrowserTrace            *firstNavigationTrace           `json:"browserTrace,omitempty"`
+			FixtureAdmission        *firstNavigationAdmissionRecord `json:"fixtureAdmission"`
+		}{"controlled-stop-trace", runtime.GOOS, runtime.GOARCH, true, issued, confirmed, navigateCalls, hits.Load(), trace, admission}
 		data, err := json.MarshalIndent(record, "", "  ")
 		if err == nil {
 			err = os.MkdirAll(dir, 0700)
@@ -136,11 +138,17 @@ func TestNativeNavigationTraceCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatal("cancellation-control browser startup failed")
 	}
+	// Snapshot fixture admission before navigation; the after snapshot is
+	// taken only once the unchanged hit deadline has been decided (#715).
+	before, err := queryFirstNavigationFixtureAdmission(site)
+	admission.Before, admission.QueryFailed = before, err != nil
+	snapshotAt := time.Now()
 	ctx, finish := context.WithTimeout(root, 15*time.Second)
 	defer finish()
 	target := chromedp.FromContext(root).Target
 	done := make(chan error, 1)
 	navigateCalls++
+	admission.NavigateIssuedAtMs = admission.fixtureMs(snapshotAt)
 	go func() {
 		_, err := cdp.Call(ctx, target, page.Navigate, page.NavigateParams{URL: site + "/pending"})
 		done <- err
@@ -149,9 +157,17 @@ func TestNativeNavigationTraceCancellation(t *testing.T) {
 	for hits.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
+	admission.HitWaitEndedAtMs = admission.fixtureMs(snapshotAt)
+	admission.HarnessHitsAtDeadline = hits.Load()
 	if hits.Load() != 1 {
+		admission.measure(site, hits.Load())
 		t.Fatal("hanging fixture request was not received; controlled stop not established")
 	}
+	defer func() {
+		if admission.After == nil {
+			admission.measure(site, admission.HarnessHitsAtDeadline)
+		}
+	}()
 	issued = true
 	if _, err := cdp.Call(ctx, target, page.StopLoading, cdp.Empty{}); err != nil {
 		t.Fatal("controlled stop failed")

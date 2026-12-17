@@ -1310,3 +1310,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Express + ws + node-pty backend
 - launchd/systemd service management
 - Full test suite: unit, integration, and E2E (Playwright)
+- [2026-12-17T06:18:34Z] Windows cancellation control (#715) now records Node fixture admission counters (TCP accepts, parsed requests by path, hit-line write/flush) before navigation and at hit-wait end, classifying a missing fixture hit as no_browser_connection / connection_without_request / hit_not_flushed / hit_flushed_not_scanned; assertions and deadlines unchanged (task:01a27d97, by:Software Engineer/software_engineer)
