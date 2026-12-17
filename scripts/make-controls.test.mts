@@ -201,11 +201,12 @@ test('launchd startup verification rejects exited jobs and accepts a stable runn
     const f = prepareLaunchdFixture('state', { state: running ? 'state = running\npid = 123' : 'state = not running\nlast exit code = 0' });
     try {
       t.diagnostic(`Fake manager prepared in ${Math.round(f.preparationMs)} ms`);
+      const spawnedAt = Date.now();
       const result = spawnSync(process.execPath, f.args.slice(0, 3), { encoding: 'utf8', timeout: 15000, env: f.env });
       assert.ifError(result.error);
-      assert.equal(result.status, running ? 0 : 1, result.stdout + result.stderr);
+      assert.equal(result.status, running ? 0 : 1, result.stdout + result.stderr + f.trace(spawnedAt));
       if (!running) {
-        assert.match(result.stderr, /did not remain running/);
+        assert.match(result.stderr, /did not remain running/, result.stderr + f.trace(spawnedAt));
         assert(result.stderr.includes(f.log));
       }
     } finally { f.cleanup(); }
@@ -241,6 +242,31 @@ test('prepared fake managers still fail closed on query errors and timeouts', { 
       assert.ifError(result.error);
       assert.equal(result.status, 1, result.stdout + result.stderr);
       assert.match(result.stderr, mode === 'query-timeout' ? /launchctl print.*ETIMEDOUT/ : /Query failed: permission denied/);
+    } finally { f.cleanup(); }
+  }
+});
+
+test('fake manager trace attributes a timed-out query to stalled fixture work, not its startup', { skip: process.platform === 'win32' }, () => {
+  for (const mode of ['query-timeout', 'state'] as const) {
+    const f = prepareLaunchdFixture(mode, { state: 'state = running\npid = 123' });
+    try {
+      const spawnedAt = Date.now();
+      const result = spawnSync(process.execPath, f.args.slice(0, 3), { encoding: 'utf8', timeout: 10000, env: f.env });
+      assert.ifError(result.error);
+      assert.equal(result.status, mode === 'state' ? 0 : 1, result.stdout + result.stderr);
+      const trace = f.trace(spawnedAt);
+      // Readiness is recorded before the checker starts; every timed query entered.
+      assert.match(trace, /enter fixture-ready gap=/);
+      assert.match(trace, /exit fixture-ready code=0 ran=/);
+      assert.match(trace, /enter print gap=\d/);
+      if (mode === 'query-timeout') {
+        // The checker's unchanged deadline killed a query that had started.
+        assert.match(trace, /UNFINISHED pid=\d+ print entered/, trace);
+      } else {
+        assert.doesNotMatch(trace, /UNFINISHED/, trace);
+        assert.match(trace, /exit print code=0 ran=/, trace);
+      }
+      assert.match(trace, /trace captured/);
     } finally { f.cleanup(); }
   }
 });

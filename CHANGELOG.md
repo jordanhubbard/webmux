@@ -1310,3 +1310,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Express + ws + node-pty backend
 - launchd/systemd service management
 - Full test suite: unit, integration, and E2E (Playwright)
+- [2026-12-17T10:25:01Z] Attribute launchd fake-manager query timeouts (#324): the native fixture records per-invocation entry/exit receipts and timed launchd tests print them with host load/pressure on failure; production checker, one-second query deadline and assertions unchanged (task:01a27d98, by:Software Engineer/software_engineer)
