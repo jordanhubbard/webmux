@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"runtime"
 
@@ -13,6 +14,10 @@ import (
 )
 
 var ErrLocalStopRequired = errors.New("retain this local terminal until its original stop is confirmed; hide the window to keep work running")
+
+// ErrLocalStopUnverified wraps ErrLocalStopRequired for Unix hosts without a
+// verified Stop: the shell must exit before WebMux removes the terminal.
+var ErrLocalStopUnverified = fmt.Errorf("%w: this host cannot yet verify a terminal Stop, so exit the shell in this terminal before removing it", ErrLocalStopRequired)
 
 type LocalStopIntent struct {
 	ID             string                    `yaml:"id"`
@@ -73,6 +78,16 @@ func localLifecycle(s Session) *LocalLifecycle {
 		v.State, v.Selection, v.OperationID = s.LocalStop.Outcome, localSelection(s.LocalStop.Target), s.LocalStop.ID
 	}
 	return v
+}
+
+// unixUnverifiedStopLocked reports an ordinary local tmux terminal on a Unix
+// host with no verified Stop. An attached client proves a live owner; an
+// unattached one needs a provider probe before its registration is removed.
+func (b *Broker) unixUnverifiedStopLocked(e *entry) bool {
+	if b.unixProviderLive == nil || b.linuxLocalRPC != nil || !ordinaryLocal(e.value) || e.value.LocalOwnerManaged || e.value.LocalStop != nil {
+		return false
+	}
+	return true
 }
 
 var localStopID = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)

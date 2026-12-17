@@ -137,24 +137,27 @@ type Broker struct {
 	stopLocal          terminal.LocalOwnerOperation
 	inspectLocal       terminal.LocalOwnerOperation
 	linuxLocalRPC      func(context.Context, recovery.RPCRequest) recovery.RPCResponse
-	controlDir         string
-	mu                 sync.Mutex
-	store              *storage.Store
-	logger             *slog.Logger
-	launch             launchFunc
-	entries            map[string]*entry
-	events             *eventHub
-	order              []string
-	recentDeletions    []sessionDeletion
-	closed             bool
-	workers            sync.WaitGroup
-	openLog            func(string, string, bool) (transcriptSink, error)
-	agents             *agent.Service
-	agentMu            sync.Mutex
-	policyStop         chan struct{}
-	policyStarted      bool
-	activity           map[agentActivityKey]pendingAgentActivity
-	activityWake       chan struct{}
+	// unixProviderLive confirms tmux provider absence on Unix hosts that have
+	// no verified local Stop (macOS and other non-Linux Unix).
+	unixProviderLive func(context.Context, string) (bool, error)
+	controlDir       string
+	mu               sync.Mutex
+	store            *storage.Store
+	logger           *slog.Logger
+	launch           launchFunc
+	entries          map[string]*entry
+	events           *eventHub
+	order            []string
+	recentDeletions  []sessionDeletion
+	closed           bool
+	workers          sync.WaitGroup
+	openLog          func(string, string, bool) (transcriptSink, error)
+	agents           *agent.Service
+	agentMu          sync.Mutex
+	policyStop       chan struct{}
+	policyStarted    bool
+	activity         map[agentActivityKey]pendingAgentActivity
+	activityWake     chan struct{}
 
 	// uncleanExit is decided once, from the session document left by the
 	// previous process. It is not a preference and it is not cleared by a
@@ -189,6 +192,8 @@ func New(store *storage.Store, logger *slog.Logger) (*Broker, error) {
 	broker.localOwners = runtime.GOOS == "windows"
 	if runtime.GOOS == "linux" {
 		broker.linuxLocalRPC = recovery.HostRPC
+	} else if runtime.GOOS != "windows" {
+		broker.unixProviderLive = recovery.LocalProviderLive
 	}
 	if broker.localOwners {
 		broker.localOwnerScope, _ = terminal.LocalExecutionScope()
@@ -1004,6 +1009,40 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 	if ordinaryLocal(e.value) && e.launchDone != nil {
 		b.mu.Unlock()
 		return fmt.Errorf("%w: the local terminal is still starting", ErrRecoveryConflict)
+	}
+	if b.unixUnverifiedStopLocked(e) {
+		// No verified Stop exists on this host. Closing the tmux client would
+		// leave the native pane running with no registration (refs #1563), so
+		// remove the row only after the provider's absence is confirmed.
+		if e.run != nil {
+			b.mu.Unlock()
+			return ErrLocalStopUnverified
+		}
+		generation := e.generation
+		b.mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		live, probeErr := b.unixProviderLive(ctx, id)
+		cancel()
+		if probeErr != nil {
+			return fmt.Errorf("%w: %s", ErrLocalStopUnverified, probeErr)
+		}
+		if live {
+			return ErrLocalStopUnverified
+		}
+		b.mu.Lock()
+		if b.closed {
+			b.mu.Unlock()
+			return ErrClosed
+		}
+		current, err := b.ownedLocked(owner, id)
+		if err != nil {
+			b.mu.Unlock()
+			return err
+		}
+		if current != e || e.generation != generation || e.run != nil || e.launchDone != nil {
+			b.mu.Unlock()
+			return ErrRecoveryConflict
+		}
 	}
 	if ordinaryLocal(e.value) && !e.value.LocalOwnerManaged &&
 		(b.linuxLocalRPC != nil || e.value.LocalStop != nil && e.value.LocalStop.LinuxSelection != "") &&
