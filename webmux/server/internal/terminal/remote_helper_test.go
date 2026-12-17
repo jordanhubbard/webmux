@@ -37,6 +37,8 @@ func TestFailedRecoveryCapabilityWarnsBeforeOrdinarySSHLogin(t *testing.T) {
 	tests := []struct{ name, probe, diagnostic string }{
 		{"missing helper", "exit 127", "remote helper command unavailable (exit 127)"},
 		{"ssh failure", "exit 255", "SSH connection or authentication failed (exit 255)"},
+		{"admission refusal", "echo 'Connection closed by private-host port 22' >&2; exit 255", "SSH connection or authentication failed (exit 255): " + serverClosedBeforeAuthentication},
+		{"authentication refusal", "echo 'private-user@private-host: Permission denied (publickey).' >&2; exit 255", "SSH connection or authentication failed (exit 255): authentication refused"},
 		{"wrong reply", "echo private-stdout", "unexpected capability reply from the remote helper"},
 		{"oversized reply", "awk 'BEGIN { for (i = 0; i < 8192; i++) printf \" \"; print 1 }'", "unexpected capability reply from the remote helper"},
 		{"deadline", "exec sleep 10", "probe exceeded the three-second deadline"},
