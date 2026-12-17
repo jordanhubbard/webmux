@@ -165,3 +165,33 @@ descendant inventory now logs a bounded receipt for any natural exclusion. It
 fails if that receipt names the fixture's own child, which would mean a real
 descendant had an earlier birth. The new test is part of the native repeated
 inventory.
+
+### Unreadable stale links (first candidate run)
+
+The first native run of this candidate,
+[49975806739](https://github.com/jordanhubbard/webmux/actions/runs/49975806739),
+passed both frozen negative controls and AMD64/race 10x. On ARM64 the new
+stale-link test passed eight iterations. Then iteration 9's current-source
+`readable-owner` foreign control refused at `open-descendant-query` with Win32 5
+(the #863 signature). That fixture proves before readiness that its own foreign
+child is query-readable under the same reduced worker token. The denying
+descendant was most likely another Toolhelp "child" of the fixture root that
+denies even `PROCESS_QUERY_LIMITED_INFORMATION`. Without a handle, the
+earlier-birth check could not run.
+
+`NtQuerySystemInformation(SystemProcessInformation)` reports each live
+process's `CreateTime` without opening it. When a descendant's query-rights
+open fails, the scan now reads that PID's creation time from one bounded
+snapshot (1-32 MiB, at most four attempts). It excludes the process only if
+that time precedes the pinned, still-live parent. A process born before the
+parent held its PID throughout the earlier Toolhelp snapshot, so it cannot be a
+descendant. A missing or later birth keeps the original
+`open-descendant-query` refusal.
+
+`TestWindowsCodexUnreadableStaleToolhelpParentDoesNotPoisonOwnedJournal`
+(native foreign-account tag) starts the unreadable foreign fixture first, holding
+a decoy journal. It then starts a later owned tree and injects the foreign
+process into the reduced-privilege worker's Toolhelp map as a child of that
+tree. With handle-free birth disabled, the worker must reproduce
+`open-descendant-query` Win32 5. With it enabled, the worker must return only
+the owned journal and record the exclusion of that exact PID.

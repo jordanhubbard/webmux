@@ -137,6 +137,40 @@ var codexProcessChildren = func() (map[uint32][]uint32, error) {
 	return children, nil
 }
 
+// codexSnapshotBirth reads one process's creation time from a bounded
+// SystemProcessInformation snapshot without opening the process. A live
+// process born before a pinned, still-live parent held its PID throughout the
+// earlier Toolhelp snapshot, so it cannot be that parent's descendant.
+var codexSnapshotBirth = func(pid uint32) (uint64, bool) {
+	size := uint32(1 << 20)
+	for attempt := 0; attempt < 4 && size <= 32<<20; attempt++ {
+		buffer := make([]uint64, size/8)
+		var needed uint32
+		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&buffer[0]), size, &needed)
+		if err == windows.STATUS_INFO_LENGTH_MISMATCH {
+			size = max(size*2, (needed+(1<<16))&^7)
+			continue
+		}
+		if err != nil {
+			return 0, false
+		}
+		data := unsafe.Slice((*byte)(unsafe.Pointer(&buffer[0])), size)
+		entrySize := uint32(unsafe.Sizeof(windows.SYSTEM_PROCESS_INFORMATION{}))
+		for offset := uint32(0); offset <= size-entrySize; {
+			entry := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&data[offset]))
+			if entry.UniqueProcessID == uintptr(pid) {
+				return uint64(entry.CreateTime), entry.CreateTime > 0
+			}
+			if entry.NextEntryOffset == 0 {
+				break
+			}
+			offset += entry.NextEntryOffset
+		}
+		return 0, false
+	}
+	return 0, false
+}
+
 // codexStaleParentExcluded is a test-only receipt hook; production leaves it nil.
 var codexStaleParentExcluded func(*codexEarlierBirth)
 
@@ -458,6 +492,17 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 		// denying PROCESS_DUP_HANDLE; it must not poison the owned scan.
 		probe, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, selected.pid)
 		if err != nil {
+			// A stale Toolhelp child may also deny query rights. Only a
+			// handle-free system snapshot proving it predates the pinned live
+			// parent excludes it; every other open failure still refuses.
+			if i != 0 {
+				if created, ok := codexSnapshotBirth(selected.pid); ok && created < selected.parentCreated {
+					if codexStaleParentExcluded != nil {
+						codexStaleParentExcluded(&codexEarlierBirth{selected.pid, created, selected.parentCreated})
+					}
+					continue
+				}
+			}
 			return nil, codexObservationFailure("open-"+scope+"-query", err)
 		}
 		probeCreated, err := queryCodexProcessBirth(probe, scope, selected.parentCreated, i == 0)

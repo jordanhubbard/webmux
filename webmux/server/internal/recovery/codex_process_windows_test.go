@@ -97,7 +97,9 @@ func TestMain(m *testing.M) {
 			}
 		}
 		// Retain bounded evidence when a stale Toolhelp parent link is excluded.
-		codexStaleParentExcluded = recordCodexBirthRefusal
+		if codexStaleParentExcluded == nil {
+			codexStaleParentExcluded = recordCodexBirthRefusal
+		}
 		trace("started", nil)
 		if err := RunCodexFilesHelper(); err != nil {
 			trace("refused", err)
@@ -655,6 +657,15 @@ func TestWindowsCodexStaleToolhelpParentDoesNotPoisonOwnedJournal(t *testing.T) 
 	var status windows.NTStatus
 	if !errors.As(err, &failure) || failure.operation != "descendant-query-earlier-birth" || errors.As(err, &native) || errors.As(err, &status) {
 		t.Fatalf("stale link did not reproduce the #837 guard signature: %v", err)
+	}
+
+	if created, ok := codexSnapshotBirth(driver); !ok || created == 0 {
+		t.Fatal("system snapshot did not report the driver's creation time")
+	} else if pinned, err := processCreated(windows.CurrentProcess()); err != nil || created != pinned {
+		t.Fatalf("system snapshot birth %d differs from process birth %d (%v)", created, pinned, err)
+	}
+	if _, ok := codexSnapshotBirth(0xfffffffc); ok {
+		t.Fatal("absent PID reported a creation time")
 	}
 
 	snapshot := codexProcessChildren
