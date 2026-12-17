@@ -1310,3 +1310,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Express + ws + node-pty backend
 - launchd/systemd service management
 - Full test suite: unit, integration, and E2E (Playwright)
+- [2026-12-17T01:37:20Z] SSH recovery capability probe now reports the failing SSH phase (incl. sshd MaxStartups/PerSourcePenalties admission refusal) from bounded stderr; silent recovery fallbacks print fixed diagnostics; real-sshd tests (#719) (task:01a27d97, by:Software Engineer/software_engineer)
