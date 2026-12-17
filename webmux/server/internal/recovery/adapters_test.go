@@ -2,6 +2,7 @@ package recovery
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNativeSelectorsNeverGuessLatestOrReplayBypassFlags(t *testing.T) {
@@ -171,9 +173,12 @@ func TestMetadataSignatureIsBoundToThePersistedTerminal(t *testing.T) {
 }
 
 func TestOpenFileProbeExcludesExitedInventoryProcess(t *testing.T) {
-	if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+	if runtime.GOOS == "windows" {
 		t.Skip("tests the Unix lsof observer")
 	}
+	previous := observeOpenFilesWithLsof
+	observeOpenFilesWithLsof = true
+	t.Cleanup(func() { observeOpenFilesWithLsof = previous })
 	dir := t.TempDir()
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WEBMUX_TEST_OBSERVED_PID", strconv.Itoa(os.Getpid()))
@@ -243,12 +248,85 @@ func TestCodexIdentityComesFromTheOwningProcessAndMatchingProject(t *testing.T) 
 	}
 	uuid := "12345678-1234-4123-a123-123456789abc"
 	_ = open("rollout-owned.jsonl", uuid)
-	if id, _ := codexSessionForProcess(os.Getpid(), cwd); id != uuid {
-		t.Fatalf("did not identify open native state: %s", id)
+	var trace processObservation
+	if id, _ := codexSessionForProcessTraced(os.Getpid(), cwd, &trace); id != uuid {
+		t.Fatalf("did not identify open native state: %s (%s)", id, trace)
 	}
+	t.Logf("owned observation: %s", trace)
 	_ = open("rollout-ambiguous.jsonl", "12345678-1234-4123-a123-123456789abd")
-	if id, _ := codexSessionForProcess(os.Getpid(), cwd); id != "" {
-		t.Fatal("guessed between two native conversations")
+	trace = processObservation{}
+	if id, _ := codexSessionForProcessTraced(os.Getpid(), cwd, &trace); id != "" {
+		t.Fatalf("guessed between two native conversations (%s)", trace)
+	}
+	t.Logf("ambiguous observation: %s", trace)
+}
+
+// The macOS observer path runs lsof; qualify it on Linux hosts that have lsof
+// and retain its per-phase evidence for the owned and ambiguous observations.
+func TestCodexIdentityThroughLsofObserver(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("native platforms already use lsof in TestCodexIdentityComesFromTheOwningProcessAndMatchingProject")
+	}
+	if _, err := exec.LookPath("lsof"); err != nil {
+		t.Skip("lsof unavailable")
+	}
+	previous := observeOpenFilesWithLsof
+	observeOpenFilesWithLsof = true
+	t.Cleanup(func() { observeOpenFilesWithLsof = previous })
+	TestCodexIdentityComesFromTheOwningProcessAndMatchingProject(t)
+}
+
+func TestProcessObservationNamesRefusalPhase(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("tests the Unix observers")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	write := func(command, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, command), []byte("#!/bin/sh\n"+body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep := func(string) bool { return true }
+	previous := observeOpenFilesWithLsof
+	t.Cleanup(func() { observeOpenFilesWithLsof = previous })
+	observeOpenFilesWithLsof = true
+
+	write("ps", "exit 3\n")
+	var trace processObservation
+	if files := processTreeOpenFilesTraced(os.Getpid(), keep, func(int, string) {}, &trace); files != nil || trace.Refusal != "partial-inventory" || trace.InventoryError == "" {
+		t.Fatalf("partial inventory not refused with evidence: %v %s", files, trace)
+	}
+
+	write("ps", `i=900000
+while [ "$i" -lt 900040 ]; do printf '%s %s\n' "$i" "$PPID_OBSERVED"; i=$((i+1)); done
+`)
+	t.Setenv("PPID_OBSERVED", strconv.Itoa(os.Getpid()))
+	trace = processObservation{}
+	if files := processTreeOpenFilesTraced(os.Getpid(), keep, nil, &trace); files != nil || trace.Refusal != "process-limit" || trace.Processes != 41 {
+		t.Fatalf("process limit not named: %v %s", files, trace)
+	}
+
+	write("ps", "printf ''\n")
+	write("lsof", "printf 'p1\\nn/a.jsonl\\nn/b.txt\\n'; exit 1\n")
+	trace = processObservation{}
+	files := processTreeOpenFilesTraced(os.Getpid(), func(f string) bool { return strings.HasSuffix(f, ".jsonl") }, nil, &trace)
+	if !reflect.DeepEqual(files, []string{"/a.jsonl"}) || trace.Method != "lsof" || trace.Processes != 1 || trace.Kept != 1 || trace.FilesError == "" || trace.FilesBytes == 0 || trace.Refusal != "" {
+		t.Fatalf("lsof phase evidence missing: %v %s", files, trace)
+	}
+	if text := trace.String(); !strings.Contains(text, "method=lsof") || !strings.Contains(text, "kept=1") {
+		t.Fatalf("trace text omits phase evidence: %s", text)
+	}
+
+	write("lsof", "exec sleep 5\n")
+	trace = processObservation{}
+	if files := processTreeOpenFilesTraced(os.Getpid(), keep, nil, &trace); files != nil || trace.Refusal != "deadline" || trace.Files < time.Second {
+		t.Fatalf("lsof deadline not attributed: %v %s", files, trace)
+	}
+
+	if text := boundedObservationError(errors.New(strings.Repeat("x", 500))); len(text) != 160 {
+		t.Fatalf("observation error not bounded: %d", len(text))
 	}
 }
 
