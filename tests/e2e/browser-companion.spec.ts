@@ -331,9 +331,27 @@ test(`browser companion routes ${scenario} authentication and completes a loopba
       visibility: document.visibilityState,
       active: { tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') },
     })).catch(() => null);
+    // The worker runs one action at a time and only reports its navigation
+    // trace in a reply. A frame request queues behind a still-pending navigate,
+    // so it returns that trace once the worker's 15-second step bound ends.
+    const workerSettlement = initialNavigation.actions.some(record =>
+      record.action === 'navigate' && record.headersAt === undefined && record.failedAt === undefined)
+      ? await (async () => {
+        const startedAt = elapsed();
+        try {
+          const res = await request.post(browserPath, { data: { action: 'frame' }, timeout: 20_000 });
+          const frame = await res.json().catch(() => ({}));
+          return { startedAt, completedAt: elapsed(), status: res.status(), location: location(frame.url),
+            navigationDiagnostics: frame.navigationDiagnostics ?? null };
+        } catch (settleError) {
+          return { startedAt, failedAt: elapsed(), error: String(settleError).split('\n')[0].slice(0, 200) };
+        }
+      })()
+      : null;
     const diagnosticsPath = info.outputPath('browser-input-diagnostics.json');
     writeFileSync(diagnosticsPath, JSON.stringify({
       linkKind, received, pageReady, inputGeometry, geometrySamples, inputReceipts, viewer, replies, initialNavigation,
+      workerSettlement,
     }));
     await info.attach('browser-input-diagnostics', {
       path: diagnosticsPath,
