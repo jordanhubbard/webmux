@@ -28,21 +28,56 @@ var ErrLedgerWriterBusy = errors.New("coordination ledger writer is busy")
 type ledgerDB struct {
 	*bolt.DB
 	writer chan struct{}
+	// released is closed and replaced each time the writer is released, so
+	// waiters observe a release without occupying the writer themselves.
+	mu       sync.Mutex
+	released chan struct{}
+}
+
+func newLedgerDB(db *bolt.DB) *ledgerDB {
+	return &ledgerDB{DB: db, writer: make(chan struct{}, 1), released: make(chan struct{})}
+}
+
+func (db *ledgerDB) release() {
+	db.mu.Lock()
+	<-db.writer
+	close(db.released)
+	db.released = make(chan struct{})
+	db.mu.Unlock()
 }
 
 func (db *ledgerDB) Update(update func(*bolt.Tx) error) error {
 	db.writer <- struct{}{}
-	defer func() { <-db.writer }()
+	defer db.release()
 	return db.DB.Update(update)
 }
 
 func (db *ledgerDB) tryUpdate(update func(*bolt.Tx) error) error {
 	select {
 	case db.writer <- struct{}{}:
-		defer func() { <-db.writer }()
+		defer db.release()
 		return db.DB.Update(update)
 	default:
 		return ErrLedgerWriterBusy
+	}
+}
+
+// waitForRelease returns once no transaction holds the writer. It never
+// reserves the writer: a probing reservation made concurrent waiters report
+// each other as busy to tryUpdate and could livelock scoped views (#722).
+func (db *ledgerDB) waitForRelease(ctx context.Context) error {
+	db.mu.Lock()
+	busy := len(db.writer) == cap(db.writer)
+	released := db.released
+	db.mu.Unlock()
+	if !busy {
+		return ctx.Err()
+	}
+	select {
+	case <-released:
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -53,13 +88,7 @@ func (s *Service) WaitForLedgerWriter(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	select {
-	case db.writer <- struct{}{}:
-		<-db.writer
-		return ctx.Err()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	return db.waitForRelease(ctx)
 }
 
 // Service has one owner per WEBMUX_HOME, like the session broker. All persistent
@@ -99,7 +128,7 @@ func (s *Service) openDatabase() (*ledgerDB, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.db = &ledgerDB{DB: db, writer: make(chan struct{}, 1)}
+	s.db = newLedgerDB(db)
 	return s.db, nil
 }
 func (s *Service) Close() error {

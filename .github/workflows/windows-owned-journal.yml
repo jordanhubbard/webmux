@@ -52,7 +52,7 @@ jobs:
           "OWNED_JOURNAL_RECEIPTS=$root" >> $env:GITHUB_ENV
           @{ source = $source; architecture = $native; goVersion = (go version); repetitions = 10; race = ($env:EXPECTED_ARCH -eq 'amd64'); drives = $drives; freeMemoryKiB = $memory.FreePhysicalMemory } |
             ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$root/source.json"
-          Get-FileHash webmux/server/internal/recovery/codex_process_windows.go, webmux/server/internal/recovery/codex_process_windows_test.go, webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go, webmux/server/internal/recovery/codex_process_foreign_driver_native_windows_test.go -Algorithm SHA256 |
+          Get-FileHash webmux/server/internal/recovery/codex_process_windows.go, webmux/server/internal/recovery/codex_process_windows_test.go, webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go, webmux/server/internal/recovery/codex_process_foreign_driver_native_windows_test.go, webmux/server/internal/recovery/codex_process_stale_native_windows_test.go -Algorithm SHA256 |
             Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$root/source-files.json"
       - name: Create a disposable local permission fixture
         shell: pwsh
@@ -96,7 +96,11 @@ jobs:
             'func codexProcessUser(h windows.Handle) (string, error) { return windowsProcessUser(h) }') |
             Set-Content -Encoding utf8NoBOM $alias
           $aliasPath = Join-Path (Split-Path $fixture) 'driver_negative_alias_windows_test.go'
-          $replacements = @{ $fixture = $old; $aliasPath = $alias }
+          # The stale-link fixture uses current harness helpers; omit it here.
+          $stub = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'driver-stale-link-stub.go'
+          @('package recovery') | Set-Content -Encoding utf8NoBOM $stub
+          $staleFixture = (Resolve-Path 'internal/recovery/codex_process_stale_native_windows_test.go').Path
+          $replacements = @{ $fixture = $old; $aliasPath = $alias; $staleFixture = $stub }
           $overlay = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'driver-negative-overlay.json'
           @{ Replace = $replacements } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
           $test = 'TestWindowsCodexForeignFixturePreservesDriverPrivilege'
@@ -157,6 +161,10 @@ jobs:
             Set-Content -Encoding utf8NoBOM $alias
           $aliasPath = Join-Path (Resolve-Path 'internal/recovery').Path 'permission_negative_alias_windows.go'
           $replacements[$aliasPath] = $alias
+          # The stale-link fixture targets the current scanner; omit it here.
+          $stub = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'permission-stale-link-stub.go'
+          @('package recovery') | Set-Content -Encoding utf8NoBOM $stub
+          $replacements[(Resolve-Path 'internal/recovery/codex_process_stale_native_windows_test.go').Path] = $stub
           $overlay = Join-Path $env:OWNED_JOURNAL_RECEIPTS 'negative-overlay.json'
           @{ Replace = $replacements } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8NoBOM $overlay
           $test = 'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal'
@@ -184,7 +192,9 @@ jobs:
             'TestWindowsCodexInvalidFileHandleFailsClosed',
             'TestCodexObservationErrorPreservesNativeIdentity',
             'TestWindowsCodexVerifiedForeignDescendantDoesNotPoisonOwnedJournal',
-            'TestWindowsCodexForeignFixturePreservesDriverPrivilege'
+            'TestWindowsCodexForeignFixturePreservesDriverPrivilege',
+            'TestWindowsCodexStaleToolhelpParentDoesNotPoisonOwnedJournal',
+            'TestWindowsCodexUnreadableStaleToolhelpParentDoesNotPoisonOwnedJournal'
           )
           $pattern = '^(' + ($tests -join '|') + ')$'
           $arguments = @('test', '-json', '-tags=webmux_native_foreign_process', './internal/recovery', '-run', $pattern, '-count=10', '-failfast', '-timeout=8m')

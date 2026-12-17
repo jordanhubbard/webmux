@@ -46,6 +46,56 @@ Paths below are relative to the repository root.
 | Recover state without replaying the wrong task | Native recovery retains transcripts, process identities, task checkpoints and explicit continuation boundaries. `saved_fields_test.go`, `external_tmux_test.go`, `recovery_test.go` and `task_recovery_test.go` cover quarantine, reviewed attachment and bounded recovery. | History recovery, service restart and actual host-reboot task resurrection are different requirements. Full unfinished-task resurrection remains open in [#895](https://github.com/jordanhubbard/webmux/issues/895); completed tasks must remain idle and uncertain outcomes must not be replayed blindly. |
 | Share canonical execution authority with MAC-connected projects | [The project coordination contract](mac-project-coordination.md) specifies project/task/attempt/worker/session joins and one execution authority per verified project. | Authenticated projection, admission, roadmap/dependency ordering, review and publication still require [#664](https://github.com/jordanhubbard/webmux/issues/664), [#682](https://github.com/jordanhubbard/webmux/issues/682) and [#848](https://github.com/jordanhubbard/webmux/issues/848). Local advisory claims are not a substitute; preserve existing authority holds. |
 
+## Qualification ledger
+
+[`native-orchestration-ledger.json`](native-orchestration-ledger.json) is the
+machine-checked form of the table above. It lists each essential workflow with
+the exact native Go tests that qualify it, and each unsupported requirement with
+its tracking issue, its responsible authority and the refusal or uncertainty
+behavior users see. To produce an exact-source receipt, run:
+
+```bash
+python3 scripts/qualify-native-orchestration.py --output receipt.json
+```
+
+The runner executes every listed test with `-race -count=1` and records the
+source HEAD, whether the tree was clean, the Go version and each test's outcome.
+A skipped, missing or failed test leaves its workflow `not-qualified` and makes
+the command exit non-zero. Gaps are copied into the receipt unchanged.
+
+The receipt records `realAgentAdoption: false`. These are native tests, not
+real-agent runs. `tests/test_native_orchestration_ledger.py` checks that every
+named test exists and that every gap keeps an owner, behavior and tracking.
+Qualified receipts are in
+[`validation/native-orchestration-989-2026-12-16/`](validation/native-orchestration-989-2026-12-16/).
+
+| Workflow ID | Qualified at source by native tests |
+| --- | --- |
+| `session-lifecycle` | Local stop persistence, uncertainty and lifecycle ownership |
+| `owner-scoped-inventory` | Coordination inventory admission |
+| `execution-host-project-binding` | Git identity refusal and remote project expiry/isolation |
+| `task-descriptions-advisory-claims` | Advisory overlap notices, peer expiry, released-claim refusal |
+| `handoff-receipt-states` | Receipt ordering, lost replies and refusals |
+| `heavy-worker-admission` | Fenced reservations and FIFO queue restart/cancellation |
+| `authorized-federation` | Directory authentication and scoped peer denials |
+| `native-agent-tools` | MCP local routes and admission semantics |
+| `bounded-task-recovery` | Checkpoint fencing, no retry of uncertain actions, completed tasks stay idle |
+| `safe-persisted-state` | Default-provider migration and private unknown fields |
+
+| Gap ID | Tracking | Responsible authority | Current behavior |
+| --- | --- | --- | --- |
+| `host-reboot-task-recovery` | #895 | Native recovery on the rebooted host | Restart or surviving tmux is not reported as reboot recovery; uncertain actions are not retried |
+| `mac-authenticated-joins` | #664, #682, #848 | Host-local MAC service / MAC execution authority | Discovery or registration grants nothing; existing holds stay |
+| `handoff-execution-publication` | #989 | Receiver's approval policy and the repository's review policy | Receipts are only message receipts; no dispatcher or dependency scheduler |
+| `decision-review-aggregation` | #989 | Product decision | Unsupported |
+| `full-text-shared-recall` | #989 | Product decision | Unsupported |
+| `semantic-busy-typing-guards` | #989 | Product decision | Unsupported; coordination never types into terminals |
+| `attention-escalation` | #989 | Product decision | Unsupported |
+| `standing-orders` | #989 | Product decision | Unsupported |
+| `normalized-cost-telemetry` | #989 | Product decision | Unsupported |
+| `automatic-completion-propagation` | #989 | Product decision; ordering belongs to MAC (#664) | Unsupported; a completed receipt unblocks nothing |
+| `native-agent-adoption-matrix` | #989 | Each agent's native policy | Prior receipts remain scoped; tool provisioning is not adoption |
+
 ## Other retained product goals
 
 The removed integrations' earlier review also raised automatic completion

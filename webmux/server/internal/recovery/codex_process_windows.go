@@ -112,6 +112,68 @@ func queryCodexProcessBirth(h windows.Handle, scope string, parentCreated uint64
 	return created, nil
 }
 
+// codexProcessChildren maps Toolhelp parent PIDs to their reported children.
+// Toolhelp reports the parent PID recorded at creation, which can name a later
+// process that reused an exited parent's PID; callers must verify creation order.
+var codexProcessChildren = func() (map[uint32][]uint32, error) {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil, codexObservationFailure("process-snapshot", err)
+	}
+	defer windows.CloseHandle(snapshot)
+	children := map[uint32][]uint32{}
+	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	err = windows.Process32First(snapshot, &entry)
+	for count := 0; err == nil; count++ {
+		if count >= 32768 {
+			return nil, errCodexObservation
+		}
+		children[entry.ParentProcessID] = append(children[entry.ParentProcessID], entry.ProcessID)
+		err = windows.Process32Next(snapshot, &entry)
+	}
+	if err != windows.ERROR_NO_MORE_FILES {
+		return nil, codexObservationFailure("process-enumeration", err)
+	}
+	return children, nil
+}
+
+// codexSnapshotBirth reads one process's creation time from a bounded
+// SystemProcessInformation snapshot without opening the process. A live
+// process born before a pinned, still-live parent held its PID throughout the
+// earlier Toolhelp snapshot, so it cannot be that parent's descendant.
+var codexSnapshotBirth = func(pid uint32) (uint64, bool) {
+	size := uint32(1 << 20)
+	for attempt := 0; attempt < 4 && size <= 32<<20; attempt++ {
+		buffer := make([]uint64, size/8)
+		var needed uint32
+		err := windows.NtQuerySystemInformation(windows.SystemProcessInformation, unsafe.Pointer(&buffer[0]), size, &needed)
+		if err == windows.STATUS_INFO_LENGTH_MISMATCH {
+			size = max(size*2, (needed+(1<<16))&^7)
+			continue
+		}
+		if err != nil {
+			return 0, false
+		}
+		data := unsafe.Slice((*byte)(unsafe.Pointer(&buffer[0])), size)
+		entrySize := uint32(unsafe.Sizeof(windows.SYSTEM_PROCESS_INFORMATION{}))
+		for offset := uint32(0); offset <= size-entrySize; {
+			entry := (*windows.SYSTEM_PROCESS_INFORMATION)(unsafe.Pointer(&data[offset]))
+			if entry.UniqueProcessID == uintptr(pid) {
+				return uint64(entry.CreateTime), entry.CreateTime > 0
+			}
+			if entry.NextEntryOffset == 0 {
+				break
+			}
+			offset += entry.NextEntryOffset
+		}
+		return 0, false
+	}
+	return 0, false
+}
+
+// codexStaleParentExcluded is a test-only receipt hook; production leaves it nil.
+var codexStaleParentExcluded func(*codexEarlierBirth)
+
 func (p *codexProcessPin) Close() error { return windows.CloseHandle(p.handle) }
 
 func pinCodexProcess(pid int) (*codexProcessPin, error) {
@@ -391,23 +453,9 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 		return nil, codexObservationFailure("current-process-user", err)
 	}
 	traceCodexObservation(trace, codexWorkerProcessSnapshot)
-	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	children, err := codexProcessChildren()
 	if err != nil {
-		return nil, codexObservationFailure("process-snapshot", err)
-	}
-	defer windows.CloseHandle(snapshot)
-	children := map[uint32][]uint32{}
-	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
-	err = windows.Process32First(snapshot, &entry)
-	for count := 0; err == nil; count++ {
-		if count >= 32768 {
-			return nil, errCodexObservation
-		}
-		children[entry.ParentProcessID] = append(children[entry.ParentProcessID], entry.ProcessID)
-		err = windows.Process32Next(snapshot, &entry)
-	}
-	if err != windows.ERROR_NO_MORE_FILES {
-		return nil, codexObservationFailure("process-enumeration", err)
+		return nil, err
 	}
 	// Parent handles stay pinned until the entire scan finishes. Check creation
 	// order as well, since Toolhelp's parent PID can refer to an exited process.
@@ -444,9 +492,34 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 		// denying PROCESS_DUP_HANDLE; it must not poison the owned scan.
 		probe, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, selected.pid)
 		if err != nil {
+			// A stale Toolhelp child may also deny query rights. Only a
+			// handle-free system snapshot proving it predates the pinned live
+			// parent excludes it; every other open failure still refuses.
+			if i != 0 {
+				if created, ok := codexSnapshotBirth(selected.pid); ok && created < selected.parentCreated {
+					if codexStaleParentExcluded != nil {
+						codexStaleParentExcluded(&codexEarlierBirth{selected.pid, created, selected.parentCreated})
+					}
+					continue
+				}
+			}
 			return nil, codexObservationFailure("open-"+scope+"-query", err)
 		}
 		probeCreated, err := queryCodexProcessBirth(probe, scope, selected.parentCreated, i == 0)
+		var earlier *codexEarlierBirth
+		if err != nil && i != 0 && errors.As(err, &earlier) {
+			// Toolhelp's parent PID is never revalidated: after the pinned
+			// parent's PID was reused, an exited former holder's surviving
+			// children still name it (#837). A process born before the pinned,
+			// still-live parent cannot be its descendant. Exclude that process
+			// and its subtree without opening further rights or reading its
+			// handles. The root keeps its exact creation identity check.
+			windows.CloseHandle(probe)
+			if codexStaleParentExcluded != nil {
+				codexStaleParentExcluded(earlier)
+			}
+			continue
+		}
 		if err != nil {
 			windows.CloseHandle(probe)
 			return nil, err

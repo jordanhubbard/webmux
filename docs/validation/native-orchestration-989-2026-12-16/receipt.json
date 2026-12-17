@@ -1,0 +1,455 @@
+{
+  "tracking": "https://github.com/jordanhubbard/webmux/issues/989",
+  "observedUTC": "2026-12-17T00:46:32.904532+00:00",
+  "sourceHead": "188e140d99afb05ad762b0248f058b29f2f7018a",
+  "sourceClean": true,
+  "goVersion": "go version go1.27.5 linux/amd64",
+  "platform": "linux",
+  "race": true,
+  "runs": [
+    {
+      "command": "go test -count=1 -json -run ^(TestCoordinationDefaultMigrationAndValidation)$ -race ./internal/config",
+      "exitCode": 0
+    },
+    {
+      "command": "go test -count=1 -json -run ^(TestClaimsNotifyOverlapWithoutPretendingToLockFiles|TestHandoffReceiptsAndLostResponseRetries|TestNativeTaskRestartPreservesOriginalTaskAndInvalidatesLease|TestPeerClaimClockOffsetsExpiryAndIncompleteContext|TestPeerClaimSummaryPermissionDoesNotSendAndForeignProjectsDoNotConflict|TestPeerOverlapReleasedClaimsRefuseDelivery|TestRemoteMessageLostReplyReopenAndExplicitReceipts|TestRemoteMessageRefusalsAndHistoryBoundary|TestRepositoryIdentityRefusesUnverifiedOrAmbiguousSources|TestSharedReservationSourceScopeAndFrozenDenials|TestUnknownProjectAndInvalidPathsFailClosed|TestWorkerQueueCancellationExpiryAndRestart|TestWorkerQueueConcurrentFIFOAndNoLegacyBarging|TestWorkerQueueRemoteAndLocalShareFIFOAuthority|TestWorkerReservationsAreExclusiveFencedAndIdempotent)$ -race ./internal/coordination",
+      "exitCode": 0
+    },
+    {
+      "command": "go test -count=1 -json -run ^(TestMCPGuidanceToolsAndAdmissionSemantics|TestMCPLocalWorkToolsUseOnlyLocalRoutes)$ -race ./internal/coordinationmcp",
+      "exitCode": 0
+    },
+    {
+      "command": "go test -count=1 -json -run ^(TestCoordinationInventoryKeepsNativeSessionsAndRejectsUnsupportedProviders|TestFederationDirectoryAuthenticationAndIsolation|TestRemoteCoordinationProjectExpiresAndDoesNotCrossSessionAccountOrDestination|TestRemoteCoordinationRepositoryHasNoControllerFilesystemFallback)$ -race ./internal/httpapi",
+      "exitCode": 0
+    },
+    {
+      "command": "go test -count=1 -json -run ^(TestAutomaticRecoveryIsOptInAndDoesNotRetryAnUncertainAction|TestCleanExitWithCompletedTaskDoesNotAutoResume|TestExternalTmuxApprovalIsOwnerRouteScopeAndPublicationBound|TestLocalStopPersistsBeforeDispatchAndDuplicatesOnlyInspect|TestLocalStopRejectsOtherLifecycleOwnersAndPrivateMetadata|TestLocalStopUncertaintySurvivesReconstructionWithoutLaunching|TestTaskCheckpointFencesAutomaticRecovery|TestUnauthenticatedSnapshotCannotReusePreviousUnfinishedTask|TestUnknownSavedFieldsStayPrivateAndCannotBecomeOrdinaryLaunches)$ -race ./internal/session",
+      "exitCode": 0
+    }
+  ],
+  "passed": true,
+  "workflows": [
+    {
+      "id": "session-lifecycle",
+      "goal": "Start, view, reconnect and close an interactive coding session",
+      "tests": [
+        {
+          "package": "./internal/session",
+          "file": "internal/session/local_lifecycle_test.go",
+          "name": "TestLocalStopPersistsBeforeDispatchAndDuplicatesOnlyInspect",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/session",
+          "file": "internal/session/local_lifecycle_test.go",
+          "name": "TestLocalStopUncertaintySurvivesReconstructionWithoutLaunching",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/session",
+          "file": "internal/session/local_lifecycle_test.go",
+          "name": "TestLocalStopRejectsOtherLifecycleOwnersAndPrivateMetadata",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "Native PTY/tmux lifecycle on the test host. A reattached viewer does not start or resume a coding task.",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "owner-scoped-inventory",
+      "goal": "Show sessions and projects without a separate dashboard",
+      "tests": [
+        {
+          "package": "./internal/httpapi",
+          "file": "internal/httpapi/coordination_inventory_test.go",
+          "name": "TestCoordinationInventoryKeepsNativeSessionsAndRejectsUnsupportedProviders",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "Owner-scoped Coordination inventory. Saved labels are presentation, not verified project authority.",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "execution-host-project-binding",
+      "goal": "Establish which execution host/project an agent belongs to",
+      "tests": [
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/repository_test.go",
+          "name": "TestRepositoryIdentityRefusesUnverifiedOrAmbiguousSources",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/coordination_test.go",
+          "name": "TestUnknownProjectAndInvalidPathsFailClosed",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/httpapi",
+          "file": "internal/httpapi/session_coordination_remote_test.go",
+          "name": "TestRemoteCoordinationRepositoryHasNoControllerFilesystemFallback",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/httpapi",
+          "file": "internal/httpapi/session_coordination_remote_test.go",
+          "name": "TestRemoteCoordinationProjectExpiresAndDoesNotCrossSessionAccountOrDestination",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "Git-verified repository identity and authenticated execution-host context. Discovery and display names do not authorize work.",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "task-descriptions-advisory-claims",
+      "goal": "Describe current work and detect duplicate edits",
+      "tests": [
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/coordination_test.go",
+          "name": "TestClaimsNotifyOverlapWithoutPretendingToLockFiles",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/peer_claims_test.go",
+          "name": "TestPeerClaimClockOffsetsExpiryAndIncompleteContext",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/peer_claims_test.go",
+          "name": "TestPeerOverlapReleasedClaimsRefuseDelivery",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "Advisory claims only: no file locks, dependency enforcement or execution admission.",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "handoff-receipt-states",
+      "goal": "Exchange messages and hand work to another session with explicit receipt states",
+      "tests": [
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/coordination_test.go",
+          "name": "TestHandoffReceiptsAndLostResponseRetries",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/remote_test.go",
+          "name": "TestRemoteMessageLostReplyReopenAndExplicitReceipts",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/remote_test.go",
+          "name": "TestRemoteMessageRefusalsAndHistoryBoundary",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "Delivered/acknowledged/completed are message receipt states. They are not accepted task execution, review or publication (see gap handoff-execution-publication).",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "heavy-worker-admission",
+      "goal": "Avoid concurrent heavy jobs and admit waiting participants in FIFO order",
+      "tests": [
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/coordination_test.go",
+          "name": "TestWorkerReservationsAreExclusiveFencedAndIdempotent",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/worker_queue_test.go",
+          "name": "TestWorkerQueueConcurrentFIFOAndNoLegacyBarging",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/worker_queue_test.go",
+          "name": "TestWorkerQueueCancellationExpiryAndRestart",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/worker_queue_test.go",
+          "name": "TestWorkerQueueRemoteAndLocalShareFIFOAuthority",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "One heavy-worker slot per node. A ticket does not launch a job and is not a dependency or priority scheduler.",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "authorized-federation",
+      "goal": "Coordinate across fleet members through explicit grants",
+      "tests": [
+        {
+          "package": "./internal/httpapi",
+          "file": "internal/httpapi/federation_test.go",
+          "name": "TestFederationDirectoryAuthenticationAndIsolation",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/shared_reservations_test.go",
+          "name": "TestSharedReservationSourceScopeAndFrozenDenials",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/peer_claims_test.go",
+          "name": "TestPeerClaimSummaryPermissionDoesNotSendAndForeignProjectsDoNotConflict",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "Explicit HTTPS federation grants. Discovery alone grants nothing; unreachable peers yield incomplete context.",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "native-agent-tools",
+      "goal": "Let native agents use session-scoped coordination tools without another manager",
+      "tests": [
+        {
+          "package": "./internal/coordinationmcp",
+          "file": "internal/coordinationmcp/server_test.go",
+          "name": "TestMCPLocalWorkToolsUseOnlyLocalRoutes",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordinationmcp",
+          "file": "internal/coordinationmcp/server_test.go",
+          "name": "TestMCPGuidanceToolsAndAdmissionSemantics",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "Tool provisioning and admission semantics only. Real-agent adoption across agents/policies/platforms is gap native-agent-adoption-matrix.",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "bounded-task-recovery",
+      "goal": "Recover state without replaying the wrong task",
+      "tests": [
+        {
+          "package": "./internal/session",
+          "file": "internal/session/task_recovery_test.go",
+          "name": "TestTaskCheckpointFencesAutomaticRecovery",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/session",
+          "file": "internal/session/task_recovery_test.go",
+          "name": "TestUnauthenticatedSnapshotCannotReusePreviousUnfinishedTask",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/session",
+          "file": "internal/session/recovery_control_test.go",
+          "name": "TestAutomaticRecoveryIsOptInAndDoesNotRetryAnUncertainAction",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/session",
+          "file": "internal/session/lifetime_test.go",
+          "name": "TestCleanExitWithCompletedTaskDoesNotAutoResume",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/coordination",
+          "file": "internal/coordination/tasks_restart_test.go",
+          "name": "TestNativeTaskRestartPreservesOriginalTaskAndInvalidatesLease",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "Service/controller restart and checkpoint fencing. Real host-reboot resurrection is gap host-reboot-task-recovery.",
+      "status": "qualified-at-source"
+    },
+    {
+      "id": "safe-persisted-state",
+      "goal": "Upgrade old saved state without turning unknown attachments into launches",
+      "tests": [
+        {
+          "package": "./internal/config",
+          "file": "internal/config/config_test.go",
+          "name": "TestCoordinationDefaultMigrationAndValidation",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/session",
+          "file": "internal/session/saved_fields_test.go",
+          "name": "TestUnknownSavedFieldsStayPrivateAndCannotBecomeOrdinaryLaunches",
+          "outcome": "pass"
+        },
+        {
+          "package": "./internal/session",
+          "file": "internal/session/external_tmux_test.go",
+          "name": "TestExternalTmuxApprovalIsOwnerRouteScopeAndPublicationBound",
+          "outcome": "pass"
+        }
+      ],
+      "scope": "WebMux is the sole launch provider; unknown fields stay private and ineligible for ordinary launch.",
+      "status": "qualified-at-source"
+    }
+  ],
+  "openGaps": [
+    {
+      "id": "host-reboot-task-recovery",
+      "requirement": "Automatic unfinished-task recovery after a real host reboot, completed-task idleness, no duplicate continuation and explicit uncertain outcomes",
+      "tracking": [
+        "#895"
+      ],
+      "authority": "WebMux native recovery (internal/session, internal/recovery) on the rebooted execution host",
+      "behavior": "Saved history or surviving tmux after a service restart is not reported as reboot recovery. Uncertain actions are not retried and completed tasks stay idle.",
+      "controls": [
+        {
+          "file": "internal/session/recovery_control_test.go",
+          "name": "TestAutomaticRecoveryIsOptInAndDoesNotRetryAnUncertainAction"
+        },
+        {
+          "file": "internal/recovery/windows_reboot_checkpoint_test.go",
+          "name": "TestWindowsRebootCheckpointRequiresOriginalBindingAndNewBoot"
+        }
+      ],
+      "openAcceptance": "Physical or VM reboot of a host running an unfinished native agent task, with exact-source receipt"
+    },
+    {
+      "id": "mac-authenticated-joins",
+      "requirement": "Authenticated project/task/worker/session joins and scoped read authorization with MAC-connected projects",
+      "tracking": [
+        "#664",
+        "#682",
+        "#848"
+      ],
+      "authority": "The host-local MAC service and MAC execution authority (docs/mac-project-coordination.md); WebMux must not become a competing authority",
+      "behavior": "Discovery, a healthy endpoint or registration alone grants nothing. The existing caller-identity, enrollment and dispatch holds stay in place.",
+      "controls": [
+        {
+          "file": "internal/macbridge/bridge_test.go",
+          "name": "TestEvaluateDistinguishesReaderAuthorizationFromDiscovery"
+        },
+        {
+          "file": "internal/maccoord/session_test.go",
+          "name": "TestSessionIdentityRefusesForeignAndMalformedInventory"
+        }
+      ],
+      "openAcceptance": "Native fleet acceptance through the host-local MAC service (#992) with authenticated joins"
+    },
+    {
+      "id": "handoff-execution-publication",
+      "requirement": "Distinguish durable handoff acknowledgment/completion from accepted task execution and policy-reviewed publication",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "The receiving agent's native approval policy and the repository's review/publication policy",
+      "behavior": "Receipt states are reported only as message receipts. The advisory ledger claims no automatic task dispatcher or roadmap dependency scheduler.",
+      "controls": [
+        {
+          "file": "internal/coordination/coordination_test.go",
+          "name": "TestHandoffReceiptsAndLostResponseRetries"
+        }
+      ],
+      "openAcceptance": "End-to-end record that links an admitted handoff to an accepted execution and a reviewed publication"
+    },
+    {
+      "id": "decision-review-aggregation",
+      "requirement": "Shared decision/review aggregation",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "Product decision (maintainer) before any implementation",
+      "behavior": "Unsupported. Existing transcripts and receipts are not advertised as an aggregated decision/review record.",
+      "controls": [],
+      "openAcceptance": "Product decision, then implementation and acceptance"
+    },
+    {
+      "id": "full-text-shared-recall",
+      "requirement": "Full-text shared recall across sessions",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "Product decision (maintainer) before any implementation",
+      "behavior": "Unsupported. Per-session logs are not advertised as shared recall.",
+      "controls": [],
+      "openAcceptance": "Product decision, then implementation and acceptance"
+    },
+    {
+      "id": "semantic-busy-typing-guards",
+      "requirement": "Semantic busy/typing guards before delivering input",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "Product decision (maintainer) before any implementation",
+      "behavior": "Unsupported. Coordination never types messages into terminal input, so there is no guard to bypass; presence is not a busy signal.",
+      "controls": [],
+      "openAcceptance": "Product decision, then implementation and acceptance"
+    },
+    {
+      "id": "attention-escalation",
+      "requirement": "Attention queue and escalation",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "Product decision (maintainer) before any implementation",
+      "behavior": "Unsupported. Inbox unread state is not advertised as escalation.",
+      "controls": [],
+      "openAcceptance": "Product decision, then implementation and acceptance"
+    },
+    {
+      "id": "standing-orders",
+      "requirement": "Standing orders for agents",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "Product decision (maintainer) before any implementation",
+      "behavior": "Unsupported. Guidance text from 'webmux coordinate guide' is not a standing order.",
+      "controls": [],
+      "openAcceptance": "Product decision, then implementation and acceptance"
+    },
+    {
+      "id": "normalized-cost-telemetry",
+      "requirement": "Normalized cost telemetry",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "Product decision (maintainer) before any implementation",
+      "behavior": "Unsupported. No billing or normalized cost data is reported.",
+      "controls": [],
+      "openAcceptance": "Product decision, then implementation and acceptance"
+    },
+    {
+      "id": "automatic-completion-propagation",
+      "requirement": "Automatic handoff/dependency completion propagation",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "Product decision (maintainer); roadmap ordering belongs to the MAC execution authority (#664)",
+      "behavior": "Unsupported. A completed receipt or released claim does not complete or unblock any other task.",
+      "controls": [],
+      "openAcceptance": "Product decision, then implementation and acceptance"
+    },
+    {
+      "id": "native-agent-adoption-matrix",
+      "requirement": "Actual native-agent adoption and end-to-end workflow qualification across supported agents, policies, SSH/managed sessions, reconnect/discovery and platforms",
+      "tracking": [
+        "#989"
+      ],
+      "authority": "Each agent's native approval/sandbox policy; WebMux only provisions scoped tools",
+      "behavior": "Prior topology receipts stay scoped to their exact source, agent version and host. Tool provisioning is not reported as adoption, and native approval policy is never bypassed.",
+      "controls": [
+        {
+          "file": "internal/coordinationmcp/server_test.go",
+          "name": "TestMCPGuidanceToolsAndAdmissionSemantics"
+        }
+      ],
+      "openAcceptance": "Per-agent, per-platform real-agent receipts at an exact source"
+    }
+  ],
+  "realAgentAdoption": false,
+  "retiredLauncherUsed": false
+}

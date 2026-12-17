@@ -119,26 +119,40 @@ func probeRemoteRecovery(args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, "ssh", args...)
-	// Leave stderr connected to the null device. An exec-managed copy pipe
-	// could make Wait depend on a descendant that inherited stderr.
+	// Use private pipes rather than exec-managed copies: a descendant that
+	// inherited either descriptor must not make Wait outlive the deadline.
 	output, writer, err := sshProbePipe()
 	if err != nil {
 		return errors.New("could not run the local SSH client")
 	}
-	// A wrapper's child can keep stdout open even after the SSH process exits.
-	deadline, _ := ctx.Deadline()
-	if err := output.SetReadDeadline(deadline); err != nil {
+	diagnostics, diagnosticWriter, err := sshProbePipe()
+	if err != nil {
 		_ = writer.Close()
 		_ = output.Close()
 		return errors.New("could not run the local SSH client")
 	}
-	command.Stdout = writer
-	err = command.Start()
-	_ = writer.Close()
-	if err != nil {
-		_ = output.Close()
+	// A wrapper's child can keep stdout open even after the SSH process exits.
+	deadline, _ := ctx.Deadline()
+	if output.SetReadDeadline(deadline) != nil || diagnostics.SetReadDeadline(deadline) != nil {
+		_, _, _, _ = writer.Close(), output.Close(), diagnosticWriter.Close(), diagnostics.Close()
 		return errors.New("could not run the local SSH client")
 	}
+	command.Stdout, command.Stderr = writer, diagnosticWriter
+	err = command.Start()
+	_, _ = writer.Close(), diagnosticWriter.Close()
+	if err != nil {
+		_, _ = output.Close(), diagnostics.Close()
+		return errors.New("could not run the local SSH client")
+	}
+	// SSH's own stderr identifies the failing phase. Retain only a bounded
+	// prefix and never surface it; classification maps it to fixed text.
+	stderr := make(chan []byte, 1)
+	go func() {
+		data, _ := io.ReadAll(io.LimitReader(diagnostics, sshDiagnosticLimit))
+		_, _ = io.Copy(io.Discard, diagnostics)
+		stderr <- data
+	}()
+	defer diagnostics.Close()
 	reply, readErr := io.ReadAll(io.LimitReader(output, replyLimit+1))
 	_ = output.Close()
 	if len(reply) > replyLimit {
@@ -166,10 +180,51 @@ func probeRemoteRecovery(args []string) error {
 	case 127:
 		return errors.New("remote helper command unavailable (exit 127)")
 	case 255:
+		// SSH has exited; its stderr ends now unless a descendant (for example
+		// a ProxyCommand) still holds it, in which case the deadline applies.
+		if phase := sshFailurePhase(<-stderr); phase != "" {
+			return errors.New("SSH connection or authentication failed (exit 255): " + phase)
+		}
 		return errors.New("SSH connection or authentication failed (exit 255)")
 	default:
 		return fmt.Errorf("SSH probe failed (exit %d)", exit.ExitCode())
 	}
+}
+
+const (
+	sshDiagnosticLimit               = 8 << 10
+	serverClosedBeforeAuthentication = "server closed the connection before authentication (sshd MaxStartups or PerSourcePenalties admission refusal)"
+)
+
+// sshFailurePhase maps OpenSSH client diagnostics to the first failing
+// connection phase. Raw stderr can include private configuration, host names
+// or remote output, so only these fixed descriptions are ever reported.
+func sshFailurePhase(stderr []byte) string {
+	text := string(stderr)
+	phases := []struct{ marker, phase string }{
+		{"Could not resolve hostname", "host name lookup failed"},
+		{"Connection refused", "TCP connection refused"},
+		{"Connection timed out", "TCP connection timed out"},
+		{"Operation timed out", "TCP connection timed out"},
+		{"No route to host", "network unreachable"},
+		{"Network is unreachable", "network unreachable"},
+		{"Host key verification failed", "host key verification failed"},
+		{"Permission denied", "authentication refused"},
+		{"Too many authentication failures", "authentication refused"},
+		{"Timeout, server", "server stopped responding to keepalives"},
+		// sshd closes before its banner, with no other client diagnostic,
+		// when MaxStartups or (OpenSSH 9.8+) PerSourcePenalties refuses this
+		// source. A closed established session reads "Connection to ...".
+		{"kex_exchange_identification", serverClosedBeforeAuthentication},
+		{"Connection closed by", serverClosedBeforeAuthentication},
+		{"Connection reset by", serverClosedBeforeAuthentication},
+	}
+	for _, candidate := range phases {
+		if strings.Contains(text, candidate.marker) {
+			return candidate.phase
+		}
+	}
+	return ""
 }
 
 func prepareRemoteRecovery(value *browserConnect) bool {
@@ -179,6 +234,7 @@ func prepareRemoteRecovery(value *browserConnect) bool {
 	}
 	args, err := recoverySSHArgs(value.Request, value.ControlPath)
 	if err != nil {
+		fmt.Fprintln(os.Stderr, "[WebMux] SSH recovery setup:", err)
 		return false
 	}
 	if value.KeyPath != "" {
@@ -205,6 +261,7 @@ func prepareRemoteRecovery(value *browserConnect) bool {
 	}
 	seed, err := recoveryLaunchEvidence()
 	if err != nil {
+		fmt.Fprintln(os.Stderr, "[WebMux] SSH recovery setup:", err)
 		return false
 	}
 	recording := false
