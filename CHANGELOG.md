@@ -1310,3 +1310,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - Express + ws + node-pty backend
 - launchd/systemd service management
 - Full test suite: unit, integration, and E2E (Playwright)
+- [2026-12-17T14:02:21Z] Correct vteam.project.json: deployment sources point at packaging.yml, drop release-prep 'make release' from build commands, add linux/arm64 and windows/arm64 workers (PR #1576) (task:01a27dd7, by:Software Engineer/software_engineer)

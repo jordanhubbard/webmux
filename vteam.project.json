@@ -5,9 +5,8 @@
     "make"
   ],
   "build_commands": [
-    "make package",
-    "make release",
-    "make build"
+    "make build",
+    "make package"
   ],
   "test_commands": [
     "make test"
@@ -27,15 +26,7 @@
       "platforms": [
         "macos"
       ],
-      "source": ".github/workflows/claude-managed-windows-diagnostic.yml"
-    },
-    {
-      "kind": "dmg_macos",
-      "label": "Apple / macOS Package \u0026 Signing",
-      "platforms": [
-        "macos"
-      ],
-      "source": ".github/workflows/macos-helper-diagnostics.yml"
+      "source": ".github/workflows/packaging.yml"
     },
     {
       "kind": "msi_windows",
@@ -70,6 +61,20 @@
       ]
     },
     {
+      "os": "linux",
+      "arch": "arm64",
+      "required_tools": [
+        "make"
+      ],
+      "artifacts": [
+        "deb"
+      ],
+      "sources": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/packaging.yml"
+      ]
+    },
+    {
       "os": "windows",
       "arch": "amd64",
       "artifacts": [
@@ -89,6 +94,18 @@
       ]
     },
     {
+      "os": "windows",
+      "arch": "arm64",
+      "artifacts": [
+        "msi/msix"
+      ],
+      "sources": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/packaging.yml",
+        ".github/workflows/windows-arm-native.yml"
+      ]
+    },
+    {
       "os": "macos",
       "arch": "arm64",
       "artifacts": [
@@ -96,8 +113,6 @@
       ],
       "sources": [
         ".github/workflows/ci.yml",
-        ".github/workflows/claude-managed-windows-diagnostic.yml",
-        ".github/workflows/macos-helper-diagnostics.yml",
         ".github/workflows/packaging.yml"
       ]
     }
