@@ -28,6 +28,10 @@ func codexMeta(file, cwd string) (string, bool) {
 		userHome, _ := os.UserHomeDir()
 		home = filepath.Join(userHome, ".codex")
 	}
+	return codexMetaIn(home, file, cwd)
+}
+
+func codexMetaIn(home, file, cwd string) (string, bool) {
 	root, err := filepath.EvalSymlinks(filepath.Join(home, "sessions"))
 	if err != nil {
 		return "", false

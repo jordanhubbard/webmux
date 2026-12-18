@@ -100,6 +100,82 @@ func TestDiscardUnpublishedReviewRetainsUncertainStop(t *testing.T) {
 	}
 }
 
+func TestVerifyDiscardedNativeReview(t *testing.T) {
+	s, _, binding, _ := supervisorFixture(t)
+	key := strings.Repeat("a", 32)
+	s.reviewDiscardSHA = digest([]byte(key))
+	s.state.InputProxy = true
+	owner := bindReviewLifetime(t, s)
+	binary := strings.Repeat("a", 64)
+	spec := executiondomain.Spec{Command: []string{"/bin/codex", "app-server", "--listen", "unix://" + filepath.Join(s.directory, "native.sock")}, Dir: s.directory}
+	config := launch{Contract: Contract, ID: s.state.ID, SHA256: binary, Spec: spec, Token: strings.Repeat("b", 64), InputSocket: "/tmp/native.sock", ReviewDiscardSHA: s.reviewDiscardSHA}
+	raw, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := exclusive(s.directory, "launch.json", raw); err != nil {
+		t.Fatal(err)
+	}
+	state, err := s.discardReview(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeState(s.directory, state); err != nil {
+		t.Fatal(err)
+	}
+	verify := func() (Ticket, error) { return VerifyDiscardedNativeReview(s.directory, spec, binary) }
+	if _, err := verify(); !errors.Is(err, ErrRetained) {
+		t.Fatal("a held controller lock qualified", err)
+	}
+	if err := owner.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if proof, err := verify(); err != nil || proof.ID != config.ID {
+		t.Fatal("could not read exact discarded launch after controller exit", proof, err)
+	}
+	if _, err := VerifyDiscardedNativeReview(s.directory, spec, strings.Repeat("c", 64)); !errors.Is(err, ErrRetained) {
+		t.Fatal("a different binary qualified", err)
+	}
+	for name, change := range map[string]func(*State){
+		"pending":       func(s *State) { s.Phase = "review-discard-pending" },
+		"uncertain":     func(s *State) { s.Phase = "review-discard-uncertain" },
+		"wrong ticket":  func(s *State) { s.ID = strings.Repeat("f", 32) },
+		"wrong domain":  func(s *State) { s.Receipt.Source.Inode++ },
+		"empty receipt": func(s *State) { s.Receipt = nil },
+		"unverified":    func(s *State) { s.Receipt.Verification = "pid-missing" },
+		"handoff":       func(s *State) { s.Binding = &binding.Binding },
+		"fenced":        func(s *State) { s.InputFenced = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			changed, receipt := state, *state.Receipt
+			changed.Receipt = &receipt
+			change(&changed)
+			if err := writeState(s.directory, changed); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := verify(); !errors.Is(err, ErrRetained) {
+				t.Fatal("an invalid stop qualified", err)
+			}
+		})
+	}
+	if err := writeState(s.directory, state); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(s.directory, reviewLifetimeFile)
+	if err := os.WriteFile(marker, []byte{1}, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verify(); !errors.Is(err, ErrRetained) {
+		t.Fatal("publication qualified despite an otherwise valid discard", err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verify(); !errors.Is(err, ErrRetained) {
+		t.Fatal("missing publication marker was treated as empty", err)
+	}
+}
+
 func bindReviewLifetime(t *testing.T, s *supervisor) *ReviewLifetime {
 	t.Helper()
 	lifetime, err := HoldReviewLifetime(s.directory)

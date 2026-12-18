@@ -12,7 +12,7 @@ var ErrManagedAttachment = errors.New("Managed coding jobs must reconnect throug
 // arguments are server-derived and use only the supervisor input socket. The
 // guard is consumed by this launch; saved argv never authorizes restoration.
 func (b *Broker) EnsureManagedAttachment(owner, thread, binding string, argv []string, directory string, guard func() error) (Session, error) {
-	return b.ensureManagedAttachment(owner, thread, binding, nil, argv, directory, guard)
+	return b.ensureManagedAttachment(owner, "", thread, binding, nil, argv, directory, guard)
 }
 
 // RebindManagedAttachment reuses a disconnected viewer only after the caller
@@ -21,10 +21,19 @@ func (b *Broker) RebindManagedAttachment(owner, thread, binding string, previous
 	if len(previous) == 0 || slices.Contains(previous, "") || slices.Contains(previous, binding) {
 		return Session{}, ErrManagedAttachment
 	}
-	return b.ensureManagedAttachment(owner, thread, binding, previous, argv, directory, guard)
+	return b.ensureManagedAttachment(owner, "", thread, binding, previous, argv, directory, guard)
 }
 
-func (b *Broker) ensureManagedAttachment(owner, thread, binding string, previous []string, argv []string, directory string, guard func() error) (Session, error) {
+// RecoverManagedAttachment can rebind only the requested pane. Deletion or
+// substitution while the caller checks native ownership never creates a pane.
+func (b *Broker) RecoverManagedAttachment(owner, pane, thread, binding string, previous []string, argv []string, directory string, guard func() error) (Session, error) {
+	if pane == "" || slices.Contains(previous, "") || slices.Contains(previous, binding) {
+		return Session{}, ErrManagedAttachment
+	}
+	return b.ensureManagedAttachment(owner, pane, thread, binding, previous, argv, directory, guard)
+}
+
+func (b *Broker) ensureManagedAttachment(owner, pane, thread, binding string, previous []string, argv []string, directory string, guard func() error) (Session, error) {
 	if owner == "" || thread == "" || binding == "" || len(argv) < 2 || !filepath.IsAbs(argv[0]) || !filepath.IsAbs(directory) || guard == nil {
 		return Session{}, ErrManagedAttachment
 	}
@@ -51,6 +60,10 @@ func (b *Broker) ensureManagedAttachment(owner, thread, binding string, previous
 			}
 			selected = e
 		}
+	}
+	if pane != "" && (selected == nil || selected.value.ID != pane) {
+		b.mu.Unlock()
+		return Session{}, ErrManagedAttachment
 	}
 	if rebind {
 		original := selected.value

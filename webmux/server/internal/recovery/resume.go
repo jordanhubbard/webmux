@@ -227,11 +227,21 @@ func codexStateFile(id, cwd, recorded string) string {
 		userHome, _ := os.UserHomeDir()
 		home = filepath.Join(userHome, ".codex")
 	}
+	return codexStateFileIn(context.Background(), home, id, cwd)
+}
+
+// ManagedCodexJournalAvailable is a preflight only; the managed worker must
+// still verify the native thread and idle boundary before publication.
+func ManagedCodexJournalAvailable(ctx context.Context, home, id, cwd string) bool {
+	return filepath.IsAbs(home) && ValidNativeID("codex", id) && codexStateFileIn(ctx, home, id, cwd) != ""
+}
+
+func codexStateFileIn(ctx context.Context, home, id, cwd string) string {
 	matched := ""
 	visited := 0
 	_ = filepath.WalkDir(filepath.Join(home, "sessions"), func(path string, entry os.DirEntry, err error) error {
 		visited++
-		if visited > 10000 {
+		if visited > 10000 || ctx.Err() != nil {
 			return filepath.SkipAll
 		}
 		if err != nil {
@@ -243,8 +253,8 @@ func codexStateFile(id, cwd, recorded string) string {
 			}
 			return nil
 		}
-		if !entry.IsDir() && strings.Contains(entry.Name(), id) {
-			if found, ok := codexMeta(path, cwd); ok && found == id {
+		if entry.Type().IsRegular() && strings.Contains(entry.Name(), id) {
+			if found, ok := codexMetaIn(home, path, cwd); ok && found == id {
 				matched, _ = filepath.Abs(path)
 				return filepath.SkipAll
 			}

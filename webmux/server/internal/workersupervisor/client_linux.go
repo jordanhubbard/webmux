@@ -411,11 +411,19 @@ func Lookup(directory string, spec executiondomain.Spec, executable string) (Tic
 		return Ticket{}, err
 	}
 	defer root.Close()
-	var retained launch
-	if readPrivate(root, "launch.json", &retained) != nil || retained.Contract != Contract || !hexadecimal(retained.ID, 16) || !hexadecimal(retained.Token, 32) || retained.SHA256 != executable || !reflect.DeepEqual(retained.Spec, spec) {
-		return Ticket{}, ErrRetained
+	retained, err := readRetainedLaunch(root, spec, executable)
+	if err != nil {
+		return Ticket{}, err
 	}
 	return Ticket{ID: retained.ID, Directory: directory}, nil
+}
+
+func readRetainedLaunch(root *os.Root, spec executiondomain.Spec, executable string) (launch, error) {
+	var retained launch
+	if readPrivate(root, "launch.json", &retained) != nil || retained.Contract != Contract || !hexadecimal(retained.ID, 16) || !hexadecimal(retained.Token, 32) || retained.SHA256 != executable || !reflect.DeepEqual(retained.Spec, spec) {
+		return launch{}, ErrRetained
+	}
+	return retained, nil
 }
 
 // PreviousBoot verifies the retained exact launch and supervisor identity. A

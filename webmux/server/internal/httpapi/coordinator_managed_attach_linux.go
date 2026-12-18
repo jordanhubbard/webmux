@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -15,7 +16,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
 
-func (s *Server) openManagedThreadPane(ctx context.Context, owner, thread string) (session.Session, error) {
+func (s *Server) openManagedThreadPane(ctx context.Context, owner, thread string, recoverPane *session.Session) (session.Session, error) {
 	var empty session.Session
 	if !s.migrationOwnerAuthorized(owner) || !s.coordinatorEnabled() {
 		return empty, plane.ErrUnauthorized
@@ -57,7 +58,26 @@ func (s *Server) openManagedThreadPane(ctx context.Context, owner, thread string
 	}
 	worker, err := attach(claim)
 	if err != nil {
-		replacement, recoveryErr := s.replaceIdleManagedWorker(ctx, claim, key, guard)
+		var recoverDiscard func() error
+		if recoverPane != nil && recoverPane.ManagedBinding != migrationConfiguration(claim) {
+			// A pane can lag a published replacement after a crash. Keep the
+			// ordinary review path for an authenticated predecessor only.
+			previous, err := s.sessionCoord.service.ManagedReviewPredecessors(claim)
+			if err != nil || !slices.ContainsFunc(previous, func(old plane.ManagedExecution) bool {
+				return recoverPane.ManagedBinding == migrationConfiguration(old)
+			}) {
+				return empty, session.ErrManagedAttachment
+			}
+		} else if recoverPane != nil {
+			recoverDiscard = func() error {
+				pane, err := s.sessions.Get(owner, recoverPane.ID)
+				if err != nil || pane.ManagedThread != thread || pane.ManagedBinding != recoverPane.ManagedBinding || pane.State != "disconnected" {
+					return session.ErrManagedAttachment
+				}
+				return nil
+			}
+		}
+		replacement, recoveryErr := s.replaceIdleManagedWorker(ctx, claim, key, guard, recoverDiscard)
 		if recoveryErr != nil {
 			return empty, recoveryErr
 		}
@@ -103,12 +123,15 @@ func (s *Server) openManagedThreadPane(ctx context.Context, owner, thread string
 	if err != nil {
 		return empty, err
 	}
+	bindings := make([]string, 0, len(previous))
+	for _, predecessor := range previous {
+		bindings = append(bindings, migrationConfiguration(predecessor))
+	}
 	var pane session.Session
-	if len(previous) != 0 {
-		bindings := make([]string, 0, len(previous))
-		for _, predecessor := range previous {
-			bindings = append(bindings, migrationConfiguration(predecessor))
-		}
+	if recoverPane != nil {
+		pane, err = s.sessions.RecoverManagedAttachment(owner, recoverPane.ID, claim.Thread, migrationConfiguration(claim),
+			bindings, argv, claim.Directory, recheck)
+	} else if len(bindings) != 0 {
 		pane, err = s.sessions.RebindManagedAttachment(owner, claim.Thread, migrationConfiguration(claim),
 			bindings, argv, claim.Directory, recheck)
 	} else {

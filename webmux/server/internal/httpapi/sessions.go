@@ -210,7 +210,11 @@ func (s *Server) reconnectSession(w http.ResponseWriter, r *http.Request, owner 
 			writeError(w, 400, "Managed attachments do not accept SSH credentials or external selections")
 			return
 		}
-		s.attachManagedThreadResponse(w, r, owner, value.ManagedThread)
+		var recoverPane *session.Session
+		if input.OnlyIfInactive {
+			recoverPane = &value
+		}
+		s.attachManagedThreadResponse(w, r, owner, value.ManagedThread, recoverPane)
 		return
 	}
 

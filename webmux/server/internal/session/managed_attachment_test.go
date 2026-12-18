@@ -132,7 +132,13 @@ func TestManagedReplacementReusesOnlyDisconnectedPredecessor(t *testing.T) {
 	if _, err := b.RebindManagedAttachment("owner", "thread", "new", []string{"wrong"}, next, cwd, guard); !errors.Is(err, ErrManagedAttachment) {
 		t.Fatal("replacement used a different predecessor", err)
 	}
-	result, err := b.RebindManagedAttachment("owner", "thread", "new", []string{"old"}, next, cwd, guard)
+	if _, err := b.RecoverManagedAttachment("owner", "different-pane", "thread", "new", []string{"old"}, next, cwd, guard); !errors.Is(err, ErrManagedAttachment) {
+		t.Fatal("Recover displaced a different pane", err)
+	}
+	if _, err := b.RecoverManagedAttachment("owner", pane.ID, "missing-thread", "new", []string{"old"}, next, cwd, guard); !errors.Is(err, ErrManagedAttachment) {
+		t.Fatal("Recover recreated a missing pane", err)
+	}
+	result, err := b.RecoverManagedAttachment("owner", pane.ID, "thread", "new", []string{"old"}, next, cwd, guard)
 	if err != nil || result.ID != pane.ID || result.ManagedBinding != "new" {
 		t.Fatal("replacement lost the original pane", result, err)
 	}
