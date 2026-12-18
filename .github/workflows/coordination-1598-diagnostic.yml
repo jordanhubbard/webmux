@@ -1,0 +1,74 @@
+name: Issue 1598 exact-source Windows diagnostics
+
+# Diagnostic carrier only. The jobs never build or test this branch's source.
+on:
+  push:
+    branches: [diagnostics/1598-windows-coordination]
+
+permissions:
+  contents: read
+
+jobs:
+  coordinate:
+    name: Windows Server 2022 (${{ matrix.source }})
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - source: head
+            sha: 4c860f5613ee774bd8587291ebc725c62370ef2f
+          - source: baseline
+            sha: a574159982f54f2ab09e0d6a3a5cd494609fdac7
+    env:
+      EXPECTED_SOURCE: ${{ matrix.sha }}
+      WEBMUX_SOURCE_TIMINGS: '1'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: webmux/server/go.mod
+          cache-dependency-path: webmux/server/go.sum
+      - name: Repeat both unchanged race regressions
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $evidence = Join-Path $env:RUNNER_TEMP 'coordination-1598'
+          New-Item -ItemType Directory -Path $evidence -ErrorAction Stop | Out-Null
+          $source = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $source -ne $env:EXPECTED_SOURCE) { throw 'Unexpected source commit.' }
+          $goTarget = go env GOOS GOARCH
+          if ($LASTEXITCODE -ne 0 -or ($goTarget -join '/') -ne 'windows/amd64') { throw 'Expected native Windows AMD64 Go.' }
+          $version = go version
+          $gitVersion = git --version
+          "source=$source", "$version", "$gitVersion", "image=$env:ImageVersion" |
+            Tee-Object -FilePath "$evidence/source.txt"
+          $tests = @('TestCoordinationPeerClaimsReportIncompleteAndLegacyContext', 'TestCoordinationRemoteMessageIgnoresOlderUnavailableSnapshot')
+          $pattern = '^(' + ($tests -join '|') + ')$'
+          go test -race -json -count=6 -timeout=15m -run $pattern ./internal/httpapi |
+            Tee-Object -FilePath "$evidence/tests.jsonl"
+          $testExit = $LASTEXITCODE
+          $events = @(Get-Content "$evidence/tests.jsonl" | ForEach-Object { $_ | ConvertFrom-Json })
+          foreach ($test in $tests) {
+            $results = @($events | Where-Object { $_.Test -eq $test -and $_.Action -in @('pass', 'fail', 'skip') })
+            $passed = @($results | Where-Object Action -eq 'pass').Count
+            "$test passed=$passed completed=$($results.Count)" | Tee-Object -FilePath "$evidence/source.txt" -Append
+          }
+          if ($testExit -ne 0) { exit $testExit }
+          foreach ($test in $tests) {
+            if (@($events | Where-Object { $_.Test -eq $test -and $_.Action -eq 'pass' }).Count -ne 6) {
+              throw "Expected six native passes for $test."
+            }
+          }
+      - name: Preserve exact-source native evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-coordination-${{ matrix.source }}
+          path: ${{ runner.temp }}/coordination-1598
+          if-no-files-found: error
