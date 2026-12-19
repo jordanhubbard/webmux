@@ -156,11 +156,9 @@ func TestSessionManageUsageErrors(t *testing.T) {
 	}
 }
 
-// TestSessionTerminateLocalSession pins the Windows behaviour behind #934.
-// Windows local sessions are owner-managed: DELETE /api/sessions/{id} answers
-// 409 ErrLocalStopRequired until the original stop is confirmed through
-// POST /api/sessions/{id}/local-stop, so a bare `session terminate` must fail
-// there and say why. Elsewhere it succeeds.
+// Protected local providers require a confirmed original stop before deletion.
+// Use the advertised lifecycle contract: Linux review-mode sessions and native
+// Windows owners both retain their registration, while legacy providers can exit.
 func TestSessionTerminateLocalSession(t *testing.T) {
 	url, token, _ := realServer(t)
 	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
@@ -169,14 +167,20 @@ func TestSessionTerminateLocalSession(t *testing.T) {
 	if code != 0 {
 		t.Skipf("local session unavailable on this host: %d %q %q", code, out, errOut)
 	}
-	var created struct{ ID string }
+	var created struct {
+		ID             string
+		LocalLifecycle *struct{ Contract string } `json:"local_lifecycle"`
+	}
 	if err := json.Unmarshal([]byte(out), &created); err != nil || created.ID == "" {
 		t.Fatalf("create output %q: %v", out, err)
 	}
 	code, out, errOut = run(t, ctx, env, "session", "terminate", created.ID)
-	if runtime.GOOS == "windows" {
+	if created.LocalLifecycle != nil && created.LocalLifecycle.Contract == "webmux-local-provider-lifecycle/v1" {
 		if code == 0 || !strings.Contains(out+errOut, "original stop") {
-			t.Fatalf("windows local terminate: %d %q %q; want a refusal naming the required stop", code, out, errOut)
+			t.Fatalf("protected local terminate: %d %q %q; want a refusal naming the required stop", code, out, errOut)
+		}
+		if code, out, errOut := run(t, ctx, env, "session", "inspect", created.ID, "--json"); code != 0 || !strings.Contains(out, created.ID) {
+			t.Fatalf("refused termination lost the original registration: %d %q %q", code, out, errOut)
 		}
 		return
 	}
