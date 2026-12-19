@@ -252,6 +252,7 @@ func (b *Broker) AcknowledgeBrowser(owner, id, requestID string) error {
 }
 
 func (e *entry) snapshotMetadata(event Event) {
+	event["cols"], event["rows"] = e.value.Cols, e.value.Rows
 	if e.requiredRenderer != "" {
 		event["snapshot_profile"] = e.requiredRenderer
 		event["snapshot_token"] = e.rendererToken
