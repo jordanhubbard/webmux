@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,8 +90,13 @@ func realServerWithHandler(t *testing.T, logger *slog.Logger, wrap func(http.Han
 
 func TestRealServerListInspectWaitEvents(t *testing.T) {
 	started := time.Now()
+	// Late transport or handler callbacks must not log after the test ends.
+	var finished atomic.Bool
+	t.Cleanup(func() { finished.Store(true) })
 	trace := func(format string, values ...any) {
-		t.Logf("%s: %s", time.Since(started).Round(time.Millisecond), fmt.Sprintf(format, values...))
+		if !finished.Load() {
+			t.Logf("%s: %s", time.Since(started).Round(time.Millisecond), fmt.Sprintf(format, values...))
+		}
 	}
 	url, token, create := realServerWithHandler(t, slog.New(slog.NewTextHandler(io.Discard, nil)), func(handler http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -103,11 +109,14 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 					phase = "session read"
 				}
 			}
-			if phase != "" {
-				trace("%s started", phase)
-				w = &waitResponseTrace{ResponseWriter: w, phase: phase, trace: trace}
+			if phase == "" {
+				handler.ServeHTTP(w, r)
+				return
 			}
-			handler.ServeHTTP(w, r)
+			trace("%s started from %s", phase, r.RemoteAddr)
+			traced := &waitResponseTrace{ResponseWriter: w, phase: phase, trace: trace}
+			handler.ServeHTTP(traced, r)
+			traced.finish()
 		})
 	})
 	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
@@ -164,7 +173,7 @@ func TestRealServerListInspectWaitEvents(t *testing.T) {
 	}
 	trace("CLI positive wait started for state %q", snap.State)
 	start := time.Now()
-	if code, _, e := run(t, ctx, env, "session", "wait", id, "--state", snap.State, "--timeout", "5s"); code != 0 {
+	if code, _, e := run(t, waitClientTrace(ctx, trace), env, "session", "wait", id, "--state", snap.State, "--timeout", "5s"); code != 0 {
 		t.Fatalf("wait met: %d %s", code, e)
 	}
 	if time.Since(start) > 3*time.Second {
@@ -312,8 +321,52 @@ func TestWaitFindsDeletedSessionWithFullEventFeed(t *testing.T) {
 
 type waitResponseTrace struct {
 	http.ResponseWriter
-	phase string
-	trace func(string, ...any)
+	phase   string
+	trace   func(string, ...any)
+	written int
+	body    bytes.Buffer
+}
+
+const maxTracedSessionBody = 64 << 10
+
+// finish records that the handler returned, so net/http can complete the
+// response. For a session read it reports the state in the whole body, which
+// separates a server that never published a state from a client that never
+// received it.
+func (w *waitResponseTrace) finish() {
+	if w.phase != "session read" {
+		w.trace("%s handler returned after %d body bytes", w.phase, w.written)
+		return
+	}
+	var snapshot struct{ State string }
+	if err := json.Unmarshal(w.body.Bytes(), &snapshot); err != nil || snapshot.State == "" {
+		w.trace("session read handler returned after %d body bytes without a decodable state", w.written)
+		return
+	}
+	w.trace("session read handler returned after %d body bytes with state %q", w.written, snapshot.State)
+}
+
+// waitClientTrace records the CLI side of each HTTP request made with ctx:
+// when the client asked for a connection, obtained one, sent the request and
+// received the first response byte. The connection address matches the
+// server-side "started from" trace for the same request. A stall between those points and the
+// server-side trace attributes an unknown wait state to scheduling, transport,
+// server response or response delivery without changing the CLI deadline.
+func waitClientTrace(ctx context.Context, trace func(string, ...any)) context.Context {
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn: func(hostPort string) { trace("CLI wait request asked for a connection") },
+		GotConn: func(info httptrace.GotConnInfo) {
+			trace("CLI wait request got connection %s (reused=%t, idle=%t)", info.Conn.LocalAddr(), info.Reused, info.WasIdle)
+		},
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err != nil {
+				trace("CLI wait request write failed: %v", info.Err)
+				return
+			}
+			trace("CLI wait request written")
+		},
+		GotFirstResponseByte: func() { trace("CLI wait request received the first response byte") },
+	})
 }
 
 func (w *waitResponseTrace) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -327,9 +380,13 @@ func (w *waitResponseTrace) WriteHeader(status int) {
 
 func (w *waitResponseTrace) Write(data []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(data)
+	w.written += n
 	if err == nil {
 		switch w.phase {
 		case "session read":
+			if w.body.Len()+n <= maxTracedSessionBody {
+				w.body.Write(data[:n])
+			}
 			var snapshot struct{ State string }
 			if json.Unmarshal(data, &snapshot) == nil && snapshot.State != "" {
 				w.trace("session read returned state %q", snapshot.State)
