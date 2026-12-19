@@ -253,12 +253,6 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     expect(replacementPid).not.toBe(originalPid);
 
     const waitingInstance = (await recovery()).instance;
-    const isProtectedDelete = (response: import('@playwright/test').Response) => {
-      const url = new URL(response.url());
-      return response.request().method() === 'DELETE' &&
-        url.pathname === `/api/sessions/${session.id}` &&
-        url.searchParams.get('preserve_recovery') === 'true';
-    };
     const expectMinimized = async () => {
       await expect(tile).toHaveCount(0);
       await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).minimized).toBe(true);
@@ -270,21 +264,26 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
       await expect(tile).toBeVisible();
     };
 
-    // Hold the recovery event to exercise Close with an out-of-date view.
-    const protectedDelete = page.waitForResponse(isProtectedDelete);
-    await tile.getByTitle('Close', { exact: true }).click();
-    const blocked = await protectedDelete;
+    const hideWindow = async (reviewLocalStop: boolean) => {
+      await tile.getByRole('button', { name: 'Close window', exact: true }).click();
+      if (reviewLocalStop) {
+        await page.getByRole('button', { name: 'Hide and keep running', exact: true }).click();
+      }
+      await expectMinimized();
+    };
+
+    // A stale viewer must preserve waiting recovery work on both API and UI paths.
+    const blocked = await request.delete(`/api/sessions/${session.id}?preserve_recovery=true`);
     expect(blocked.status()).toBe(409);
     expect((await blocked.json()).code).toBe('session-recovery-waiting');
-    await expectMinimized();
+    await hideWindow(true);
 
-    // A fresh view of the waiting session closes directly to the navigator.
+    // A fresh view can hide the same waiting session without disturbing recovery.
     holdRecoveryUpdates = false;
     await page.reload();
     await reopenFromNavigator();
     await expect(tile.getByRole('img', { name: 'Waiting for recovery', exact: true })).toBeVisible();
-    await tile.getByRole('button', { name: 'Close window', exact: true }).click();
-    await expectMinimized();
+    await hideWindow(false);
     await page.reload();
     await reopenFromNavigator();
     expect(panePid()).toBe(replacementPid);
