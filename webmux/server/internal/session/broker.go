@@ -119,6 +119,7 @@ type entry struct {
 	focus                string
 	generation           uint64
 	logOperation         sync.Mutex
+	resizeOperation      sync.Mutex
 	lastTranscript       *transcriptLog
 }
 
@@ -1241,12 +1242,22 @@ func (b *Broker) resize(owner, id string, cols, rows int, expected *uint64) erro
 	if cols < 1 || cols > 500 || rows < 1 || rows > 200 {
 		return invalid("invalid terminal size")
 	}
+	// Serialize provider calls as well as metadata so concurrent viewers cannot
+	// leave the PTY at an older size than the last broadcast geometry.
+	b.mu.Lock()
+	e, err := b.ownedLocked(owner, id)
+	b.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	e.resizeOperation.Lock()
+	defer e.resizeOperation.Unlock()
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
 		return ErrClosed
 	}
-	e, err := b.ownedLocked(owner, id)
+	e, err = b.ownedLocked(owner, id)
 	if err == nil && expected != nil && e.generation != *expected {
 		err = ErrRecoveryConflict
 	}
@@ -1254,6 +1265,8 @@ func (b *Broker) resize(owner, id string, cols, rows int, expected *uint64) erro
 	if err == nil {
 		e.value.Cols, e.value.Rows = cols, rows
 		e.value.UpdatedAt = now()
+		// This event precedes output caused by SIGWINCH in every viewer queue.
+		b.broadcastLocked(e, Event{"type": "resize", "session_id": id, "cols": cols, "rows": rows})
 		if e.run != nil {
 			p = e.run.process
 		}

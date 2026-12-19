@@ -50,7 +50,22 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
   onOpenLinkRef.current = onOpenLink;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
+  const remoteSizeRef = useRef<{ cols: number; rows: number } | null>(null);
+  const localSizeRef = useRef<{ cols: number; rows: number } | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const fitToContainer = useCallback(() => {
+    const term = termRef.current;
+    const size = fitAddonRef.current?.proposeDimensions();
+    if (!term || !size) return;
+    const cols = Math.max(2, Math.min(500, size.cols));
+    const rows = Math.max(1, Math.min(200, size.rows));
+    const previous = localSizeRef.current;
+    localSizeRef.current = { cols, rows };
+    if (!remoteSizeRef.current) term.resize(cols, rows);
+    if (previous?.cols !== cols || previous?.rows !== rows) {
+      wsHandleRef.current?.send({ type: 'resize', cols, rows });
+    }
+  }, []);
   const searchAddonRef = useRef<SearchAddon | null>(null);
   const wsHandleRef = useRef<ReturnType<typeof useWebSocket> | null>(null);
   const snapshotProfileRef = useRef<TerminalSnapshotProfile | null>(null);
@@ -240,6 +255,14 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
           onOpenLinkRef.current(msg.url, msg.request_id);
         }
         break;
+      case 'resize':
+        if (msg.cols && msg.rows && termRef.current) {
+          remoteSizeRef.current = { cols: msg.cols, rows: msg.rows };
+          const term = termRef.current;
+          // Preserve ordering with xterm's asynchronous ANSI write queue.
+          term.write('', () => term.resize(msg.cols!, msg.rows!));
+        }
+        break;
       case 'output':
         if (msg.data && termRef.current) {
           const shouldScroll = autoScrollRef.current && !userScrolledRef.current;
@@ -256,6 +279,11 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
         }
         break;
       case 'status':
+        if (msg.cols && msg.rows && termRef.current) {
+          remoteSizeRef.current = { cols: msg.cols, rows: msg.rows };
+          const term = termRef.current;
+          term.write('', () => term.resize(msg.cols!, msg.rows!));
+        }
         // Queue the reset with output so old asynchronous writes cannot re-enable modes.
         // viewer_id marks an initial snapshot; connected marks a new PTY run.
         if (msg.viewer_id || msg.state === 'connected') {
@@ -306,10 +334,10 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     onSendError: setInputError,
     onOpen: () => {
       onTransportChangeRef.current?.(true);
-      // The first fit can precede the resize listener. Always send the current
-      // viewport when the socket opens, including after reconnecting a viewer.
+      // A local fit can precede the connection. Send the requested viewport
+      // when the socket opens, including after reconnecting a viewer.
       const term = termRef.current;
-      if (term) wsHandleRef.current?.send({ type: 'resize', cols: term.cols, rows: term.rows });
+      if (term) wsHandleRef.current?.send({ type: 'resize', ...(localSizeRef.current ?? { cols: term.cols, rows: term.rows }) });
       if (!onTransportChangeRef.current) onStateChangeRef.current('connected');
     },
     onClose: () => { onTransportChangeRef.current?.(false); if (!onTransportChangeRef.current) onStateChangeRef.current('disconnected'); },
@@ -404,7 +432,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     searchAddonRef.current = searchAddon;
     void loadTerminalFontFamily(normalizedFontFamily, fontSize).then(() => {
       if (termRef.current !== term) return;
-      fitAddon.fit();
+      fitToContainer();
       term.refresh(0, Math.max(0, term.rows - 1));
     });
     searchAddon.onDidChangeResults(({ resultIndex, resultCount }) => {
@@ -429,10 +457,6 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
       if (shouldSuppressTerminalInput(data)) return;
       if (localPasteRef.current || localWheelInput || isTerminalLocalInput(data)) wsHandleRef.current?.send({ type: 'input', data });
       else routeInputRef.current(sessionId, data);
-    });
-
-    const resizeListener = term.onResize(({ cols, rows }: { cols: number; rows: number }) => {
-      wsHandleRef.current?.send({ type: 'resize', cols, rows });
     });
 
     const bellListener = term.onBell(() => {
@@ -478,6 +502,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     const el = containerRef.current;
     const focusHandler = () => {
       wsHandleRef.current?.send({ type: 'focus' });
+      if (localSizeRef.current) wsHandleRef.current?.send({ type: 'resize', ...localSizeRef.current });
       setFocusedSessionId(sessionId);
       onFocusGainedRef.current();
     };
@@ -498,7 +523,6 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
       removeSelection();
       alternateScrollback.dispose();
       dataListener.dispose();
-      resizeListener.dispose();
       bellListener.dispose();
       terminalQuerySuppressor.dispose();
       termEl.removeEventListener('wheel', wheelHandler, true);
@@ -527,16 +551,16 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     let cancelled = false;
     term.options.fontSize = fontSize;
     term.options.fontFamily = normalizedFontFamily;
-    fitAddonRef.current?.fit();
+    fitToContainer();
 
     void loadTerminalFontFamily(normalizedFontFamily, fontSize).then(() => {
       if (cancelled || termRef.current !== term) return;
-      fitAddonRef.current?.fit();
+      fitToContainer();
       term.refresh(0, Math.max(0, term.rows - 1));
     });
 
     return () => { cancelled = true; };
-  }, [fontFamily, fontSize]);
+  }, [fontFamily, fontSize, fitToContainer]);
 
   useEffect(() => {
     const refreshFontMetrics = () => {
@@ -544,13 +568,13 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
       if (!term) return;
       void loadTerminalFontFamily(fontFamily, fontSize).then(() => {
         if (termRef.current !== term) return;
-        fitAddonRef.current?.fit();
+        fitToContainer();
         term.refresh(0, Math.max(0, term.rows - 1));
       });
     };
     window.addEventListener(TERMINAL_FONTS_LOADED_EVENT, refreshFontMetrics);
     return () => window.removeEventListener(TERMINAL_FONTS_LOADED_EVENT, refreshFontMetrics);
-  }, [fontFamily, fontSize]);
+  }, [fontFamily, fontSize, fitToContainer]);
 
   // Apply theme changes without tearing down the terminal (preserves scrollback).
   useEffect(() => {
@@ -581,7 +605,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
   useEffect(() => {
     const observer = new ResizeObserver(() => {
       if (containerRef.current && containerRef.current.offsetWidth > 0 && containerRef.current.offsetHeight > 0) {
-        fitAddonRef.current?.fit();
+        fitToContainer();
         // Force re-render of buffer after restoring from minimized
         termRef.current?.refresh(0, termRef.current.rows - 1);
       }
@@ -590,7 +614,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
       observer.observe(containerRef.current);
     }
     return () => observer.disconnect();
-  }, []);
+  }, [fitToContainer]);
 
   const findMatch = (direction: 'next' | 'previous') => {
     if (!searchQuery) return;

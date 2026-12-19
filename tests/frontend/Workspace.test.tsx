@@ -156,6 +156,16 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
     expect(localStorage.getItem('webmux-tiling-layout-v1')).toBe(saved);
   });
 
+  it('opens the add-session dialog from empty rectangles beside existing panes', async () => {
+    vi.mocked(api.getSessions).mockResolvedValue([makeSession()]);
+    renderWorkspace();
+    const right = await screen.findByTestId('add-cell-right');
+    expect(screen.getByTestId('add-cell-below')).toBeDefined();
+    fireEvent.click(right);
+    expect(await screen.findByRole('dialog')).toBeDefined();
+    expect(screen.getByTestId('tile-cell-s1')).toBeDefined();
+  });
+
   it('tiles multiple sessions into resizable split panes with draggable divider and Equalize', async () => {
     vi.mocked(api.getSessions).mockResolvedValue([
       makeSession({ id: 's1', title: 'pane-one' }),

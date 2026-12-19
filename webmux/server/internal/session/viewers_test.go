@@ -247,3 +247,52 @@ func TestBlockedInputIsBoundedAndShutdownCancelsWriter(t *testing.T) {
 		t.Fatal("shutdown left blocked input writer")
 	}
 }
+
+func TestSharedViewersReceiveGeometryBeforeRedrawAndReplay(t *testing.T) {
+	b, _, launched := fixture(t)
+	s := create(t, b, "owner")
+	p := <-launched
+	p.output(t, "READY")
+	eventually(t, func() bool { value, _ := b.Get("owner", s.ID); return value.State == "connected" })
+	first, err := b.Join("owner", s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event(t, first, "viewer_join")
+	status := event(t, first, "status")
+	if status["cols"] != s.Cols || status["rows"] != s.Rows {
+		t.Fatalf("join geometry: %#v", status)
+	}
+	event(t, first, "output")
+	second, err := b.Join("owner", s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event(t, first, "viewer_join")
+	event(t, second, "viewer_join")
+	event(t, second, "status")
+	event(t, second, "output")
+	for _, size := range [][2]int{{100, 30}, {70, 18}} {
+		if err := b.Resize("owner", s.ID, size[0], size[1]); err != nil {
+			t.Fatal(err)
+		}
+		p.output(t, "\x1b[HREDRAW")
+		for _, viewer := range []*Viewer{first, second} {
+			resized := event(t, viewer, "resize")
+			if resized["cols"] != size[0] || resized["rows"] != size[1] {
+				t.Fatalf("geometry: %#v", resized)
+			}
+			event(t, viewer, "output")
+		}
+	}
+	rejoined, err := b.Join("owner", s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event(t, rejoined, "viewer_join")
+	status = event(t, rejoined, "status")
+	if status["cols"] != 70 || status["rows"] != 18 {
+		t.Fatalf("rejoin geometry: %#v", status)
+	}
+	event(t, rejoined, "output")
+}

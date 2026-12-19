@@ -71,10 +71,11 @@ export function useTouchLikeViewport(): boolean {
   return touchLike;
 }
 
-export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>): ViewportSize {
+export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>, enabled = true): ViewportSize {
   const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
 
   useEffect(() => {
+    if (!enabled) return;
     const element = ref.current;
     if (!element) return;
 
@@ -96,7 +97,7 @@ export function useElementSize<T extends HTMLElement>(ref: RefObject<T | null>):
       window.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('resize', update);
     };
-  }, [ref]);
+  }, [ref, enabled]);
 
   return size;
 }

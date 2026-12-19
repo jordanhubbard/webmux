@@ -561,7 +561,11 @@ async function sessionContract(): Promise<void> {
     changed = await server.request('PATCH', route, { title: ' renamed ' }, owner);
     assert.equal(record(changed.body).title, 'renamed');
     assert.equal((await server.request('PATCH', route, { row: 1, col: 1 }, owner)).status, 200);
-    assert.equal((await server.request('POST', `${route}/reconnect`, {}, owner)).status, 500);
+    // Missing saved launch input is a client validation failure, not a server fault.
+    assert.deepEqual(await server.request('POST', `${route}/reconnect`, {}, owner), {
+      status: 400,
+      body: { error: 'No launch command is saved for this terminal, and WEBMUX_EXEC_COMMAND is unset on the server.' },
+    });
     const layout = record(record((await server.request('GET', '/api/config/layout', undefined, owner)).body).layout);
     assert.deepEqual(layout.tiles, [{ session_id: id, row: 1, col: 1 }]);
   } finally { await server.close(); }
