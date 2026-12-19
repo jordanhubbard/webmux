@@ -191,7 +191,7 @@ test(`browser companion routes ${scenario} authentication and completes a loopba
       await page.getByTestId(`tile-cell-${session.id}`).locator('.xterm-screen').click({ position: { x: 30, y: 100 } });
       await page.keyboard.type([process.execPath, path.resolve(__dirname, 'browser-launch-fixture.mts'), launchConfig].map(quote).join(' '));
       await page.keyboard.press('Enter');
-      await expect(page.locator('.xterm-rows')).toContainText('Press Enter to launch the authentication browser.');
+      await expect(page.getByTestId(`tile-cell-${session.id}`).locator('.xterm-rows')).toContainText('Press Enter to launch the authentication browser.');
       // This is the user's exact action: Enter inside the CLI, no link click or URL paste.
       await page.keyboard.press('Enter');
     } else if (process.platform !== 'win32') {
@@ -204,7 +204,7 @@ test(`browser companion routes ${scenario} authentication and completes a loopba
       await page.keyboard.type(command);
       await page.keyboard.press('Enter');
       const linkText = linkKind === 'plain' ? identityURL : 'Remote sign-in';
-      const line = page.locator('.xterm-rows').getByText(linkText, { exact: true }).last();
+      const line = page.getByTestId(`tile-cell-${session.id}`).locator('.xterm-rows').getByText(linkText, { exact: true }).last();
       await expect(line).toBeVisible();
       // Row spans are an accessibility mirror; xterm-screen receives pointer
       // events. Reacquire geometry if a redraw replaces the span mid-click.

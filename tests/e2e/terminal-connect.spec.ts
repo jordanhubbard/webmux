@@ -1,3 +1,4 @@
+import { disposeFixtureTerminal } from './terminal-lifecycle.mts';
 import { test, expect } from '@playwright/test';
 
 test('empty slots offer local tmux, saved tuples and one-time connections', async ({ page, request }) => {
@@ -24,7 +25,7 @@ test('empty slots offer local tmux, saved tuples and one-time connections', asyn
     expect(session.transport).toBe('local'); expect(session.row).toBe(0); expect(session.col).toBe(0);
     await expect(connection).toHaveCount(0);
     await expect(page.getByTestId(`tile-cell-${session.id}`).locator('.xterm-helper-textarea')).toBeVisible();
-    await request.delete(`/api/sessions/${session.id}`);
+    await disposeFixtureTerminal(request, session.id, test.info());
     await page.reload();
     await expect(add).toBeVisible();
     await add.click();
@@ -57,6 +58,6 @@ test('empty slots offer local tmux, saved tuples and one-time connections', asyn
     await page.screenshot({ path: 'test-results/terminal-connect.png' });
   } finally {
     await request.delete(`/api/hosts/${hostId}`);
-    for (const id of sessionIds) await request.delete(`/api/sessions/${id}`);
+    for (const id of sessionIds) await disposeFixtureTerminal(request, id, test.info());
   }
 });
