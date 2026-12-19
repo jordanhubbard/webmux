@@ -167,15 +167,33 @@ func TestSessionTerminateLocalSession(t *testing.T) {
 	if code != 0 {
 		t.Skipf("local session unavailable on this host: %d %q %q", code, out, errOut)
 	}
-	var created struct {
-		ID             string
-		LocalLifecycle *struct{ Contract string } `json:"local_lifecycle"`
-	}
+	var created struct{ ID string }
 	if err := json.Unmarshal([]byte(out), &created); err != nil || created.ID == "" {
 		t.Fatalf("create output %q: %v", out, err)
 	}
+	// The CLI's Session projection intentionally contains only its supported
+	// fields. Read lifecycle metadata from the server's full session contract.
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/sessions/"+created.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var advertised struct {
+		LocalLifecycle *struct{ Contract string } `json:"local_lifecycle"`
+	}
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("session contract status: %d", response.StatusCode)
+	}
+	if err := json.NewDecoder(response.Body).Decode(&advertised); err != nil {
+		t.Fatal(err)
+	}
 	code, out, errOut = run(t, ctx, env, "session", "terminate", created.ID)
-	if created.LocalLifecycle != nil && created.LocalLifecycle.Contract == "webmux-local-provider-lifecycle/v1" {
+	if advertised.LocalLifecycle != nil && advertised.LocalLifecycle.Contract == "webmux-local-provider-lifecycle/v1" {
 		if code == 0 || !strings.Contains(out+errOut, "original stop") {
 			t.Fatalf("protected local terminate: %d %q %q; want a refusal naming the required stop", code, out, errOut)
 		}
