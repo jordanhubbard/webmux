@@ -5,6 +5,85 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.21] - 2026-12-19
+
+### Other
+- Align release contract checks with protected local owners and launch validation (refs #1581, refs #1577)
+- Update semver to patched 7.8.6 for release audit (refs #1602)
+- Fix shared terminal geometry and restore workspace interactions (refs #1600)
+- Add vteam.project.json build & worker metadata (#1576)
+- test: retain worker navigation trace when first companion navigate stalls (#282) (#1588)
+- Trace launchd fake-manager invocations for timeout attribution (#324) (#1587)
+- Record Darwin boot and process identity for terminal recovery (refs #1574)
+- Continue an interrupted Linux terminal stop only on explicit confirmation (refs #1563)
+- Connect Linux terminal Stop confirmation to the browser (refs #1563)
+- Dispatch Linux terminal Stop against its pinned workload scope (refs #1563)
+- Bind Linux Stop selections to the saved terminal workload (refs #1563)
+- Isolate new Linux local terminal workloads in their own scopes (refs #1563)
+- Retain the saved local Stop outcome when publication fails (refs #1563)
+- Require exclusive tmux ownership for local restart (refs #1563)
+- Keep local registration during an in-flight delete (refs #1563)
+- Save Unix local terminal identity before launching its provider (refs #1564)
+- Retire provisional review workers on controller exit (refs #1561)
+- Retire unpublished managed review workers when recovery fails (refs #1559)
+- Explain missing exec launch commands during recovery (refs #1557)
+- Time Windows Git job closure (refs #855)
+- Show waiting recovery in terminal headers (refs #1554)
+- Qualify Claude 2.1.346 and 2.1.347 Linux checkpoints
+- Record Claude 2.1.345 task evidence on Apple Silicon (refs #1303)
+- Recheck execution and repository evidence after writer wait
+- Cancel scoped actions that expire before ledger admission (refs #844)
+- Trace Git witnesses for the original remote handoff (refs #1528)
+- Release the broker before waiting on scoped-view ledger contention (refs #844)
+- Read checkpoint restore receipts after lost browser replies (refs #1548)
+- Qualify refusal after losing the managed worker supervisor (refs #1510)
+- Reopen idle managed Codex after verified worker exit (refs #1510)
+- Anchor terminal Close against the pane edge (refs #1545)
+- Reconcile signed recovery receipts after a lost reply (refs #1543)
+- Preserve unresolved recovery intents (refs #1541)
+- Record managed peer rejoin discovery coverage (refs #631)
+- Qualify native recovery through the single Recover click (refs #895)
+- Assert recovery minimization on visible terminal panes (refs #1526)
+- Qualify stock OpenCode sessions through their versioned adapter (refs #1536)
+- Require the dirty destination Git witness in artifact acceptance (refs #855)
+- Isolate the Close button layout fixture from native startup (refs #1013)
+- Keep named checkpoints bound to the saved conversation (refs #895)
+- Qualify managed peer listener loss and rejoin (refs #664)
+- Compare the Windows Git launcher with its native payload (refs #855)
+- Scope close assertions to visible terminal tiles (refs #1427)
+- Exercise window close with both local lifecycle paths (refs #1427)
+- Keep active local terminals registered on window close (refs #1427)
+- Qualify managed peer coordination across controller restart
+- Use Windows lifecycle cleanup in the pane resize test
+- Keep Close visible when terminal panes are resized
+- Protect pending recovery when an open tab closes a window
+- Close terminal windows without discarding pending recovery (#1526)
+- Separate builder readiness from reap and trace CLI waits (#1523 #1524)
+- Trace Windows Codex journal worker deadlines on demand (#1513)
+- Archive madmax managed workspace recovery data
+- Qualify managed coordination through discovered node enrollment (#631)
+- Archive sparky managed workspace recovery data
+- Archive sparky managed workspace recovery data
+- Exercise repository-bound managed recovery across reboot (#1510)
+- Verify the observed repository for unscoped managed recovery (#1510)
+- Archive meateater managed workspace recovery data
+- Archive madmax managed workspace recovery data
+- Archive puck managed workspace recovery data
+- Use a native absolute path in the managed-pane test (#1510)
+- Refuse active managed Codex recovery before supervisor launch (#1510)
+- Verify managed recovery refuses active goals across Linux reboot (#1510)
+- Qualify managed Codex recovery across a Linux guest hard reset (#1510)
+- Reopen an idle managed Codex pane after verified reboot (#1510)
+- Review history from completed managed handoff panes (#1510)
+- Inventory unlinked Linux executables still running after updates
+- Verify managed recipients for remote coordination handoffs (#1499)
+- Exercise managed coordination access across abrupt controller loss (#1499)
+- Bind native Codex goal tool calls to their managed thread (#1499)
+- Grant managed Codex coordination before its first goal (#1499)
+- Publish verified managed Codex peers without a viewer (#1499)
+- Retain the original project on managed Codex executions (#1499)
+- Verify the managed Codex source project before launch (#1499)
+
 ## [1.9.20] - 2026-12-14
 
 ### Other
