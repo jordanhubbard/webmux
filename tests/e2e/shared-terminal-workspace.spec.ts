@@ -1,3 +1,5 @@
+import { disposeFixtureTerminal } from './terminal-lifecycle.mts';
+import { writeFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -100,9 +102,14 @@ test(`${renderer}/${transport}: different browser sizes share one terminal grid 
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.screenshot({ path: test.info().outputPath('shared-terminal-workspace.png') });
   } finally {
-    await test.info().attach('resize-trace', { body: JSON.stringify(resizeTrace), contentType: 'application/json' });
+    const trace = test.info().outputPath('resize-trace.json');
+    writeFileSync(trace, JSON.stringify({ events: resizeTrace,
+      large: { requested: requestedSizes.get(page), rows: await grid(page).catch(() => []) },
+      small: { requested: requestedSizes.get(other), rows: await grid(other).catch(() => []) },
+    }));
+    await test.info().attach('resize-trace', { path: trace, contentType: 'application/json' });
     await context.close();
-    expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true);
+    await disposeFixtureTerminal(request, id, test.info());
   }
 });
 }
