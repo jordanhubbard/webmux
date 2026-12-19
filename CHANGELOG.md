@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.9.21] - 2026-12-19
 
+### Fixed
+- Keep shared terminal redraws aligned across browsers with different viewport sizes, and measure the workspace after loading finishes (#1600, #1601).
+- Restore a movable floating overview and clickable empty rectangles for opening terminal panes (#1600, #1601).
+
+### Security
+- Update the locked semver dependency to 7.8.6, fixing GHSA-rfgr-cjwv-66j6 (#1602).
+
 ### Other
 - Align release contract checks with protected local owners and launch validation (refs #1581, refs #1577)
 - Update semver to patched 7.8.6 for release audit (refs #1602)
