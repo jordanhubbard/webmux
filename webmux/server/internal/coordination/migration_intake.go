@@ -90,6 +90,41 @@ func migrationPut(tx *bolt.Tx, name, key string, value any) error {
 	}
 	return put(b, key, value)
 }
+
+// Destination migration cannot use a peer's checkout as its MAC policy
+// subject. Select a matching receiver-local repository and keep that proof in
+// the private ledger for the later preparation and start transactions.
+func (s *Service) admitMigrationDestination(tx *bolt.Tx, node string, task CoordinatorTask, action string) error {
+	if s.AdmissionGate == nil {
+		return nil
+	}
+	members, err := readAll[Member](bucket(tx, "members"))
+	if err != nil {
+		return err
+	}
+	var observed *Binding
+	for _, member := range members {
+		if member.Ref.Owner != task.Owner || member.Ref.Node != node || member.ExecutionHost != node ||
+			!member.Present || !member.Active || member.Revoked != nil || projectID(member) != task.Project {
+			continue
+		}
+		if observed != nil && (observed.Repository != member.Project.Repository || observed.Source != member.Project.Source) {
+			return ErrTaskConflict
+		}
+		observed = member.Project
+	}
+	if observed != nil {
+		if err := s.admitTaskBackend(tx, task, observed, action); err != nil {
+			return err
+		}
+		return retainTaskBackendProject(tx, task, observed)
+	}
+	proof, err := retainedTaskBackendProject(tx, task)
+	if err != nil {
+		return err
+	}
+	return s.admit(task.Owner, proof, action)
+}
 func (s *Service) ProposeNativeMigration(node, owner, taskID string, observed NativeTaskInput, route HandoffSourceRoute, policy string, automatic bool, request string) (MigrationPlan, error) {
 	var out MigrationPlan
 	err := s.taskUpdate(node, func(tx *bolt.Tx, now time.Time) error {
@@ -98,6 +133,9 @@ func (s *Service) ProposeNativeMigration(node, owner, taskID string, observed Na
 			return ErrTaskConflict
 		}
 		if err = checkTaskAuthority(tx, node, owner, task.Project); err != nil {
+			return err
+		}
+		if err = s.admitTaskBackend(tx, task, observed.Project, "task-migrate"); err != nil {
 			return err
 		}
 		if err = checkHandoffAssignments(tx, task); err != nil {
@@ -210,6 +248,10 @@ func (s *Service) ReserveMigrationAdmission(node, owner string, p MigrationPropo
 			return ErrInvalid
 		}
 		if err := checkTaskAuthority(tx, p.Source.Node, owner, p.Project); err != nil {
+			return err
+		}
+		task := CoordinatorTask{ID: p.Task, Project: p.Project, Owner: owner}
+		if err := s.admitMigrationDestination(tx, node, task, "migration-admit"); err != nil {
 			return err
 		}
 		b, err := migrationTable(tx, migrationAdmissions, true)

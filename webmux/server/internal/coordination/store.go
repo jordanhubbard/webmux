@@ -66,6 +66,8 @@ func (s *Service) WaitForLedgerWriter(ctx context.Context) error {
 // transitions use one serializable transaction; no network/provider work occurs
 // inside it. The database lock also refuses simultaneous processes using a home.
 type Service struct {
+	// AdmissionGate is immutable after startup and must perform no I/O.
+	AdmissionGate func(owner string, project *Binding, action string) error
 	// Policy is the optional server operating-mode gate; nil is used by standalone ledger clients.
 	Policy func() bool
 	home   string
@@ -389,4 +391,13 @@ func (s *Service) MarkProvisioned(node string, ref Ref) error {
 		}
 		return nil
 	})
+}
+
+// Gate all authority paths, including exact historical retries, before they can
+// return a current grant. Read-only message history remains separately readable.
+func (s *Service) admit(owner string, project *Binding, action string) error {
+	if s.AdmissionGate != nil {
+		return s.AdmissionGate(owner, project, action)
+	}
+	return nil
 }
