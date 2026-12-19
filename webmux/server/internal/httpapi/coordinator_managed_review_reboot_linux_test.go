@@ -27,8 +27,9 @@ import (
 
 // Run seed and reopen on consecutive boots of a disposable Linux guest. Use
 // same-boot after killing only the original fixture worker with its supervisor
-// still running, or lost-supervisor after stopping both. The real supervisor
-// entry point is served by TestMain.
+// still running, or lost-supervisor after the original supervisor and worker are
+// both gone on the same boot. The real supervisor entry point is served by
+// TestMain.
 func TestManagedReviewAcrossLinuxReboot(t *testing.T) {
 	phase := os.Getenv("WEBMUX_MANAGED_REVIEW_REBOOT")
 	if phase == "" {
@@ -229,16 +230,12 @@ enabled = false
 		t.Fatal(err)
 	}
 	admin := responseToken(t, request(h, "POST", "/api/auth/login", `{"username":"owner","password":"managed-review-fixture-password"}`, ""))
-	if activeControl || lostSupervisor {
+	if activeControl {
 		for attempt := 0; attempt < 2; attempt++ {
 			reply := request(h, "POST", fmt.Sprintf("/api/sessions/%s/reconnect", seed.Pane), `{"onlyIfInactive":true}`, admin)
-			if lostSupervisor {
-				requireStatus(t, reply, http.StatusServiceUnavailable)
-			} else {
-				requireStatus(t, reply, http.StatusConflict)
-				if !strings.Contains(reply.Body.String(), "active or queued work") {
-					t.Fatal("recovery did not report the active goal refusal")
-				}
+			requireStatus(t, reply, http.StatusConflict)
+			if !strings.Contains(reply.Body.String(), "active or queued work") {
+				t.Fatal("recovery did not report the active goal refusal")
 			}
 		}
 		replacement := filepath.Join(filepath.Dir(seed.Claim.SupervisorDirectory), "review-"+seed.Claim.Revision()[:24])
@@ -334,7 +331,7 @@ enabled = false
 	}
 	claims, err := s.sessionCoord.service.ManagedExecutions("owner")
 	if err != nil || len(claims) != 1 || claims[0].Domain == seed.Claim.Domain ||
-		(claims[0].Domain.Boot == seed.Claim.Domain.Boot) != (phase == "same-boot") ||
+		(claims[0].Domain.Boot == seed.Claim.Domain.Boot) != (phase == "same-boot" || lostSupervisor) ||
 		claims[0].Thread != seed.Claim.Thread || claims[0].Project != "" {
 		t.Fatal("one replacement was not registered on the expected boot", err)
 	}
