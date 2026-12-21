@@ -330,9 +330,9 @@ The native Windows packaging jobs retain the real clean-install, Node-to-native
 upgrade, service/account, transcript-shutdown and uninstall assertions.
 `qualification-process.ps1` bounds each MSI transaction and fixture download to
 120 seconds, state seed/verification to 60 seconds, and the installed runtime
-check to 120 seconds. Each complete clean/upgrade smoke process has a 300-second
-deadline inside a 14-minute workflow step. These are qualification deadlines;
-they do not change installed WebMux runtime behavior.
+check to 120 seconds. The clean and upgrade smoke processes each have a
+300-second deadline inside a six-minute workflow step. The native bundle job
+has a 30-minute limit. These deadlines apply to package qualification.
 
 A timeout fails the check and terminates only the owned process tree. An MSI
 timeout retains the installation rather than starting another transaction;
@@ -341,14 +341,111 @@ isolated runner must be discarded after a failed smoke. Deadline tests run an
 actual stalled parent/child fixture and verify termination, nonzero exit
 propagation, argument fidelity and progress records without argument contents.
 
-The always-run `msi-diagnostics-<platform>` artifact contains timestamped phases,
-PIDs and exit codes, verbose MSI logs, service status and capped fixture service
-logs. Progress is appended before each subprocess so a stalled phase is visible.
-Service logs are copied before cleanup; an independent always-run snapshot also
-collects them if a deadline interrupts cleanup. XML, credentials, configuration,
-upgrade-state snapshots and session transcripts are excluded. Hard runner loss
-or forced cancellation can prevent GitHub from executing even always-run steps;
-no artifact retention is guaranteed in that case.
+The workflow uploads attempt-scoped `msi-progress-<platform>-attempt-<n>-*`
+checkpoints after fixture verification and after clean qualification. Each
+upload is best effort and has a one-minute step deadline. The failure/cancellation
+upload `msi-diagnostics-<platform>` can retain timestamped phases, PIDs, exit
+codes, verbose MSI logs, service status and capped fixture service logs.
+Progress is appended before each subprocess. Service logs are copied before
+cleanup, and an independent snapshot can collect them after an interrupted
+fixture or smoke step. The upload excludes XML, credentials, configuration,
+upgrade state and session transcripts. Hard runner loss or forced cancellation
+can prevent the snapshot, upload and job log from reaching GitHub.
+
+#### Diagnosing a stalled Windows packaging job
+
+From another machine with Bash, authenticated GitHub CLI (tested with 2.46.0),
+`jq` and `curl`, save a UTC-stamped API snapshot when progress stops, again
+before canceling, and after the job completes. Set `run`, `attempt`, `job` and
+`platform` for the stalled job. The attempt jobs endpoint
+(`repos/$repo/actions/runs/$run/attempts/$attempt/jobs`) identifies the distinct
+job ID for each retry. Use the Windows matrix label from the job name, such as
+`windows-2022` or `windows-11-arm`, as `platform`.
+
+```bash
+repo=jordanhubbard/webmux
+run=50531234320
+attempt=1
+job=155917981233
+platform=windows-2022
+capture=$(mktemp -d "packaging-$run-$attempt-$job.XXXXXX")
+date -u +%Y-%m-%dT%H:%M:%SZ > "$capture/observed-at.txt"
+gh api "repos/$repo/actions/runs/$run/attempts/$attempt" > "$capture/attempt.json" 2> "$capture/attempt-error.txt"
+gh api "repos/$repo/actions/jobs/$job" > "$capture/job.json" 2> "$capture/job-error.txt"
+set -o pipefail
+gh api --paginate "repos/$repo/check-runs/$job/annotations" 2> "$capture/annotations-error.txt" |
+  jq -s 'add // []' > "$capture/annotations.json"
+gh api --paginate "repos/$repo/actions/runs/$run/artifacts" 2> "$capture/artifacts-error.txt" |
+  jq -s 'map(.artifacts) | add // []' > "$capture/artifacts.json"
+```
+
+Record the UTC time and method of any operator cancellation separately. After
+completion, retrieve the raw job log and the attempt log archive. The log API
+redirects to temporary download URLs. A `404` for the job log can coexist with
+an attempt archive containing only other jobs, so check both. Download both
+artifact types before retrying. The failure bundle name is shared across
+attempts, so compare its creation time in `artifacts.json` with the job's
+execution window before attributing it to that job. If an artifact is missing
+or expired, retain the listing and download error.
+
+```bash
+download_log() {
+  gh auth token --hostname github.com |
+    sed 's/^/Authorization: Bearer /' |
+    curl --silent --show-error --fail --location --header @- \
+      --output "$2" "https://api.github.com/repos/$repo/$1"
+}
+download_log "actions/jobs/$job/logs" "$capture/job.log" 2> "$capture/job-log-error.txt"
+download_log "actions/runs/$run/attempts/$attempt/logs" "$capture/attempt-logs.zip" 2> "$capture/attempt-log-error.txt"
+gh run download "$run" -R "$repo" -p "msi-progress-$platform-attempt-$attempt-*" \
+  -D "$capture/checkpoints" 2> "$capture/checkpoint-download-error.txt"
+gh run download "$run" -R "$repo" -n "msi-diagnostics-$platform" \
+  -D "$capture/msi-diagnostics" 2> "$capture/msi-diagnostics-download-error.txt"
+```
+
+Compare the sources before attributing the stall.
+
+- An MSI phase with a `timeout` record or nonzero `exited` result identifies a
+  qualification failure. Use the last phase and any retained service snapshot
+  to locate it. A `running` record with no terminal record only establishes
+  that the subprocess was started.
+- A stored checkpoint with an unfinished upload step establishes that GitHub's
+  artifact service accepted the checkpoint. The job timeline alone cannot
+  identify where the action or worker stopped. On a needed single-job retry,
+  `gh run rerun "$run" -R "$repo" --job "$job" --debug` enables runner and step
+  debug logs. Inspect the attempt archive for `runner-diagnostic-logs` and
+  compare the worker's step completion, timeout or transport errors with the
+  job API. If the runner cannot upload these logs, the exact cause may remain
+  unknown.
+- Check-run annotations distinguish an operator cancellation from a job-level
+  deadline. The runner applies a step timeout by canceling the step locally
+  and reports a timeout if the step unwinds with cancellation while the job
+  itself is still active. A canceled job with a stale timeline cannot show
+  whether that local timeout occurred. See the
+  [runner step implementation](https://github.com/actions/runner/blob/v2.338.2/src/Runner.Worker/StepsRunner.cs#L310-L337).
+
+#### v1.9.21 Windows AMD64 incident
+
+[Issue #1609](https://github.com/jordanhubbard/webmux/issues/1609) tracks
+three attempts of [Packaging run 50531234320](https://github.com/jordanhubbard/webmux/actions/runs/50531234320)
+on `a46797d6106e9c62fa9d3f0def1c9bff100231d0` on 2026-12-19. Times below
+are UTC from the job and artifact APIs.
+
+| Job | Last reported step and terminal evidence | Retained qualification evidence |
+| --- | --- | --- |
+| [Attempt 1](https://github.com/jordanhubbard/webmux/actions/runs/50531234320/job/155917981233) | `Retain progress before upgrade` began at 20:05:42 and had no completion when the job was canceled at 20:33:41. The annotation reported the 30-minute job limit. | The [clean checkpoint](https://github.com/jordanhubbard/webmux/actions/runs/50531234320/artifacts/17328440482) was created at 20:05:42. `msi-smoke` recorded `passed` and its wrapper exited 0. No upgrade start was recorded. |
+| [Attempt 2](https://github.com/jordanhubbard/webmux/actions/runs/50531234320/job/155934909741) | `Exercise clean installation and service` began at 20:41:48 with no completion. The API closed the job at 20:50:30 (8m42s after the step start) and the annotation recorded a forced operator cancellation. | The [fixture checkpoint](https://github.com/jordanhubbard/webmux/actions/runs/50531234320/artifacts/17329022866) ends at `verify-upgrade-fixture: passed`. Whether the clean smoke process started or reached its local deadline is unknown. |
+| [Attempt 3](https://github.com/jordanhubbard/webmux/actions/runs/50531234320/job/155939693808) | Same-SHA retry succeeded. Clean qualification took 40 seconds, the checkpoint step one second and upgrade qualification 30 seconds. | Both smoke wrappers exited 0. The [qualified native preview](https://github.com/jordanhubbard/webmux/actions/runs/50531234320/artifacts/17330177940) is present. The job log identifies runner 2.338.2 and Windows image 20261213.394.1 for this attempt. |
+
+Both canceled job log endpoints returned `404`. The first attempt archive
+contained sibling job logs only and the second was empty. Neither run retained
+an interrupted-service snapshot or a reported step timeout. The first stall
+occurred at or after publication of the clean checkpoint. The second could
+have interrupted MSI qualification or the worker's execution or reporting.
+The API and checkpoints leave runner connectivity and action cancellation
+unresolved. Release admission required the third attempt's successful
+qualification on the same SHA. Exact-main Packaging passed before
+[v1.9.21 was published](https://github.com/jordanhubbard/webmux/releases/tag/v1.9.21).
 
 ### Apache Guacamole browser provenance
 
