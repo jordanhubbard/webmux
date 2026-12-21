@@ -354,33 +354,53 @@ can prevent the snapshot, upload and job log from reaching GitHub.
 
 #### Diagnosing a stalled Windows packaging job
 
-From another machine, save a UTC-stamped API snapshot when progress stops,
-again before canceling, and after the job completes. Set `run`, `attempt` and
-`job` to the Packaging run ID, attempt number and the Windows job's API ID.
-The attempt jobs endpoint identifies the distinct job ID for each retry.
+From another machine with Bash, authenticated GitHub CLI (tested with 2.46.0),
+`jq` and `curl`, save a UTC-stamped API snapshot when progress stops, again
+before canceling, and after the job completes. Set `run`, `attempt`, `job` and
+`platform` for the stalled job. The attempt jobs endpoint
+(`repos/$repo/actions/runs/$run/attempts/$attempt/jobs`) identifies the distinct
+job ID for each retry. Use the Windows matrix label from the job name, such as
+`windows-2022` or `windows-11-arm`, as `platform`.
 
 ```bash
 repo=jordanhubbard/webmux
 run=50531234320
 attempt=1
 job=155917981233
+platform=windows-2022
 capture=$(mktemp -d "packaging-$run-$attempt-$job.XXXXXX")
 date -u +%Y-%m-%dT%H:%M:%SZ > "$capture/observed-at.txt"
-gh api "repos/$repo/actions/runs/$run/attempts/$attempt" > "$capture/attempt.json"
-gh api "repos/$repo/actions/jobs/$job" > "$capture/job.json"
-gh api --paginate --slurp "repos/$repo/check-runs/$job/annotations" > "$capture/annotations.json"
-gh api --paginate --slurp "repos/$repo/actions/runs/$run/artifacts" > "$capture/artifacts.json"
+gh api "repos/$repo/actions/runs/$run/attempts/$attempt" > "$capture/attempt.json" 2> "$capture/attempt-error.txt"
+gh api "repos/$repo/actions/jobs/$job" > "$capture/job.json" 2> "$capture/job-error.txt"
+set -o pipefail
+gh api --paginate "repos/$repo/check-runs/$job/annotations" 2> "$capture/annotations-error.txt" |
+  jq -s 'add // []' > "$capture/annotations.json"
+gh api --paginate "repos/$repo/actions/runs/$run/artifacts" 2> "$capture/artifacts-error.txt" |
+  jq -s 'map(.artifacts) | add // []' > "$capture/artifacts.json"
 ```
 
 Record the UTC time and method of any operator cancellation separately. After
-completion, retrieve the raw job log and the attempt log archive. Keep API
-errors alongside the snapshots. A `404` for the job log can coexist with an
-attempt archive containing only other jobs, so check both.
+completion, retrieve the raw job log and the attempt log archive. The log API
+redirects to temporary download URLs. A `404` for the job log can coexist with
+an attempt archive containing only other jobs, so check both. Download both
+artifact types before retrying. The failure bundle name is shared across
+attempts, so compare its creation time in `artifacts.json` with the job's
+execution window before attributing it to that job. If an artifact is missing
+or expired, retain the listing and download error.
 
 ```bash
-gh api --allow-escape-sequences "repos/$repo/actions/jobs/$job/logs" > "$capture/job.log" 2> "$capture/job-log-error.txt"
-gh api --allow-escape-sequences "repos/$repo/actions/runs/$run/attempts/$attempt/logs" > "$capture/attempt-logs.zip" 2> "$capture/attempt-log-error.txt"
-gh run download "$run" -R "$repo" -p "msi-progress-windows-2022-attempt-$attempt-*" -D "$capture/checkpoints"
+download_log() {
+  gh auth token --hostname github.com |
+    sed 's/^/Authorization: Bearer /' |
+    curl --silent --show-error --fail --location --header @- \
+      --output "$2" "https://api.github.com/repos/$repo/$1"
+}
+download_log "actions/jobs/$job/logs" "$capture/job.log" 2> "$capture/job-log-error.txt"
+download_log "actions/runs/$run/attempts/$attempt/logs" "$capture/attempt-logs.zip" 2> "$capture/attempt-log-error.txt"
+gh run download "$run" -R "$repo" -p "msi-progress-$platform-attempt-$attempt-*" \
+  -D "$capture/checkpoints" 2> "$capture/checkpoint-download-error.txt"
+gh run download "$run" -R "$repo" -n "msi-diagnostics-$platform" \
+  -D "$capture/msi-diagnostics" 2> "$capture/msi-diagnostics-download-error.txt"
 ```
 
 Compare the sources before attributing the stall.
