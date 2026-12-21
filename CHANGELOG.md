@@ -1324,3 +1324,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-17T14:22:06Z] macOS/non-Linux Unix: explicit DELETE of a local tmux terminal is refused while attached or while its webmux-<id> tmux session may be live; removal only after tmux confirms absence; replacement during probe conflicts (#1563) (task:01a27d96, by:Software Engineer/software_engineer)
 - [2026-12-21T07:18:00Z] Sync the merged Windows packaging stall incident and corrected capture runbook to the vteam branch (#1609) (task:01a29035, by:Software Engineer/software_engineer)
 - [2026-12-21T19:07:24Z] Bump @typescript-eslint/eslint-plugin from 8.72.2 to 8.76.0 (PR #1619) and sync the patched semver 7.8.6 pin from main (task:01a2996b, by:Software Engineer/software_engineer)
+- [2026-12-21T20:50:23Z] Bump the server dependency golang.org/x/crypto from 0.60.0 to 0.62.0 (PR #1618) (task:01a2996b, by:Software Engineer/software_engineer)
