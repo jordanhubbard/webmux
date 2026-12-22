@@ -70,9 +70,11 @@ async function comparePixels(page: Page, info: TestInfo, name: string): Promise<
   expect(differences, `${name}: raw RGBA pixel differences`).toBe(0);
 }
 
-export async function captureBoth(page: Page, info: TestInfo, name: string): Promise<void> {
+export async function captureBoth(page: Page, info: TestInfo, name: string, beforeCapture?: () => Promise<void>): Promise<void> {
+  await beforeCapture?.();
   await capture(page, info, `${name}.png`);
   await page.setViewportSize({ width: 375, height: 667 });
+  await beforeCapture?.();
   await capture(page, info, `${name}-narrow.png`);
   await page.setViewportSize({ width: 1280, height: 800 });
 }

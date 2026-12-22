@@ -216,6 +216,11 @@ export class TerminalCanvasRenderer {
 
     this.lastSearchRows = newSearchRows;
     ctx.restore();
+
+    const matchCount = String(options.searchMatches?.length ?? 0);
+    if (this.canvas.dataset.renderedSearchMatches !== matchCount) {
+      this.canvas.dataset.renderedSearchMatches = matchCount;
+    }
   }
 
   needsFullRepaintForCursorOrSearch(cursorRow: number, searchMatches?: SearchMatchSpan[]): boolean {
