@@ -100,7 +100,19 @@ test('active terminal, search and reconnect render identically across Go runs', 
     const search = tile.getByRole('textbox', { name: 'Search terminal scrollback' });
     await search.fill('needle');
     await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
-    await captureBoth(page, info, 'terminal-search');
+    const canvas = tile.locator('.ghostty-screen canvas');
+    await captureBoth(page, info, 'terminal-search', async () => {
+      // The result count updates before the canvas paint. At each viewport,
+      // wait for both highlights to be painted at the current surface size.
+      await expect.poll(() => canvas.evaluate((node: HTMLCanvasElement) => {
+        const surface = node.parentElement!;
+        return {
+          matches: node.dataset.renderedSearchMatches,
+          currentSize: node.width === surface.clientWidth * devicePixelRatio &&
+            node.height === surface.clientHeight * devicePixelRatio,
+        };
+      })).toEqual({ matches: '2', currentSize: true });
+    });
     await search.press('Escape');
     await input.focus();
     await page.keyboard.type('exit');
