@@ -27,7 +27,7 @@
     "@testing-library/react": "^16.0.0",
     "@types/guacamole-common-js": "^1.5.5",
     "@types/novnc__novnc": "^1.6.0",
-    "@types/react": "^19.0.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.0.0",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.75.0",
