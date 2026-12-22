@@ -1328,3 +1328,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-22T06:29:06Z] Bump @types/react from 19.3.0 to 19.3.4 (PR #1614) (task:01a2996b, by:Software Engineer/software_engineer)
 - [2026-12-22T06:54:42Z] Bump the server MCP Go SDK from 1.9.0 to 1.9.1 to restore exact-integer tool arguments in decimal and scientific notation (PR #1621) (task:01a2996b, by:Software Engineer/software_engineer)
 - [2026-12-22T06:57:57Z] Bump the server Chromium DevTools Protocol dependency github.com/chromedp/cdproto from 0.161.4 to 0.162.2 (PR #1620) (task:01a2996b, by:Software Engineer/software_engineer)
+- [2026-12-22T07:02:14Z] Bump the frontend test dependency jsdom from 31.2.0 to 31.3.0 (PR #1616) (task:01a2996b, by:Software Engineer/software_engineer)
