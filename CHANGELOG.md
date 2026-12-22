@@ -1332,3 +1332,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-22T09:35:10Z] Bump frontend ESLint from 10.16.0 to 10.17.0 (PR #1613) (task:01a2996b, by:Software Engineer/software_engineer)
 - [2026-12-22T11:11:08Z] Bump Playwright Test from 1.65.2 to 1.66.1 (PR #1612) (task:01a2996b, by:Software Engineer/software_engineer)
 - [2026-12-22T13:10:08Z] Wait for both terminal search highlights to paint before visual snapshots (#1623) (task:01a29d9a, by:Software Engineer/software_engineer)
+- [2026-12-22T14:32:21Z] Refresh open terminal search results and highlights after pane reflow (#1625) (task:01a29e08, by:Software Engineer/software_engineer)

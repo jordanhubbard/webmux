@@ -71,8 +71,7 @@ test('setup and sign-in render identically across Go runs', async ({ page }, inf
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
 });
 
-// Open the terminal at each viewport size so Ghostty never has to reflow
-// search results or move fixture output into scrollback between captures.
+// Open the fixture at each viewport size for reproducible screenshot baselines.
 for (const { width, height, suffix } of [
   { width: 1280, height: 800, suffix: '' },
   { width: 375, height: 667, suffix: '-narrow' },
@@ -111,6 +110,18 @@ for (const { width, height, suffix } of [
       // The result count updates separately from the animation-frame paint.
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '2');
       await capture(page, info, `terminal-search${suffix}.png`);
+      if (!suffix) {
+        const surface = tile.locator('.ghostty-screen');
+        const wideColumns = Number(await surface.getAttribute('data-terminal-columns'));
+        await page.setViewportSize({ width: 375, height: 667 });
+        await expect.poll(async () => Number(await surface.getAttribute('data-terminal-columns'))).toBeLessThan(wideColumns);
+        await expect(search).toHaveValue('needle');
+        await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
+        // Reflow can move a match into scrollback while keeping it in the count.
+        await expect(canvas).toHaveAttribute('data-rendered-search-matches', /^[12]$/);
+        await page.setViewportSize({ width, height });
+        await expect(surface).toHaveAttribute('data-terminal-columns', String(wideColumns));
+      }
       await search.press('Escape');
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '0');
       await input.focus();
