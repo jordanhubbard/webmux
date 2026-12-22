@@ -107,21 +107,8 @@ for (const { width, height, suffix } of [
       const canvas = tile.locator('.ghostty-screen canvas');
       await search.fill('needle');
       await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
-      // The result count updates separately from the animation-frame paint.
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '2');
       await capture(page, info, `terminal-search${suffix}.png`);
-      if (!suffix) {
-        const surface = tile.locator('.ghostty-screen');
-        const wideColumns = Number(await surface.getAttribute('data-terminal-columns'));
-        await page.setViewportSize({ width: 375, height: 667 });
-        await expect.poll(async () => Number(await surface.getAttribute('data-terminal-columns'))).toBeLessThan(wideColumns);
-        await expect(search).toHaveValue('needle');
-        await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
-        // Reflow can move a match into scrollback while keeping it in the count.
-        await expect(canvas).toHaveAttribute('data-rendered-search-matches', /^[12]$/);
-        await page.setViewportSize({ width, height });
-        await expect(surface).toHaveAttribute('data-terminal-columns', String(wideColumns));
-      }
       await search.press('Escape');
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '0');
       await input.focus();
@@ -135,6 +122,21 @@ for (const { width, height, suffix } of [
       await expect(tile.getByRole('button', { name: 'Reconnect', exact: true })).toHaveCount(0);
       await expect(rows).toContainText('fixture ready');
       await expect(rows).not.toContainText('fixture stopped');
+      if (!suffix) {
+        const surface = tile.locator('.ghostty-screen');
+        const wideColumns = Number(await surface.getAttribute('data-terminal-columns'));
+        await tile.getByRole('button', { name: 'Search terminal', exact: true }).click();
+        await search.fill('needle');
+        await expect(canvas).toHaveAttribute('data-rendered-search-matches', '2');
+
+        // Keep enough rows for fixture output when the narrow layout takes more vertical space.
+        await page.setViewportSize({ width: 375, height: 1000 });
+        await expect.poll(async () => Number(await surface.getAttribute('data-terminal-columns'))).toBeLessThan(wideColumns);
+        await expect(rows).toContainText('needle second');
+        await expect(search).toHaveValue('needle');
+        await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
+        await expect(canvas).toHaveAttribute('data-rendered-search-matches', /^[12]$/);
+      }
       expect(errors).toEqual([]);
     } finally {
       expect((await request.delete(`/api/sessions/${session.id}`)).ok()).toBe(true);
