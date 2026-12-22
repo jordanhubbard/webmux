@@ -96,24 +96,32 @@ test('active terminal, search and reconnect render identically across Go runs', 
     const overview = page.getByTitle('Workspace overview — click or drag to jump').locator('rect').first();
     await expect(overview).toHaveAttribute('fill', '#4aaa6a');
     await captureBoth(page, info, 'terminal-active');
-    await tile.getByRole('button', { name: 'Search terminal', exact: true }).click();
+    const searchButton = tile.getByRole('button', { name: 'Search terminal', exact: true });
     const search = tile.getByRole('textbox', { name: 'Search terminal scrollback' });
-    await search.fill('needle');
-    await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
     const canvas = tile.locator('.ghostty-screen canvas');
-    await captureBoth(page, info, 'terminal-search', async () => {
-      // The result count updates before the canvas paint. At each viewport,
-      // wait for both highlights to be painted at the current surface size.
+    for (const [name, width, height] of [
+      ['terminal-search.png', 1280, 800],
+      ['terminal-search-narrow.png', 375, 667],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      // Reflow can invalidate Ghostty's viewport matches. Start each search
+      // after the canvas and the terminal grid have fitted the current surface.
       await expect.poll(() => canvas.evaluate((node: HTMLCanvasElement) => {
         const surface = node.parentElement!;
-        return {
-          matches: node.dataset.renderedSearchMatches,
-          currentSize: node.width === surface.clientWidth * devicePixelRatio &&
-            node.height === surface.clientHeight * devicePixelRatio,
-        };
-      })).toEqual({ matches: '2', currentSize: true });
-    });
-    await search.press('Escape');
+        const columns = Math.floor(surface.clientWidth / Number(surface.dataset.cellWidth));
+        return node.width === surface.clientWidth * devicePixelRatio &&
+          node.height === surface.clientHeight * devicePixelRatio &&
+          Number(surface.dataset.terminalColumns) === columns;
+      })).toBe(true);
+      await searchButton.click();
+      await search.fill('needle');
+      await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
+      await expect(canvas).toHaveAttribute('data-rendered-search-matches', '2');
+      await capture(page, info, name);
+      await search.press('Escape');
+      await expect(canvas).toHaveAttribute('data-rendered-search-matches', '0');
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
     await input.focus();
     await page.keyboard.type('exit');
     await page.keyboard.press('Enter');
