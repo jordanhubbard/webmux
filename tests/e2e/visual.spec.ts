@@ -136,6 +136,15 @@ for (const { width, height, suffix } of [
         await expect(search).toHaveValue('needle');
         await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
         await expect(canvas).toHaveAttribute('data-rendered-search-matches', /^[12]$/);
+
+        // Deliver the redraw through the PTY after the reflow has already painted.
+        await input.focus();
+        await page.keyboard.type('redraw');
+        await page.keyboard.press('Enter');
+        await expect(rows).toContainText('new needle');
+        await expect(search).toHaveValue('needle');
+        await expect(tile.getByText('1/1', { exact: true })).toBeVisible();
+        await expect(canvas).toHaveAttribute('data-rendered-search-matches', '1');
       }
       expect(errors).toEqual([]);
     } finally {

@@ -22,6 +22,10 @@ process.stdin.on('data', (data: Buffer) => {
       process.stdout.write('fixture stopped\r\n', () => process.exit(0));
       return;
     }
+    if (line === 'redraw') {
+      process.stdout.write('\x1b[2J\x1b[3J\x1b[Hfixture redrawn\r\nnew needle\r\n');
+      continue;
+    }
     process.stdout.write(`input: ${line}\r\n`);
   }
 });
