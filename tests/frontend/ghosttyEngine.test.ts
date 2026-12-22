@@ -265,6 +265,31 @@ describe('GhosttyTerminalEngine (libghostty-vt 1.0 WASM)', () => {
     }
   });
 
+  it('refreshes the open search after the PTY redraws at the new size', () => {
+    const engine = new GhosttyTerminalEngine(runtime, 125, 36);
+    try {
+      engine.write('needle first\r\nneedle second\r\n');
+      expect(engine.search('needle')).toEqual({ total: 2, index: 0 });
+      expect(engine.getViewportSearchMatches()).toHaveLength(2);
+
+      engine.resize(38, 36, 8, 16);
+      // Render the reflow before the PTY's asynchronous response arrives.
+      expect(engine.getViewportSearchMatches()).toHaveLength(2);
+      engine.write('\x1b[2J\x1b[Hwaiting for redraw');
+      expect(engine.getSearchCounts()).toEqual({ total: 0, index: -1 });
+      expect(engine.getViewportSearchMatches()).toEqual([]);
+
+      engine.write('\x1b[2J\x1b[Hstatus\r\n');
+      engine.write('new needle\r\n');
+      expect(engine.getViewportSearchMatches()).toEqual([
+        { startRow: 1, endRow: 1, startCol: 4, endCol: 9, isSelected: true },
+      ]);
+      expect(engine.getSearchCounts()).toEqual({ total: 1, index: 0 });
+    } finally {
+      engine.dispose();
+    }
+  });
+
   it('maps DOM key codes and modifiers accurately', () => {
     expect(domCodeToGhosttyKey('KeyZ', 'z')).toBe(45);
     expect(domCodeToGhosttyKey('Enter', 'Enter')).toBe(58);
