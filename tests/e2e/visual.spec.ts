@@ -71,73 +71,65 @@ test('setup and sign-in render identically across Go runs', async ({ page }, inf
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
 });
 
-test('active terminal, search and reconnect render identically across Go runs', async ({ page, request }, info) => {
-  test.skip(process.env.WEBMUX_E2E_AUTH === 'local', 'Terminal rendering uses the trusted fixture');
-  const fixture = path.resolve(__dirname, 'visual-terminal-fixture.mts');
-  const response = await request.post('/api/sessions', { data: {
-    hostname: 'localhost', username: 'visual-test', transport: 'exec',
-    exec_command: `"${process.execPath}" "${fixture}"`,
-  } });
-  expect(response.ok()).toBe(true);
-  const session: { id: string } = await response.json();
-  const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  try {
-    await page.goto('/');
-    const tile = page.getByTestId(`tile-cell-${session.id}`);
-    const rows = tile.locator('.xterm-rows');
-    const input = tile.locator('.xterm-helper-textarea');
-    await expect(rows).toContainText('fixture ready');
-    await input.focus();
-    await page.keyboard.type('hello');
-    await page.keyboard.press('Enter');
-    await expect(rows).toContainText('input: hello');
-    // Both the tile and overview must reflect the live connection state.
-    const overview = page.getByTitle('Workspace overview — click or drag to jump').locator('rect').first();
-    await expect(overview).toHaveAttribute('fill', '#4aaa6a');
-    await captureBoth(page, info, 'terminal-active');
-    const searchButton = tile.getByRole('button', { name: 'Search terminal', exact: true });
-    const search = tile.getByRole('textbox', { name: 'Search terminal scrollback' });
-    const canvas = tile.locator('.ghostty-screen canvas');
-    for (const [name, width, height] of [
-      ['terminal-search.png', 1280, 800],
-      ['terminal-search-narrow.png', 375, 667],
-    ] as const) {
-      await page.setViewportSize({ width, height });
-      // Reflow can invalidate Ghostty's viewport matches. Start each search
-      // after the canvas and the terminal grid have fitted the current surface.
-      await expect.poll(() => canvas.evaluate((node: HTMLCanvasElement) => {
-        const surface = node.parentElement!;
-        const columns = Math.floor(surface.clientWidth / Number(surface.dataset.cellWidth));
-        return node.width === surface.clientWidth * devicePixelRatio &&
-          node.height === surface.clientHeight * devicePixelRatio &&
-          Number(surface.dataset.terminalColumns) === columns;
-      })).toBe(true);
-      await searchButton.click();
+// Open the terminal at each viewport size so Ghostty never has to reflow
+// search results or move fixture output into scrollback between captures.
+for (const { width, height, suffix } of [
+  { width: 1280, height: 800, suffix: '' },
+  { width: 375, height: 667, suffix: '-narrow' },
+]) {
+  test(`active terminal, search and reconnect render identically across Go runs (${width}px)`, async ({ page, request }, info) => {
+    test.skip(process.env.WEBMUX_E2E_AUTH === 'local', 'Terminal rendering uses the trusted fixture');
+    await page.setViewportSize({ width, height });
+    const fixture = path.resolve(__dirname, 'visual-terminal-fixture.mts');
+    const response = await request.post('/api/sessions', { data: {
+      hostname: 'localhost', username: 'visual-test', transport: 'exec',
+      exec_command: `"${process.execPath}" "${fixture}"`,
+    } });
+    expect(response.ok()).toBe(true);
+    const session: { id: string } = await response.json();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    try {
+      await page.goto('/');
+      const tile = page.getByTestId(`tile-cell-${session.id}`);
+      const rows = tile.locator('.xterm-rows');
+      const input = tile.locator('.xterm-helper-textarea');
+      await expect(rows).toContainText('fixture ready');
+      await input.focus();
+      await page.keyboard.type('hello');
+      await page.keyboard.press('Enter');
+      await expect(rows).toContainText('input: hello');
+      // Both the tile and overview must reflect the live connection state.
+      const overview = page.getByTitle('Workspace overview — click or drag to jump').locator('rect').first();
+      await expect(overview).toHaveAttribute('fill', '#4aaa6a');
+      await capture(page, info, `terminal-active${suffix}.png`);
+      await tile.getByRole('button', { name: 'Search terminal', exact: true }).click();
+      const search = tile.getByRole('textbox', { name: 'Search terminal scrollback' });
+      const canvas = tile.locator('.ghostty-screen canvas');
       await search.fill('needle');
       await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
+      // The result count updates separately from the animation-frame paint.
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '2');
-      await capture(page, info, name);
+      await capture(page, info, `terminal-search${suffix}.png`);
       await search.press('Escape');
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '0');
+      await input.focus();
+      await page.keyboard.type('exit');
+      await page.keyboard.press('Enter');
+      const reconnect = tile.getByRole('button', { name: 'Reconnect', exact: true }).last();
+      await expect(reconnect).toBeVisible();
+      await expect(overview).toHaveAttribute('fill', '#555');
+      await capture(page, info, `terminal-disconnected${suffix}.png`);
+      await reconnect.click();
+      await expect(tile.getByRole('button', { name: 'Reconnect', exact: true })).toHaveCount(0);
+      await expect(rows).toContainText('fixture ready');
+      await expect(rows).not.toContainText('fixture stopped');
+      expect(errors).toEqual([]);
+    } finally {
+      expect((await request.delete(`/api/sessions/${session.id}`)).ok()).toBe(true);
     }
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await input.focus();
-    await page.keyboard.type('exit');
-    await page.keyboard.press('Enter');
-    const reconnect = tile.getByRole('button', { name: 'Reconnect', exact: true }).last();
-    await expect(reconnect).toBeVisible();
-    await expect(overview).toHaveAttribute('fill', '#555');
-    await captureBoth(page, info, 'terminal-disconnected');
-    await reconnect.click();
-    await expect(tile.getByRole('button', { name: 'Reconnect', exact: true })).toHaveCount(0);
-    await expect(rows).toContainText('fixture ready');
-    await expect(rows).not.toContainText('fixture stopped');
-    expect(errors).toEqual([]);
-  } finally {
-    expect((await request.delete(`/api/sessions/${session.id}`)).ok()).toBe(true);
-  }
-});
+  });
+}
 
 test('active VNC pixels and input render identically across Go runs', async ({ page, request }, info) => {
   test.skip(process.env.WEBMUX_E2E_AUTH === 'local', 'Desktop uses the trusted fixture');
