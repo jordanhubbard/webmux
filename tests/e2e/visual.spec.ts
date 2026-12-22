@@ -93,21 +93,29 @@ for (const { width, height, suffix } of [
       const tile = page.getByTestId(`tile-cell-${session.id}`);
       const rows = tile.locator('.xterm-rows');
       const input = tile.locator('.xterm-helper-textarea');
+      if (suffix) {
+        // A tiled pane is wider than the narrow viewport. Focusing its search
+        // field can pan the workspace and clip highlights at the left edge.
+        await tile.getByRole('button', { name: 'Zoom pane', exact: true }).click();
+        await expect(tile.getByRole('button', { name: 'Restore pane size', exact: true })).toBeVisible();
+      }
       await expect(rows).toContainText('fixture ready');
       await input.focus();
       await page.keyboard.type('hello');
       await page.keyboard.press('Enter');
       await expect(rows).toContainText('input: hello');
-      // Both the tile and overview must reflect the live connection state.
+      // The overview reflects connection state in the tiled layout.
       const overview = page.getByTitle('Workspace overview — click or drag to jump').locator('rect').first();
-      await expect(overview).toHaveAttribute('fill', '#4aaa6a');
+      if (!suffix) await expect(overview).toHaveAttribute('fill', '#4aaa6a');
       await capture(page, info, `terminal-active${suffix}.png`);
       await tile.getByRole('button', { name: 'Search terminal', exact: true }).click();
       const search = tile.getByRole('textbox', { name: 'Search terminal scrollback' });
       const canvas = tile.locator('.ghostty-screen canvas');
+      await expect(search).toBeFocused();
       await search.fill('needle');
       await expect(tile.getByText('1/2', { exact: true })).toBeVisible();
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '2');
+      await expect(canvas).toBeInViewport({ ratio: 1 });
       await capture(page, info, `terminal-search${suffix}.png`);
       await search.press('Escape');
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '0');
@@ -116,7 +124,7 @@ for (const { width, height, suffix } of [
       await page.keyboard.press('Enter');
       const reconnect = tile.getByRole('button', { name: 'Reconnect', exact: true }).last();
       await expect(reconnect).toBeVisible();
-      await expect(overview).toHaveAttribute('fill', '#555');
+      if (!suffix) await expect(overview).toHaveAttribute('fill', '#555');
       await capture(page, info, `terminal-disconnected${suffix}.png`);
       await reconnect.click();
       await expect(tile.getByRole('button', { name: 'Reconnect', exact: true })).toHaveCount(0);

@@ -1404,3 +1404,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-22T13:10:08Z] Wait for both terminal search highlights to paint before visual snapshots (#1623) (task:01a29d9a, by:Software Engineer/software_engineer)
 - [2026-12-22T14:32:21Z] Refresh open terminal search results and highlights after pane reflow (#1625) (task:01a29e08, by:Software Engineer/software_engineer)
 - [2026-12-22T16:08:47Z] Refresh open terminal search counts and highlights after a resize-triggered PTY redraw (#1625) (task:01a29e08, by:Software Engineer/software_engineer)
+- [2026-12-22T19:30:17Z] Fit the narrow terminal visual fixture to the viewport so search screenshots show both highlights (#1625) (task:01a29e08, by:Software Engineer/software_engineer)
