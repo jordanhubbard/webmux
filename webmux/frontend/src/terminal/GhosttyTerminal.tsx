@@ -318,6 +318,9 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       const innerH = Math.max(1, surface.clientHeight);
       const sizeChanged = renderer.syncCanvasSize(engine.cols, engine.rows, innerW, innerH);
       const matches = engine.getViewportSearchMatches();
+      const search = engineRef.current?.getSearchCounts();
+      setSearchCount(search?.total ?? 0);
+      setSearchIndex(search?.index ?? -1);
       const force = forceFullPaintRef.current || sizeChanged || matches.length > 0;
       forceFullPaintRef.current = false;
 
@@ -1431,18 +1434,15 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     setSearchQuery(query);
     const engine = engineRef.current;
     if (!engine) return;
-    const res = engine.search(query);
-    setSearchCount(res.total);
-    setSearchIndex(res.index);
+    engine.search(query);
     scheduleRender(true);
   };
 
   const findMatch = (dir: 'next' | 'previous') => {
     const engine = engineRef.current;
     if (!engine || !searchQuery) return;
-    const res = dir === 'next' ? engine.searchNext() : engine.searchPrev();
-    setSearchCount(res.total);
-    setSearchIndex(res.index);
+    if (dir === 'next') engine.searchNext();
+    else engine.searchPrev();
     scheduleRender(true);
   };
 

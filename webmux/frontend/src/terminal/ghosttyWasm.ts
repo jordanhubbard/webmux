@@ -80,6 +80,8 @@ const GESTURE_DATA_AUTOSCROLL = 3;
 
 const SEARCH_OPT_NEEDLE = 1;
 const SEARCH_OPT_SELECT_SCROLL = 4;
+const SEARCH_SCROLL_IF_NEEDED = 0;
+const SEARCH_SCROLL_NONE = 1;
 const SEARCH_DATA_TOTAL_MATCHES = 3;
 const SEARCH_DATA_SELECTED_INDEX = 4;
 const SEARCH_DATA_SELECTED_MATCH = 5;
@@ -617,6 +619,7 @@ export class GhosttyTerminalEngine {
     check(this.e.ghostty_terminal_resize(this.term, c, r, cw, ch), 'terminal_resize');
     this.cols = c;
     this.rows = r;
+    this.refreshSearchAfterResize();
     return true;
   }
 
@@ -1121,10 +1124,23 @@ export class GhosttyTerminalEngine {
     if (!this.searchHandle) {
       check(this.e.ghostty_search_new(0, this.slot, this.term), 'search_new');
       this.searchHandle = this.e.ghostty_wasm_take_opaque(this.slot);
-      this.rt.dv().setInt32(this.scratch, 0 /* IF_NEEDED */, true);
-      this.e.ghostty_search_set(this.searchHandle, SEARCH_OPT_SELECT_SCROLL, this.scratch);
     }
     return this.searchHandle;
+  }
+
+  private refreshSearchAfterResize(): void {
+    const handle = this.searchHandle;
+    if (!handle) return;
+    this.e.ghostty_search_run(handle);
+    // Reflow can invalidate the selected match. Select the newest result
+    // without moving the viewport; explicit navigation can still scroll.
+    const { total, index } = this.getSearchCounts();
+    if (total === 0 || index >= 0) return;
+    this.rt.dv().setInt32(this.scratch, SEARCH_SCROLL_NONE, true);
+    this.e.ghostty_search_set(handle, SEARCH_OPT_SELECT_SCROLL, this.scratch);
+    this.e.ghostty_search_select_next(handle);
+    this.rt.dv().setInt32(this.scratch, SEARCH_SCROLL_IF_NEEDED, true);
+    this.e.ghostty_search_set(handle, SEARCH_OPT_SELECT_SCROLL, this.scratch);
   }
 
   search(query: string): { total: number; index: number } {
@@ -1170,7 +1186,7 @@ export class GhosttyTerminalEngine {
     this.searchHandle = 0;
   }
 
-  private getSearchCounts(): { total: number; index: number } {
+  getSearchCounts(): { total: number; index: number } {
     if (!this.searchHandle) return { total: 0, index: -1 };
     const totalRc = this.e.ghostty_search_get(this.searchHandle, SEARCH_DATA_TOTAL_MATCHES, this.scratch);
     const total = totalRc === 0 ? this.rt.dv().getUint32(this.scratch, true) : 0;
