@@ -444,6 +444,7 @@ export class GhosttyTerminalEngine {
   private readonly mouseEvent: number;
   private readonly gesture: number;
   private searchHandle = 0;
+  private searchDirty = false;
 
   // Reusable scratch allocations (freed on dispose)
   private readonly scratch: number; // 1024 bytes general scratch
@@ -530,6 +531,7 @@ export class GhosttyTerminalEngine {
     if (this.disposed) return;
     this.rt.dv().setUint32(this.scratch, Math.max(0, Math.floor(lines)), true);
     this.e.ghostty_terminal_set(this.term, TERM_OPT_SCROLLBACK_MAX_LINES, this.scratch);
+    this.searchDirty = this.searchHandle !== 0;
   }
 
   setDefaultCursor(style: number, blink: boolean): void {
@@ -595,6 +597,7 @@ export class GhosttyTerminalEngine {
     try {
       this.rt.u8().set(bytes, ptr);
       this.e.ghostty_terminal_vt_write(this.term, ptr, bytes.length);
+      this.searchDirty = this.searchHandle !== 0;
     } finally {
       this.rt.free(ptr, bytes.length);
     }
@@ -606,6 +609,7 @@ export class GhosttyTerminalEngine {
     this.oscScanState = 'normal';
     this.clearSelection();
     this.e.ghostty_terminal_reset(this.term);
+    this.searchDirty = this.searchHandle !== 0;
     this.e.ghostty_mouse_encoder_reset(this.mouseEncoder);
   }
 
@@ -619,7 +623,7 @@ export class GhosttyTerminalEngine {
     check(this.e.ghostty_terminal_resize(this.term, c, r, cw, ch), 'terminal_resize');
     this.cols = c;
     this.rows = r;
-    this.refreshSearchAfterResize();
+    this.searchDirty = this.searchHandle !== 0;
     return true;
   }
 
@@ -1128,13 +1132,15 @@ export class GhosttyTerminalEngine {
     return this.searchHandle;
   }
 
-  private refreshSearchAfterResize(): void {
+  private refreshSearch(): void {
     const handle = this.searchHandle;
-    if (!handle) return;
+    if (!handle || !this.searchDirty) return;
+    // Coalesce reflow and PTY writes until the renderer or navigation needs matches.
     this.e.ghostty_search_run(handle);
-    // Reflow can invalidate the selected match. Select the newest result
+    this.searchDirty = false;
+    // Grid changes can invalidate the selected match. Select the newest result
     // without moving the viewport; explicit navigation can still scroll.
-    const { total, index } = this.getSearchCounts();
+    const { total, index } = this.readSearchCounts();
     if (total === 0 || index >= 0) return;
     this.rt.dv().setInt32(this.scratch, SEARCH_SCROLL_NONE, true);
     this.e.ghostty_search_set(handle, SEARCH_OPT_SELECT_SCROLL, this.scratch);
@@ -1159,6 +1165,7 @@ export class GhosttyTerminalEngine {
       dv.setUint32(this.scratch + 4, bytes.length, true);
       this.e.ghostty_search_set(h, SEARCH_OPT_NEEDLE, this.scratch);
       this.e.ghostty_search_run(h);
+      this.searchDirty = false;
       this.e.ghostty_search_select_next(h);
     } finally {
       this.rt.free(ptr, bytes.length);
@@ -1168,14 +1175,14 @@ export class GhosttyTerminalEngine {
 
   searchNext(): { total: number; index: number } {
     if (this.disposed || !this.searchHandle) return { total: 0, index: -1 };
-    this.e.ghostty_search_run(this.searchHandle);
+    this.refreshSearch();
     this.e.ghostty_search_select_next(this.searchHandle);
     return this.getSearchCounts();
   }
 
   searchPrev(): { total: number; index: number } {
     if (this.disposed || !this.searchHandle) return { total: 0, index: -1 };
-    this.e.ghostty_search_run(this.searchHandle);
+    this.refreshSearch();
     this.e.ghostty_search_select_prev(this.searchHandle);
     return this.getSearchCounts();
   }
@@ -1184,9 +1191,15 @@ export class GhosttyTerminalEngine {
     if (this.disposed || !this.searchHandle) return;
     this.e.ghostty_search_free(this.searchHandle);
     this.searchHandle = 0;
+    this.searchDirty = false;
   }
 
   getSearchCounts(): { total: number; index: number } {
+    this.refreshSearch();
+    return this.readSearchCounts();
+  }
+
+  private readSearchCounts(): { total: number; index: number } {
     if (!this.searchHandle) return { total: 0, index: -1 };
     const totalRc = this.e.ghostty_search_get(this.searchHandle, SEARCH_DATA_TOTAL_MATCHES, this.scratch);
     const total = totalRc === 0 ? this.rt.dv().getUint32(this.scratch, true) : 0;
@@ -1197,6 +1210,7 @@ export class GhosttyTerminalEngine {
 
   getViewportSearchMatches(): SearchMatchSpan[] {
     if (this.disposed || !this.searchHandle) return [];
+    this.refreshSearch();
     const maxMatches = 256;
     const arrBytes = maxMatches * 20; // GhosttySelection is 20 bytes
     const arrPtr = this.rt.alloc(arrBytes);
