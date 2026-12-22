@@ -1401,3 +1401,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-17T14:02:21Z] Correct vteam.project.json: deployment sources point at packaging.yml, drop release-prep 'make release' from build commands, add linux/arm64 and windows/arm64 workers (PR #1576) (task:01a27dd7, by:Software Engineer/software_engineer)
 - [2026-12-20T04:12:37Z] Document Windows MSI packaging stall evidence and capture steps for timeout and cancellation triage (#1609) (task:01a29035, by:Software Engineer/software_engineer)
 - [2026-12-21T05:59:38Z] Make the Windows packaging stall capture compatible with GitHub CLI 2.46.0 and collect MSI failure bundles (#1609) (task:01a29035, by:Software Engineer/software_engineer)
+- [2026-12-22T13:10:08Z] Wait for both terminal search highlights to paint before visual snapshots (#1623) (task:01a29d9a, by:Software Engineer/software_engineer)
