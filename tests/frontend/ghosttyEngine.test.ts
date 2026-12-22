@@ -238,6 +238,33 @@ describe('GhosttyTerminalEngine (libghostty-vt 1.0 WASM)', () => {
     }
   });
 
+  it('refreshes open search highlights when the terminal reflows', () => {
+    const engine = new GhosttyTerminalEngine(runtime, 125, 36);
+    try {
+      // A wide line pushes earlier content into scrollback as it wraps.
+      engine.write('needle first\r\n');
+      for (let row = 1; row < 34; row++) engine.write('x'.repeat(39) + '\r\n');
+      engine.write('needle second\r\n');
+
+      expect(engine.search('needle')).toEqual({ total: 2, index: 0 });
+      expect(engine.getViewportSearchMatches()).toHaveLength(2);
+
+      expect(engine.resize(38, 36, 8, 16)).toBe(true);
+      expect(engine.getSearchCounts()).toEqual({ total: 2, index: 0 });
+      expect(engine.getViewportSearchMatches()).toEqual([
+        { startRow: 34, endRow: 34, startCol: 0, endCol: 5, isSelected: true },
+      ]);
+
+      expect(engine.searchNext()).toEqual({ total: 2, index: 1 });
+      expect(engine.getViewportSearchMatches().some(match => match.isSelected)).toBe(true);
+      engine.clearSearch();
+      engine.resize(125, 36, 8, 16);
+      expect(engine.getViewportSearchMatches()).toEqual([]);
+    } finally {
+      engine.dispose();
+    }
+  });
+
   it('maps DOM key codes and modifiers accurately', () => {
     expect(domCodeToGhosttyKey('KeyZ', 'z')).toBe(45);
     expect(domCodeToGhosttyKey('Enter', 'Enter')).toBe(58);
