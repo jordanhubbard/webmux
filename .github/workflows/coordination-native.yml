@@ -95,6 +95,7 @@ jobs:
         working-directory: webmux/server
         run: |
           $tests = @(
+            'TestCoordinationSharedReservationRevocationDuringRecovery',
             'TestCoordinationPeerClaimImmediateConflictAndDurableNotices',
             'TestCoordinationRemoteMessageLostHTTPSReplyUsesStatusAndExplicitReceipts',
             'TestCoordinationSnapshotDoesNotWaitForOtherTerminalLaunch',

@@ -156,16 +156,20 @@ func TestSessionManageUsageErrors(t *testing.T) {
 	}
 }
 
-// Protected local providers require a confirmed original stop before deletion.
-// Use the advertised lifecycle contract: Linux review-mode sessions and native
-// Windows owners both retain their registration, while legacy providers can exit.
+// TestSessionTerminateLocalSession covers the advertised Stop contract (#934)
+// and the Unix tmux safeguard for hosts without verified Stop (#1563).
 func TestSessionTerminateLocalSession(t *testing.T) {
+	wantRefusal := "exit the shell"
+	protectedProvider := runtime.GOOS == "linux" || runtime.GOOS == "windows"
+	if protectedProvider {
+		wantRefusal = "original stop"
+	}
 	url, token, _ := realServer(t)
 	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
 	ctx := context.Background()
 	code, out, errOut := run(t, ctx, env, "session", "create", "--local", "--json")
 	if code != 0 {
-		t.Skipf("local session unavailable on this host: %d %q %q", code, out, errOut)
+		t.Fatalf("create local session: %d %q %q", code, out, errOut)
 	}
 	var created struct{ ID string }
 	if err := json.Unmarshal([]byte(out), &created); err != nil || created.ID == "" {
@@ -192,17 +196,16 @@ func TestSessionTerminateLocalSession(t *testing.T) {
 	if err := json.NewDecoder(response.Body).Decode(&advertised); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errOut = run(t, ctx, env, "session", "terminate", created.ID)
-	if advertised.LocalLifecycle != nil && advertised.LocalLifecycle.Contract == "webmux-local-provider-lifecycle/v1" {
-		if code == 0 || !strings.Contains(out+errOut, "original stop") {
-			t.Fatalf("protected local terminate: %d %q %q; want a refusal naming the required stop", code, out, errOut)
-		}
-		if code, out, errOut := run(t, ctx, env, "session", "inspect", created.ID, "--json"); code != 0 || !strings.Contains(out, created.ID) {
-			t.Fatalf("refused termination lost the original registration: %d %q %q", code, out, errOut)
-		}
-		return
+	if protectedProvider && (advertised.LocalLifecycle == nil || advertised.LocalLifecycle.Contract != "webmux-local-provider-lifecycle/v1") {
+		t.Fatalf("%s local session must advertise the protected lifecycle contract, got %+v", runtime.GOOS, advertised.LocalLifecycle)
 	}
-	if code != 0 || !strings.Contains(out, "terminated") {
-		t.Fatalf("terminate: %d %q %q", code, out, errOut)
+	code, out, errOut = run(t, ctx, env, "session", "terminate", created.ID)
+	if code == 0 || !strings.Contains(out+errOut, wantRefusal) {
+		t.Fatalf("protected local terminate: %d %q %q; want a refusal containing %q", code, out, errOut, wantRefusal)
+	}
+	code, out, errOut = run(t, ctx, env, "session", "inspect", created.ID, "--json")
+	var retained struct{ ID string }
+	if err := json.Unmarshal([]byte(out), &retained); code != 0 || err != nil || retained.ID != created.ID {
+		t.Fatalf("refused termination must retain session %q: %d %q %q (%v)", created.ID, code, out, errOut, err)
 	}
 }
