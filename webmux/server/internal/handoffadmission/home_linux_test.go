@@ -21,11 +21,8 @@ import (
 
 func homeFixture(t *testing.T) (plane.MigrationAdmission, handoffpolicy.Worker) {
 	t.Helper()
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	allocated, err := os.MkdirTemp(home, ".webmux-admission-test-")
+	// MkdirTemp creates a mode-0700 root even with a group-writable umask.
+	allocated, err := os.MkdirTemp("", "webmux-admission-test-")
 	if err != nil {
 		t.Fatal(err)
 	}

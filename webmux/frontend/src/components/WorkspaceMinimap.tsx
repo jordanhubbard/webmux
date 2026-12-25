@@ -51,6 +51,18 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow =
 }) {
   const [viewport, setViewport] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [visible, setVisible] = useState(false);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ right: PAD, bottom: PAD });
+  const moveStart = useRef<{ x: number; y: number; right: number; bottom: number } | null>(null);
+  const movePopup = (right: number, bottom: number) => {
+    const popup = popupRef.current;
+    const parent = popup?.offsetParent;
+    if (!popup || !parent) return;
+    setPosition({
+      right: Math.max(0, Math.min(parent.clientWidth - popup.offsetWidth, right)),
+      bottom: Math.max(0, Math.min(parent.clientHeight - popup.offsetHeight, bottom)),
+    });
+  };
   const svgRef = useRef<SVGSVGElement>(null);
 
   // Derive minimap pixel size: preserve grid aspect ratio, cap dimensions.
@@ -122,10 +134,13 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow =
 
   return (
     <div
+      ref={popupRef}
+      data-testid="workspace-overview"
+      title="Workspace overview — click or drag to jump"
       style={{
         ...(inline
           ? { alignSelf: 'flex-end', flexShrink: 0, margin: 6 }
-          : { position: 'absolute', bottom: PAD, right: PAD, zIndex: 50 }),
+          : { position: 'absolute', bottom: `clamp(0px, ${position.bottom}px, max(0px, 100% - ${mmH + 36}px))`, right: `clamp(0px, ${position.right}px, max(0px, 100% - ${mmW + 14}px))`, zIndex: 50 }),
         background: 'rgba(13, 13, 26, 0.92)',
         border: '1px solid #333366',
         borderRadius: 6,
@@ -133,9 +148,45 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow =
         pointerEvents: 'auto',
         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)',
       }}
-      title="Workspace overview — click or drag to jump"
     >
+      {!inline && <button
+        type="button"
+        aria-label="Move workspace overview"
+        title="Drag to move overview · Arrow keys to move"
+        onPointerDown={event => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const popup = popupRef.current;
+          const parent = popup?.offsetParent;
+          if (!popup || !parent) return;
+          const rect = popup.getBoundingClientRect();
+          const bounds = parent.getBoundingClientRect();
+          moveStart.current = { x: event.clientX, y: event.clientY, right: bounds.right - rect.right, bottom: bounds.bottom - rect.bottom };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={event => {
+          const start = moveStart.current;
+          if (start) movePopup(start.right + start.x - event.clientX, start.bottom + start.y - event.clientY);
+        }}
+        onPointerUp={event => {
+          moveStart.current = null;
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+        }}
+        onPointerCancel={() => { moveStart.current = null; }}
+        onLostPointerCapture={() => { moveStart.current = null; }}
+        onKeyDown={event => {
+          const offsets: Record<string, [number, number]> = { ArrowLeft: [20, 0], ArrowRight: [-20, 0], ArrowUp: [0, 20], ArrowDown: [0, -20] };
+          const delta = offsets[event.key];
+          if (!delta) return;
+          event.preventDefault();
+          event.stopPropagation();
+          movePopup(position.right + delta[0], position.bottom + delta[1]);
+        }}
+        style={{ display: 'block', width: '100%', height: 20, padding: 0, marginBottom: 2, border: 0, borderRadius: 3, background: '#252540', color: '#aaaacc', cursor: 'move', touchAction: 'none' }}
+      >⠿</button>}
       <svg
+        aria-label="Workspace overview — click or drag to jump"
         ref={svgRef}
         width={mmW}
         height={mmH}
