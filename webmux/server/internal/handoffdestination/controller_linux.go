@@ -108,6 +108,9 @@ func (c Controller) Prepare(ctx context.Context, id string) (*Handle, error) {
 	}
 	guard := c.guard(ctx, r)
 	if r.State == "prepare-pending" {
+		if err := c.Ledger.CheckDestinationAdmission(c.Node, c.Owner, r.ID, r.Revision); err != nil {
+			return nil, err
+		}
 		if c.Import == nil {
 			return nil, plane.ErrUnauthorized
 		}
@@ -125,6 +128,9 @@ func (c Controller) Prepare(ctx context.Context, id string) (*Handle, error) {
 	in := launch(r, continuation.Imported.Workspace)
 	var worker *native.ManagedWorker
 	if fresh {
+		if err := c.Ledger.CheckDestinationAdmission(c.Node, c.Owner, r.ID, r.Revision); err != nil {
+			return nil, err
+		}
 		worker, _, err = native.StartSupervisedManagedWorker(ctx, in, r.Launch.SupervisorDirectory)
 	} else {
 		worker, err = native.ReconnectSupervisedManagedWorker(ctx, in, r.Launch.SupervisorDirectory)
@@ -139,6 +145,11 @@ func (c Controller) Prepare(ctx context.Context, id string) (*Handle, error) {
 	current := func() error {
 		if guard() != nil {
 			return plane.ErrUnauthorized
+		}
+		if fresh {
+			if err := c.Ledger.CheckDestinationAdmission(c.Node, c.Owner, r.ID, r.Revision); err != nil {
+				return err
+			}
 		}
 		return worker.Check()
 	}
@@ -227,6 +238,11 @@ func (c Controller) Start(ctx context.Context, id string) (*Handle, error) {
 	if c.Source == nil || (r.State != "prepared" && r.State != "start-pending" && r.State != "active") {
 		return nil, workersupervisor.ErrRetained
 	}
+	if r.State == "prepared" {
+		if err := c.Ledger.CheckDestinationAdmission(c.Node, c.Owner, r.ID, r.Revision); err != nil {
+			return nil, err
+		}
+	}
 	handle, err := c.attach(ctx, r)
 	if err != nil {
 		return nil, err
@@ -260,6 +276,9 @@ func (c Controller) Start(ctx context.Context, id string) (*Handle, error) {
 			activated, e := handle.Catalog.ResumeGoal(ctx, c.Owner, handle.Snapshot, func() error {
 				if guard() != nil {
 					return plane.ErrUnauthorized
+				}
+				if err := c.Ledger.CheckDestinationAdmission(c.Node, c.Owner, r.ID, r.Revision); err != nil {
+					return err
 				}
 				return handle.Worker.Check()
 			})

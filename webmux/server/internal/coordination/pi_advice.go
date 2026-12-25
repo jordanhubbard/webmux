@@ -60,6 +60,9 @@ func (s *Service) CheckPiDispatchPermit(node, owner string, p PiDispatchPermit) 
 		if p.Operation == "steer" && (!liveTaskLease(task, p.Command, string(bucket(tx, "meta").Get([]byte("history_epoch"))), now) || task.Revision != p.Command.Revision) {
 			return ErrTaskFence
 		}
+		if p.Operation == "steer" {
+			return s.admitTaskBackend(tx, task, nil, "task-dispatch")
+		}
 		return nil
 	})
 }
