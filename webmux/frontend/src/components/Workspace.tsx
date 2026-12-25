@@ -122,7 +122,7 @@ export function Workspace({
   const layoutTreeRef = useRef<LayoutNode | null>(layoutTree);
   const outerRef = useRef<HTMLDivElement>(null);
   const tileElementRefs = useRef(new Map<string, HTMLDivElement>());
-  const outerSize = useElementSize(outerRef);
+  const outerSize = useElementSize(outerRef, !loading);
   const touchLike = useTouchLikeViewport();
 
   useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
@@ -757,32 +757,44 @@ export function Workspace({
 
       <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
         {layoutTree ? (
-          <TilingLayout
-            tree={layoutTree}
-            canvasWidth={canvasWidth}
-            canvasHeight={canvasHeight}
-            zoomRect={zoomRect}
-            zoomedSessionId={zoomedSessionId}
-            draggingSessionId={draggingId}
-            onResizeSplit={handleResizeSplit}
-            onDropPane={handleDropPane}
-            renderPane={sid => {
-              const session = sessionsById.get(sid);
-              return session ? (
-                <div
-                  key={sid}
-                  ref={el => {
-                    if (el) tileElementRefs.current.set(sid, el);
-                    else tileElementRefs.current.delete(sid);
-                  }}
-                  data-testid={`tile-cell-${sid}`}
-                  style={styles.paneFill}
-                >
-                  {renderTileForSession(session, false)}
-                </div>
-              ) : null;
-            }}
-          />
+          <div style={{ position: 'relative', width: canvasWidth + minPane.w + TILING_PADDING, height: canvasHeight + minPane.h + TILING_PADDING }}>
+            <div style={{ width: canvasWidth, height: canvasHeight }}>
+              <TilingLayout
+                tree={layoutTree}
+                canvasWidth={canvasWidth}
+                canvasHeight={canvasHeight}
+                zoomRect={zoomRect}
+                zoomedSessionId={zoomedSessionId}
+                draggingSessionId={draggingId}
+                onResizeSplit={handleResizeSplit}
+                onDropPane={handleDropPane}
+                renderPane={sid => {
+                  const session = sessionsById.get(sid);
+                  return session ? (
+                    <div
+                      key={sid}
+                      ref={el => {
+                        if (el) tileElementRefs.current.set(sid, el);
+                        else tileElementRefs.current.delete(sid);
+                      }}
+                      data-testid={`tile-cell-${sid}`}
+                      style={styles.paneFill}
+                    >
+                      {renderTileForSession(session, false)}
+                    </div>
+                  ) : null;
+                }}
+              />
+            </div>
+            {!zoomedSessionId && <>
+              <button type="button" data-testid="add-cell-right" aria-label="Open terminal to the right"
+                style={{ ...styles.addCell, left: canvasWidth, top: TILING_PADDING, width: minPane.w, height: canvasHeight - TILING_PADDING * 2 }}
+                onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}>+ Open Terminal</button>
+              <button type="button" data-testid="add-cell-below" aria-label="Open terminal below"
+                style={{ ...styles.addCell, left: TILING_PADDING, top: canvasHeight, width: canvasWidth - TILING_PADDING * 2, height: minPane.h }}
+                onClick={() => setPendingSplit({ direction: 'vertical', atRoot: true })}>+ Open Terminal</button>
+            </>}
+          </div>
         ) : (
           <div style={styles.emptyState}>
             <p style={{ margin: '0 0 14px', color: '#a8a8cc', fontSize: 14 }}>
@@ -828,8 +840,8 @@ export function Workspace({
         <WorkspaceOverview
           scrollRef={outerRef}
           tiles={overviewTiles}
-          gridW={canvasWidth}
-          gridH={canvasHeight}
+          gridW={layoutTree ? canvasWidth + minPane.w + TILING_PADDING : canvasWidth}
+          gridH={layoutTree ? canvasHeight + minPane.h + TILING_PADDING : canvasHeight}
           alwaysShow={!touchLike}
           inline={touchLike}
         />
@@ -907,6 +919,15 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 14,
     padding: 32,
     textAlign: 'center',
+  },
+  addCell: {
+    position: 'absolute',
+    border: '1px dashed #44446a',
+    borderRadius: 6,
+    background: '#111122',
+    color: '#9999bb',
+    fontSize: 14,
+    cursor: 'pointer',
   },
   emptyState: {
     width: '100%',

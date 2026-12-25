@@ -275,6 +275,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
 
   const rafIdRef = useRef<number>(0);
   const forceFullPaintRef = useRef(true);
+  const remoteSizeRef = useRef<{ cols: number; rows: number } | null>(null);
+  const localSizeRef = useRef<{ cols: number; rows: number } | null>(null);
   const resizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wheelAccumYRef = useRef(0);
   const draggingSelectionRef = useRef(false);
@@ -549,11 +551,16 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     const m = metricsRef.current;
     const cols = Math.max(2, Math.min(500, Math.floor(width / m.cellWidth)));
     const rows = Math.max(1, Math.min(200, Math.floor(height / m.cellHeight)));
-    const resized = engine.resize(cols, rows, m.cellWidth, m.cellHeight);
-    historyRef.current?.resize(cols, rows, m.cellWidth, m.cellHeight);
+    const previous = localSizeRef.current;
+    localSizeRef.current = { cols, rows };
+    // Once joined, parse the shared stream at the PTY's dimensions. A local
+    // container change is a request, not permission to reflow the shared grid.
+    const size = remoteSizeRef.current ?? localSizeRef.current;
+    engine.resize(size.cols, size.rows, m.cellWidth, m.cellHeight);
+    historyRef.current?.resize(size.cols, size.rows, m.cellWidth, m.cellHeight);
     scheduleRender(true);
 
-    if (resized && sendRemoteResize) {
+    if (sendRemoteResize && (previous?.cols !== cols || previous?.rows !== rows)) {
       if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
       resizeTimerRef.current = setTimeout(() => {
         resizeTimerRef.current = null;
@@ -662,6 +669,15 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       case 'browser_open':
         if (msg.url && onOpenLinkRef.current) onOpenLinkRef.current(msg.url, msg.request_id);
         break;
+      case 'resize':
+        if (msg.cols && msg.rows && engine) {
+          remoteSizeRef.current = { cols: msg.cols, rows: msg.rows };
+          const m = metricsRef.current;
+          engine.resize(msg.cols, msg.rows, m.cellWidth, m.cellHeight);
+          historyRef.current?.resize(msg.cols, msg.rows, m.cellWidth, m.cellHeight);
+          scheduleRender(true);
+        }
+        break;
       case 'output':
         if (msg.data && engine) {
           const prevSb = engine.getScrollbar();
@@ -688,6 +704,12 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
         }
         break;
       case 'status':
+        if (msg.cols && msg.rows && engine) {
+          remoteSizeRef.current = { cols: msg.cols, rows: msg.rows };
+          const m = metricsRef.current;
+          engine.resize(msg.cols, msg.rows, m.cellWidth, m.cellHeight);
+          historyRef.current?.resize(msg.cols, msg.rows, m.cellWidth, m.cellHeight);
+        }
         if (msg.viewer_id || msg.state === 'connected') {
           engine?.reset();
           historyRef.current?.reset();
@@ -744,7 +766,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       onTransportChangeRef.current?.(true);
       const engine = engineRef.current;
       if (engine) {
-        wsHandleRef.current?.send({ type: 'resize', cols: engine.cols, rows: engine.rows });
+        wsHandleRef.current?.send({ type: 'resize', ...(localSizeRef.current ?? { cols: engine.cols, rows: engine.rows }) });
       }
       if (!onTransportChangeRef.current) onStateChangeRef.current('connected');
     },
@@ -1014,6 +1036,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     const engine = renderEngine();
     textareaRef.current?.focus({ preventScroll: true });
     wsHandleRef.current?.send({ type: 'focus' });
+    if (localSizeRef.current) wsHandleRef.current?.send({ type: 'resize', ...localSizeRef.current });
     setFocusedSessionId(sessionId);
     onFocusGainedRef.current();
     if (!engine) return;
@@ -1353,6 +1376,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     focusedRef.current = true;
     setFocused(true);
     wsHandleRef.current?.send({ type: 'focus' });
+    if (localSizeRef.current) wsHandleRef.current?.send({ type: 'resize', ...localSizeRef.current });
     setFocusedSessionId(sessionId);
     onFocusGainedRef.current();
     const seq = engineRef.current?.encodeFocus(true);

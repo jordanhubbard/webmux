@@ -156,11 +156,8 @@ func TestSessionManageUsageErrors(t *testing.T) {
 	}
 }
 
-// TestSessionTerminateLocalSession pins the behaviour behind #934 and #1563.
-// A live local terminal answers DELETE /api/sessions/{id} with 409
-// ErrLocalStopRequired until its original stop is confirmed (Windows and
-// Linux through POST /api/sessions/{id}/local-stop; other Unix hosts once the
-// shell has exited), so a bare `session terminate` must fail and say why.
+// TestSessionTerminateLocalSession covers the advertised Stop contract (#934)
+// and the Unix tmux safeguard for hosts without verified Stop (#1563).
 func TestSessionTerminateLocalSession(t *testing.T) {
 	url, token, _ := realServer(t)
 	env := map[string]string{"WEBMUX_SERVER": url, "WEBMUX_TOKEN": token}
@@ -173,8 +170,45 @@ func TestSessionTerminateLocalSession(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &created); err != nil || created.ID == "" {
 		t.Fatalf("create output %q: %v", out, err)
 	}
+	// The CLI's Session projection intentionally contains only its supported
+	// fields. Read lifecycle metadata from the server's full session contract.
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/sessions/"+created.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var advertised struct {
+		LocalLifecycle *struct{ Contract string } `json:"local_lifecycle"`
+	}
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("session contract status: %d", response.StatusCode)
+	}
+	if err := json.NewDecoder(response.Body).Decode(&advertised); err != nil {
+		t.Fatal(err)
+	}
+	wantRefusal := ""
+	switch {
+	case advertised.LocalLifecycle != nil && advertised.LocalLifecycle.Contract == "webmux-local-provider-lifecycle/v1":
+		wantRefusal = "original stop"
+	case runtime.GOOS != "linux" && runtime.GOOS != "windows":
+		wantRefusal = "exit the shell"
+	}
 	code, out, errOut = run(t, ctx, env, "session", "terminate", created.ID)
-	if code == 0 || !strings.Contains(out+errOut, "original stop") {
-		t.Fatalf("local terminate: %d %q %q; want a refusal naming the required stop", code, out, errOut)
+	if wantRefusal != "" {
+		if code == 0 || !strings.Contains(out+errOut, wantRefusal) {
+			t.Fatalf("protected local terminate: %d %q %q; want a refusal containing %q", code, out, errOut, wantRefusal)
+		}
+		if code, out, errOut := run(t, ctx, env, "session", "inspect", created.ID, "--json"); code != 0 || !strings.Contains(out, created.ID) {
+			t.Fatalf("refused termination lost the original registration: %d %q %q", code, out, errOut)
+		}
+		return
+	}
+	if code != 0 || !strings.Contains(out, "terminated") {
+		t.Fatalf("terminate: %d %q %q", code, out, errOut)
 	}
 }
