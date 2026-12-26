@@ -117,7 +117,7 @@ export function RecoveryButton({ sessionId }: { sessionId: string }) {
 
   return <div className="terminal-recovery">
     <button type="button" aria-label="Recover work" disabled={busy || remote}
-      aria-describedby={message ? messageId : undefined}
+      aria-describedby={!failed && message ? messageId : undefined}
       title={remote ? 'Open the owning server to recover this session' : 'Recover this session'}
       onClick={() => { void start(); }}>{busy ? 'Recovering…' : 'Recover'}</button>
     {review && <Dialog title="Saved Codex conversation excerpt" subtitle={review.message} onClose={() => setReview(undefined)} width={760}>
@@ -125,6 +125,9 @@ export function RecoveryButton({ sessionId }: { sessionId: string }) {
         ? <pre style={{ maxHeight: '60vh', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{review.history}</pre>
         : <p>The saved conversation excerpt is unavailable.</p>}
     </Dialog>}
-    {message && <span id={messageId} className="terminal-recovery-message" role={failed ? 'alert' : 'status'}>{message}</span>}
+    {failed && message && <Dialog title="Could not recover work" onClose={() => { setFailed(false); setMessage(''); }}>
+      <p role="alert">{message}</p>
+    </Dialog>}
+    {!failed && message && <span id={messageId} className="terminal-recovery-message" role="status">{message}</span>}
   </div>;
 }

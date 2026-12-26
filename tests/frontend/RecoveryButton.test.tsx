@@ -16,6 +16,26 @@ function waiting(overrides: Partial<SessionRecovery> = {}): SessionRecovery {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('shows a rejected provider upgrade in a portaled dialog without retrying', async () => {
+  const message = 'the original coding CLI executable is missing or changed; recover manually after verifying the provider upgrade';
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting());
+  const recover = vi.spyOn(api, 'recoverSession').mockRejectedValue(new ApiError(message, 400));
+  const { container } = render(<div style={{ overflow: 'hidden', height: 24 }}><RecoveryButton sessionId="one" /></div>);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Could not recover work' });
+  expect(dialog).toHaveAttribute('open');
+  expect(container).not.toContainElement(dialog);
+  expect(screen.getByRole('alert')).toHaveTextContent(message);
+  expect(recover).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Close could not recover work' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Recover work' })).toBeEnabled();
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   { options: {}, kind: 'native', message: 'Opening the saved conversation in the terminal.' },
   { options: { can_resume_cli: false, can_choose_native: true }, kind: 'native-picker', message: 'Select your saved conversation in the terminal.' },
