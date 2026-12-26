@@ -97,11 +97,20 @@ make stop
 make uninstall-server
 ```
 
-To start the user service during boot without an interactive login:
+Installation starts WebMux immediately and enables it for future logins. To start
+the user service at boot and keep it running after the last logout, enable
+lingering with administrator authorization:
 
 ```bash
-loginctl enable-linger "$USER"
+sudo loginctl enable-linger "$USER"
+loginctl show-user "$USER" -p Linger
 ```
+
+Verify that the second command prints `Linger=yes`. An unprivileged
+`loginctl enable-linger` depends on system polkit policy; if it reports
+`Authorization not available`, use the `sudo` command above or ask an
+administrator to enable lingering for your account. Run `make install-all` and
+`systemctl --user` as your normal user. The installer does not change lingering.
 
 Logs are written to `~/.config/webmux/logs/webmux.log` unless `WEBMUX_HOME` is overridden.
 

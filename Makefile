@@ -416,7 +416,7 @@ else
 	@printf "  $(C_DIM)config:$(C_RST) %s\n" "$$WEBMUX_HOME"
 	@printf "  $(C_DIM)logs:$(C_RST)   %s/logs/webmux.log\n" "$$WEBMUX_HOME"
 	@printf "$(C_GRN)●$(C_RST) WebMux will start automatically on login.\n"
-	@printf "  $(C_DIM)Hint: run$(C_RST) loginctl enable-linger $(USER) $(C_DIM)to start without logging in.$(C_RST)\n"
+	@printf '  $(C_DIM)Hint: run$(C_RST) sudo loginctl enable-linger "$$USER" $(C_DIM)to start at boot and keep running after logout.$(C_RST)\n'
 endif
 
 uninstall: uninstall-client
