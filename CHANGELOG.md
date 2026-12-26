@@ -1425,3 +1425,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-22T19:30:17Z] Fit the narrow terminal visual fixture to the viewport so search screenshots show both highlights (#1625) (task:01a29e08, by:Software Engineer/software_engineer)
 - [2026-12-25T06:16:50Z] Reconcile the work branch with main, retain protected-session CLI coverage, and isolate the Linux handoff test fixture (task:01a2abd6, by:Software Engineer/software_engineer)
 - [2026-12-25T06:46:24Z] Reconcile main with the vteam work branch and require Linux and Windows CLI termination to preserve protected local sessions (task:01a2abd6, by:Software Engineer/software_engineer)
+- [2026-12-26T23:33:28Z] Verify systemd ExecStart and the running WebMux build during source installation (#1635) (task:01a2b4ae, by:Software Engineer/software_engineer)

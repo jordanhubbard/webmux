@@ -18,7 +18,7 @@ const makeMode = installAll || process.argv.includes('--make');
 const sourceRoot = path.resolve(import.meta.dirname, '../webmux');
 await fs.access(path.join(sourceRoot, 'bin/webmux'));
 const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'webmux-unix-service-'));
-const root = makeMode ? path.join(temporary, 'application') : sourceRoot;
+const root = makeMode ? path.join(temporary, darwin ? 'application' : 'application %h') : sourceRoot;
 const home = path.join(temporary, 'state & config');
 const nonce = `${process.pid}-${randomBytes(6).toString('hex')}`;
 const label = darwin ? `com.webmux.smoke.${nonce}` : `webmux-smoke-${nonce}.service`;
@@ -47,7 +47,7 @@ const domain = darwin ? (launch(['print', `gui/${uid}`], false) ? `gui/${uid}` :
 const target = `${domain}/${label}`;
 const definition = !darwin && makeMode ? path.join(os.homedir(), '.config/systemd/user', label)
   : path.join(temporary, darwin ? 'fixture.plist' : label);
-function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop' | 'restart' | 'uninstall-server' | 'uninstall-all'): void {
+function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop' | 'restart' | 'uninstall-server' | 'uninstall-all', expectSuccess = true): string {
   assert(makeMode && (!darwin || [`gui/${uid}`, `user/${uid}`].includes(domain)), 'Make fixture requires an isolated service');
   const result = spawnSync('make', ['--no-print-directory', '-o', 'build-server', '-o', 'build-client', action,
     'MAKE=make -o build-server -o build-client', `NODE=${process.execPath}`, `WEBMUX_DIR=${root}`, `WEBMUX_HOME=${home}`,
@@ -57,11 +57,17 @@ function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop'
     env: { ...process.env, JWT_SECRET: '', WEBMUX_SLAVE_HOST: '', WEBMUX_SLAVE_PORT: '' },
   });
   if (result.error) throw result.error;
+  const output = result.stdout + result.stderr;
+  if (!expectSuccess) {
+    assert.notEqual(result.status, 0, output);
+    return output;
+  }
   if (result.status !== 0) {
     // Preserve the native failure before fixture cleanup removes its log.
     try { console.error(readFileSync(path.join(home, 'logs/webmux.log'), 'utf8')); } catch { /* No log yet. */ }
   }
-  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.status, 0, output);
+  return output;
 }
 let registered = false;
 let definitionCreated = false;
@@ -142,6 +148,36 @@ try {
     await fs.unlink(definition);
     makeControl(installAll ? 'install-all' : 'install-server');
     if (installAll) await fs.access(path.join(temporary, 'client bin/webmux-client'));
+    if (!darwin) {
+      const dropIns = `${definition}.d`;
+      const releaseOverride = path.join(dropIns, '99-release.conf');
+      const oldBinary = path.join(temporary, 'webmux-previous');
+      const releasePolicy = `[Service]\nExecStart=\nExecStart="${oldBinary}"\n`;
+      await fs.copyFile(path.join(root, 'bin/webmux'), oldBinary);
+      await fs.mkdir(dropIns);
+      try {
+        await fs.writeFile(releaseOverride, releasePolicy);
+        systemctl(['daemon-reload']);
+        systemctl(['restart', label]);
+        await waitFor(healthy, 'startup under the versioned override');
+        const oldPID = property('MainPID');
+        assert.equal(await fs.readlink(`/proc/${oldPID}/exe`), oldBinary);
+        const refused = makeControl('install-server', false);
+        assert.match(refused, /effective ExecStart selects/);
+        for (const detail of [oldBinary, releaseOverride, `systemctl --user cat ${label}`]) assert(refused.includes(detail), refused);
+        assert.equal(await fs.readFile(releaseOverride, 'utf8'), releasePolicy);
+        assert.equal(property('MainPID'), oldPID, 'installer interrupted the existing service');
+      } finally { await fs.rm(dropIns, { recursive: true, force: true }); }
+      const upgraded = makeControl('install-server');
+      await waitFor(healthy, 'startup after removing the stale override');
+      const candidate = spawnSync(path.join(root, 'bin/webmux'), ['--build-info'], { encoding: 'utf8', timeout: 5000 });
+      assert.equal(candidate.status, 0, candidate.stderr);
+      const build = JSON.parse(candidate.stdout);
+      assert(upgraded.includes(`source revision: ${build.revision ?? 'unavailable'}`), upgraded);
+      const response = await fetch(`${base}/api/server-info`, { signal: AbortSignal.timeout(5000) });
+      assert.equal(response.status, 200);
+      assert.deepEqual((await response.json()).build, build);
+    }
   } else if (darwin) launch(['bootstrap', domain, definition]);
   else {
     systemctl(['link', '--runtime', definition]);
