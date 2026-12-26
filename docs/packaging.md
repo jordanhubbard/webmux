@@ -37,8 +37,10 @@ is narrower than trusting every current and future formula in the tap.
 
 Run `brew services` as your normal user. It uses launchd on macOS and a systemd
 user service on Linux, preserving access to that user's SSH keys and known hosts.
-On Linux, `loginctl enable-linger "$USER"` allows the user service to start without
-an interactive login, if permitted by your system administrator.
+On Linux, `sudo loginctl enable-linger "$USER"` enables boot startup and keeps the
+user service running after logout. This requires administrator authorization;
+unprivileged `loginctl` depends on polkit policy and may report `Authorization
+not available`. Verify with `loginctl show-user "$USER" -p Linger` (`Linger=yes`).
 
 Built-in tmux terminals use independent scopes under that same systemd user
 manager when available, so running work can survive WebMux service restarts.

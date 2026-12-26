@@ -669,7 +669,11 @@ The service auto-starts on login and restarts on crash. On startup, all persiste
 
 Once the service is installed, `make start` / `make stop` / `make restart` are **service-manager aware**: they drive `launchctl` (macOS) or `systemctl --user` (Linux) rather than killing the process directly, so a restart is a *deliberate* restart and the service manager does not treat it as a crash. On a host where the service is *not* installed, the same targets fall back to direct pidfile-based process control for development use. On Windows, use the deliberate SCM commands `npm run service:start|stop|restart` described in [README-Windows.md](README-Windows.md).
 
-On Linux, run `loginctl enable-linger $USER` to start the service at boot without logging in.
+On Linux, run `sudo loginctl enable-linger "$USER"` with administrator authorization
+to start the service at boot and keep it running after logout. Verify with
+`loginctl show-user "$USER" -p Linger` (`Linger=yes`). If unprivileged `loginctl`
+reports `Authorization not available`, use `sudo` or ask an administrator; see
+[Linux service setup](README-Linux.md#install-as-a-service).
 
 ## The Totally True and Not At All Embellished History of WebMux
 
