@@ -409,9 +409,7 @@ endif
 else
 	@printf "$(C_BLU)▸$(C_RST) Installing systemd user service…\n"
 	@$(NODE) scripts/render-service.mts
-	@systemctl --user daemon-reload
-	@systemctl --user stop "$(SYSTEMD_UNIT)"
-	@systemctl --user enable --now "$(SYSTEMD_UNIT)"
+	@$(NODE) scripts/install-systemd.mts "$(SYSTEMD_UNIT)" "$(WEBMUX_DIR)/bin/webmux"
 	@printf "$(C_GRN)✓$(C_RST) Installed: $(C_CYN)%s$(C_RST)\n" "$$WEBMUX_SERVICE_OUTPUT"
 	@printf "  $(C_DIM)config:$(C_RST) %s\n" "$$WEBMUX_HOME"
 	@printf "  $(C_DIM)logs:$(C_RST)   %s/logs/webmux.log\n" "$$WEBMUX_HOME"

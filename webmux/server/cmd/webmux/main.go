@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/authhandoff"
 	"github.com/jordanhubbard/webmux/server/internal/browser"
 	"github.com/jordanhubbard/webmux/server/internal/browseropen"
+	"github.com/jordanhubbard/webmux/server/internal/buildinfo"
 	"github.com/jordanhubbard/webmux/server/internal/cli"
 	appconfig "github.com/jordanhubbard/webmux/server/internal/config"
 	"github.com/jordanhubbard/webmux/server/internal/coordinationclient"
@@ -70,6 +72,9 @@ func main() {
 }
 
 func run() (resultErr error) {
+	if len(os.Args) == 2 && os.Args[1] == "--build-info" {
+		return json.NewEncoder(os.Stdout).Encode(buildinfo.Current())
+	}
 	manualEnabled := os.Getenv("WEBMUX_MANUAL_CONTROL") == "1"
 	_ = os.Unsetenv("WEBMUX_MANUAL_CONTROL")
 	var manual *manualcontrol.Owner

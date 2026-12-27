@@ -19,7 +19,7 @@ afterEach(() => vi.restoreAllMocks());
 it('shows a rejected provider upgrade in a portaled dialog without retrying', async () => {
   const message = 'the original coding CLI executable is missing or changed; recover manually after verifying the provider upgrade';
   vi.spyOn(api, 'getSessionRecovery').mockResolvedValue(waiting());
-  const recover = vi.spyOn(api, 'recoverSession').mockRejectedValue(new ApiError(message, 400));
+  const recover = vi.spyOn(api, 'recoverSession').mockRejectedValue(new ApiError(message, 400, { error: message }));
   const { container } = render(<div style={{ overflow: 'hidden', height: 24 }}><RecoveryButton sessionId="one" /></div>);
   fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
 

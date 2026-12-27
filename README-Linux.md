@@ -89,6 +89,17 @@ This installs `~/.config/systemd/user/webmux.service` and starts WebMux as the
 installing user so it can access that user's SSH configuration and keys.
 WebMux provides built-in terminals and coordination.
 
+The installer checks the loaded `ExecStart` before stopping WebMux. After
+startup it verifies that systemd's main process is running the new executable
+and reports its source revision when the build has Git metadata. If a drop-in
+selects an older or versioned executable, the installer reports the effective
+path and leaves the running service and drop-ins in place. Inspect the loaded
+configuration with `systemctl --user cat webmux.service` and update the
+effective `ExecStart` before retrying. If you manage versioned binaries, deploy
+the new build to your versioned location, update the override, and run
+`systemctl --user daemon-reload` and `systemctl --user restart webmux.service`
+as part of that deployment.
+
 Use the repository Makefile for service management:
 
 ```bash
