@@ -1428,3 +1428,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-26T23:33:28Z] Verify systemd ExecStart and the running WebMux build during source installation (#1635) (task:01a2b4ae, by:Software Engineer/software_engineer)
 - [2026-12-26T23:43:03Z] Match the recovery rejection test fixture to the API error response (#1635) (task:01a2b4ae, by:Software Engineer/software_engineer)
 - [2026-12-28T17:36:40Z] Bump frontend globals from 17.15.0 to 17.15.1 (PR #1644) (task:01a2bdb8, by:Software Engineer/software_engineer)
+- [2026-12-28T17:49:04Z] Verify server cdproto v0.162.7 for PR #1639 after integration through #1643 (task:01a2bdb8, by:Software Engineer/software_engineer)
