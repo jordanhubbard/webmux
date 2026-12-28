@@ -5,6 +5,7 @@
     "paths": {
       "@frontend/*": ["./frontend/src/*"],
       "vitest": ["./node_modules/vitest"],
+      "guacamole-common-js": ["./node_modules/@types/guacamole-common-js/index.d.ts"],
       "@testing-library/*": ["./node_modules/@testing-library/*"],
       "react": ["./node_modules/@types/react"],
       "react/*": ["./node_modules/@types/react/*"]

@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 91669259f47434c944da95da750b8eddde26e1e8
+          ref: b71c1ce3feec8aeac785c712087ffb57468ccccc
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
@@ -34,6 +34,11 @@ jobs:
           node -e 'if(process.platform!=="win32" || process.arch!=="arm64" || !process.version.startsWith("v24.")) process.exit(1)'
           npm -v
           go version
+          git -c core.symlinks=false checkout-index --force -- frontend/src/__tests__
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to materialize the Git symlink as a regular file' }
+          $alias = Get-Item -LiteralPath 'frontend/src/__tests__'
+          if ($alias.PSIsContainer -or $alias.LinkType) { throw 'Expected a regular file for the symlink-disabled checkout' }
+          Write-Output "Symlink-disabled checkout value $(Get-Content -LiteralPath $alias.FullName)"
           npm ci
       - name: Run the complete TypeScript check
         id: typecheck
