@@ -34,6 +34,9 @@ jobs:
           node -e 'if(process.platform!=="win32" || process.arch!=="arm64" || !process.version.startsWith("v24.")) process.exit(1)'
           npm -v
           go version
+          $originalAlias = Get-Item -LiteralPath 'frontend/src/__tests__'
+          Write-Output "Original checkout link type $($originalAlias.LinkType)"
+          if ($originalAlias.LinkType -eq 'SymbolicLink') { Remove-Item -LiteralPath $originalAlias.FullName -Force }
           git -c core.symlinks=false checkout-index --force -- frontend/src/__tests__
           if ($LASTEXITCODE -ne 0) { throw 'Failed to materialize the Git symlink as a regular file' }
           $alias = Get-Item -LiteralPath 'frontend/src/__tests__'
@@ -72,4 +75,18 @@ jobs:
             if ($_ -match '^======== Module name ') { $inGuacamoleResolution = $false }
           }
           Write-Output "Traced frontend-tests compiler exit code $traceExit"
+          exit 0
+      - name: Compare current main config on the same symlink-disabled checkout
+        working-directory: webmux
+        shell: pwsh
+        run: |
+          git restore --source 91669259f47434c944da95da750b8eddde26e1e8 -- tsconfig.frontend-tests.json
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to restore the main frontend test configuration' }
+          $log = Join-Path $env:RUNNER_TEMP 'issue-1645-main-control.txt'
+          npm run typecheck *> $log
+          $status = $LASTEXITCODE
+          Get-Content -LiteralPath $log
+          if ($status -ne 1 -or !(Select-String -LiteralPath $log -SimpleMatch "RdpViewer.test.tsx(11,66): error TS2307: Cannot find module 'guacamole-common-js'")) {
+            throw "Expected TS2307 on the main configuration, got exit $status"
+          }
           exit 0
