@@ -1430,3 +1430,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-28T17:41:45Z] Bump js-yaml from 5.6.0 to 5.6.1 in /webmux (PR #1638) (task:01a2bdb8, by:Software Engineer/software_engineer)
 - [2026-12-28T17:39:42Z] Bump frontend Vite from 8.4.0 to 8.4.6 (#1640) (task:01a2bdb8, by:Software Engineer/software_engineer)
 - [2026-12-28T18:39:14Z] Resolve Guacamole declarations in frontend tests when Git symlinks are disabled (task:01a2bdf1, by:Software Engineer/software_engineer)
+- [2026-12-29T01:18:03Z] Hide terminal windows after successful exits while preserving session registrations and recovery evidence (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
