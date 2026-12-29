@@ -1464,3 +1464,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-18T04:17:03Z] Allow one explicit managed Codex review Recover after a verified unpublished worker discard without replaying the original admission (#1599) (task:01a28754, by:Software Engineer/software_engineer)
 - [2026-12-18T03:41:29Z] Add a branch-only Windows race diagnostic for the exact #1598 head and baseline without changing tests or deadlines (task:01a2871c, by:Software Engineer/software_engineer)
 - [2026-12-29T23:02:39Z] Install Linux source builds into a durable per-user runtime and preserve unrelated systemd overrides during upgrades (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
+- [2026-12-29T23:03:52Z] Install Linux source builds into a versioned runtime before registering systemd and verify migration and uninstall preservation (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
