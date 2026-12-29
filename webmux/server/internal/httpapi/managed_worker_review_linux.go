@@ -55,8 +55,17 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 	}
 	var exit workersupervisor.WorkerExit
 	sameBoot := workersupervisor.PreviousBoot(ticket, spec, old.BinarySHA256, old.Domain) != nil
+	// A live original supervisor must attest the exit. Only when it no longer
+	// answers may host evidence establish that it and its worker are both gone.
+	verifyExit := func() (workersupervisor.WorkerExit, error) {
+		exit, err := workersupervisor.VerifyWorkerExit(ctx, ticket, spec, old.BinarySHA256, old.Domain)
+		if err == nil {
+			return exit, nil
+		}
+		return workersupervisor.VerifyLostWorker(ctx, ticket, spec, old.BinarySHA256, old.Domain, old.PID, old.StartTicks)
+	}
 	if sameBoot {
-		exit, err = workersupervisor.VerifyWorkerExit(ctx, ticket, spec, old.BinarySHA256, old.Domain)
+		exit, err = verifyExit()
 		if err != nil {
 			return empty, err
 		}
@@ -74,7 +83,7 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 			return errCodexUnavailable
 		}
 		if sameBoot {
-			if _, err := workersupervisor.VerifyWorkerExit(ctx, ticket, spec, old.BinarySHA256, old.Domain); err != nil {
+			if _, err := verifyExit(); err != nil {
 				return err
 			}
 		}

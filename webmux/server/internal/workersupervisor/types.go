@@ -43,7 +43,8 @@ type Ticket struct {
 	Directory string `json:"-"`
 }
 
-// WorkerExit is an authenticated observation from the original live supervisor.
+// WorkerExit is an authenticated observation from the original live supervisor,
+// or same-boot host evidence that the supervisor and its worker are both gone.
 // It confers no authority to recover a fenced handoff or to replay work.
 type WorkerExit struct {
 	ticket Ticket
