@@ -223,6 +223,23 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
     expect(terminalMounts).toHaveBeenCalledTimes(2);
   });
 
+  it('closes a successfully exited window when its saved visibility changes', async () => {
+    const exited = makeSession({ id: 's1' });
+    const sibling = makeSession({ id: 's2', col: 1 });
+    vi.mocked(api.getSessions).mockResolvedValue([exited, sibling]);
+    renderWorkspace(true);
+    await screen.findByTestId('tile-cell-s1');
+    vi.mocked(api.getSessions).mockResolvedValue([
+      { ...exited, state: 'disconnected', minimized: true }, sibling,
+    ]);
+
+    fireEvent(window, new Event('webmux-sessions-changed'));
+
+    await waitFor(() => expect(screen.getByTestId('tile-cell-s1')).not.toBeVisible());
+    expect(screen.getByTestId('tile-cell-s2')).toBeVisible();
+    expect(api.deleteSession).not.toHaveBeenCalled();
+  });
+
   it('minimizes a terminal and restores it from the session navigator without remounting', async () => {
     vi.mocked(api.getSessions).mockResolvedValue([
       makeSession({ id: 's1', title: 'pane-one' }),

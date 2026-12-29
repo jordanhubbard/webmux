@@ -189,6 +189,7 @@ export interface WebSocketMessage {
   focus_owner?: string;
   message?: string;
   transcript_enabled?: boolean;
+  minimized?: boolean;
   transcript_file?: string;
   url?: string;
   request_id?: string;

@@ -704,6 +704,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
         }
         break;
       case 'status':
+        if (msg.minimized === true) window.dispatchEvent(new Event('webmux-sessions-changed'));
         if (msg.cols && msg.rows && engine) {
           remoteSizeRef.current = { cols: msg.cols, rows: msg.rows };
           const m = metricsRef.current;
