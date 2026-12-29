@@ -2393,5 +2393,23 @@
       "included_in_candidate_ancestry": true,
       "baseline_comparison": "conflict"
     }
-  ]
+  ],
+  "late_branches": [
+    {
+      "ref": "origin/vteam/webmux-work-01a2c409-3271-75f9-b9f3-b219a09ce375",
+      "tip": "0f454a3fb0e6e7f0d22b5dde6305105caa6390d9",
+      "included_in_candidate_ancestry": true
+    },
+    {
+      "ref": "origin/vteam/webmux-work-01a2c409-4074-79b0-b0ae-22301109a36c",
+      "tip": "0d6c049f5a6cac0c3cfd0cd708dd751f8afc7ad3",
+      "included_in_candidate_ancestry": true
+    },
+    {
+      "ref": "origin/vteam/webmux-work-01a2c409-31c3-79b9-92ba-b60c620ca99d",
+      "tip": "d84283221b1b9604e0a9baca403345cc475d0844",
+      "included_in_candidate_ancestry": true
+    }
+  ],
+  "late_branch_note": "Two additional installer validation PRs and an independent audit branch appeared after the original inventory. Their histories are included; the original ref_count and unique_tip_count describe the initial frozen inventory."
 }
