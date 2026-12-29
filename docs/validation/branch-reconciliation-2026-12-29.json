@@ -1,0 +1,2397 @@
+{
+  "schema": "webmux.branch-reconciliation/v1",
+  "date": "2026-12-29",
+  "issue": 1654,
+  "baseline": "fd233d5389215598c0762f7a79ea4bc06345e832",
+  "source_checkpoint": "dd7620e45b64b0bf9ed439ceb26b187bfbb5b5cc",
+  "ref_count": 199,
+  "unique_tip_count": 189,
+  "method": "Compare complete cumulative merge trees against baseline main; identify exact merged PR heads; reconcile pending source and tests while preserving newer guards. Anchor reviewed prior heads without changing source. Retain frozen diagnostic workflows as historical evidence, not current admission gates.",
+  "branches": [
+    {
+      "tip": "81c337af4947f69774cf8c25d7d895b116c743cd",
+      "refs": [
+        "archive/915-flattened-pull-20261201",
+        "origin/archive/915-flattened-pull-20261201"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "4804e10586b996457c389660728c7f67df192f32",
+      "refs": [
+        "heads/archive/pr809-before-rebase-20261129"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "8206d2ab0f07400c29bef22486e1d239d18a8dd7",
+      "refs": [
+        "diagnose/816-peer-metadata-scope"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "525c704bc34fefce1cf174f54da78ee443a48e27",
+      "refs": [
+        "diagnostics/browser-release-20261127",
+        "source-checkpoint/webmux-native-20261128-ccd0234d"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "included in merged PR history",
+      "represented_by_pr": 766
+    },
+    {
+      "tip": "9b4d836e93fda59e55632479b23000c84717e9d5",
+      "refs": [
+        "docs/780-qualified-native-toolchain",
+        "origin/docs/780-qualified-native-toolchain"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 782,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "b97d66c9d9857df113b595d16171863c10b5c0ef",
+      "refs": [
+        "evidence/803-before-fixture-clarification"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "refs": [
+        "fix/native-catalog-refresh-20261201",
+        "integration/803-native-bridge",
+        "review/common-session-contract-20261129",
+        "origin/preserve/sparky/20261214/fix/native-catalog-refresh-20261201"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1502,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "ee14971d698ed97fb594285f24bd1090e86a57ef",
+      "refs": [
+        "merge/pr682"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "fc75e0cb6b32f5bc6a761e91656036d2186890d9",
+      "refs": [
+        "release/qualification-20261127",
+        "origin/fix/make-target-audit"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 766,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "22dd1965b8bc88ece69ed8e6f15360aa0be9b5a9",
+      "refs": [
+        "origin/archive/mac-authority-664-22dd196"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "6cad93f91cfcf8c6ddc01946b6d36fddbe855ec1",
+      "refs": [
+        "origin/claude-transport-witness-1303"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1442,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "15f84328dc7379864548943d93b43d8852e197d0",
+      "refs": [
+        "origin/cursor/mac-hermes-windows-1aa7"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 815,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "6f8ad74d1c67ecb6e36c350ebee5cea16d45a047",
+      "refs": [
+        "origin/dependabot/github_actions/actions/setup-node-7.2.0"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1054,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "1493b8672401c61b20967fd7fa9001f938563391",
+      "refs": [
+        "origin/dependabot/go_modules/webmux/server/github.com/charmbracelet/x/ansi-0.12.2"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes",
+      "original_prs": [
+        {
+          "number": 1641,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "0e74d61b241f3cf80747e9009a674a19e333df72",
+      "refs": [
+        "origin/dependabot/go_modules/webmux/server/github.com/chromedp/cdproto-0.161.1"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1059,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "82dffcac97b248b3550708c2c322d7e74a9c7cbb",
+      "refs": [
+        "origin/dependabot/go_modules/webmux/server/github.com/chromedp/cdproto-0.162.2"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1620,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "41e6bcc232e4c17f5b31a44c7248102a3f8dac9f",
+      "refs": [
+        "origin/dependabot/go_modules/webmux/server/modernc.org/sqlite-1.64.0"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1055,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "272a9a87a6d2a43ba3fc0870b157c3ac5e1833b3",
+      "refs": [
+        "origin/dependabot/npm_and_yarn/webmux/eslint-10.17.0"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1613,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "154325380ddcc780edbbae6a0104f383eeb9e4c3",
+      "refs": [
+        "origin/dependabot/npm_and_yarn/webmux/globals-17.15.0"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1063,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "27286d2c023ecb081c630f74b7f17c535e3a5a10",
+      "refs": [
+        "origin/dependabot/npm_and_yarn/webmux/playwright/test-1.66.1"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1612,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "63cd0c5bd277166028ad8338a8004c100700ed8f",
+      "refs": [
+        "origin/dependabot/npm_and_yarn/webmux/typescript-eslint/eslint-plugin-8.76.0"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1619,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "7cf055fdafada8ee68f51e6cd67750f12cb36aab",
+      "refs": [
+        "origin/diag/1265-delete-phase-integration"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1476,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "9bfb0004ac3e8022d5cf78af53f2658fc621c75f",
+      "refs": [
+        "origin/diag/844-windows-ledger-write-trace"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1471,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "f94c1e8b8027dd96c062f04c7f023772110548f4",
+      "refs": [
+        "origin/diag/913-claim-admission-projection"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1475,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "2fb0818cedc3c5bd0129dfbde2e08be5ab410edf",
+      "refs": [
+        "origin/diag/arm64-httpapi-schedule-1340"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "088dbcd19453808f7648d97099cef1994ced0f78",
+      "refs": [
+        "origin/diag/browser-navigation-requests-282"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1408,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "734ffec4f2d6513a8139a9f093a189a891d4739d",
+      "refs": [
+        "origin/diag/claude-managed-windows-1333"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "cbf9bbae1703bab6089431611caee3142ed877a3",
+      "refs": [
+        "origin/diag/session-delete-phases-1265"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "8bdc5585a016be5506ceb0d78d87446ebed5131a",
+      "refs": [
+        "origin/diag/windows-descendant-birth-current-837"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1479,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "9171c9263cbabd3acd8818d52d3054bbfda5755e",
+      "refs": [
+        "origin/diag/windows-git-installed-service-1328"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "79dfbc18e3c1a8dce40af2b2fe8cd2dd80cad97e",
+      "refs": [
+        "origin/diagnose/837-native-birth"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "edd77be9c6e5fcb46cc41e4d464b346e8eaf54d3",
+      "refs": [
+        "origin/diagnose/coordination-broker-wait-844"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1284,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "16f847691dbbcb663621f5a670baaa642694c50f",
+      "refs": [
+        "origin/diagnose/coordination-peer-outcomes-922"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1283,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "f4ac81dd1916f99c963be77a7d23e7b4fddfb311",
+      "refs": [
+        "origin/diagnose/windows-arm64-publication"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "a0c7da91a5034786c0ecb8bd6c787b09bab652bd",
+      "refs": [
+        "origin/diagnose/windows-git-process-wait"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "53639e5be31d26fdf35a1a16a8eb7d7557d7b2f3",
+      "refs": [
+        "origin/diagnostics/1598-windows-coordination"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "e899612c089772227f07b5b949e0dfb259d2d0a7",
+      "refs": [
+        "origin/diagnostics/1609-windows-capture"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1611,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "c5f32ca0588bafa676941b6b31c040e6615df815",
+      "refs": [
+        "origin/diagnostics/1609-windows-packaging",
+        "origin/vteam/webmux-work-01a29035-e17"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1610,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "d53674129e2c57e4ef904b86480a3d950f7f026d",
+      "refs": [
+        "origin/diagnostics/issue-1645-windows-arm64"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes"
+    },
+    {
+      "tip": "74a50381e069913d1fe630e2d234bcc9aee3a745",
+      "refs": [
+        "origin/diagnostics/original-source-failures"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 713,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "922e115878d058d3b4d792339ef306fc424ca708",
+      "refs": [
+        "origin/diagnostics/repository-witness-timings"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 718,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "777b81ba1be0d3060c6a85678310d840f7263ec3",
+      "refs": [
+        "origin/diagnostics/windows-source-sampling"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 716,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "e1a3966019b2027bad35f106edd1cf2e8b867c46",
+      "refs": [
+        "origin/docs/631-arm64-discovery-roadmap"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1473,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "68b04117495247ed8235c6be79df2bf35ac2200e",
+      "refs": [
+        "origin/docs/checkpoint-startup-895"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1478,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "bb248ff9d090af02dd7262658cd39831fd3cca67",
+      "refs": [
+        "origin/docs/macos-guacd-setup-91"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1289,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "c74f76c4d9ba4d405ed6e43d61eb2c24b399cabe",
+      "refs": [
+        "origin/docs/make-acceptance-762-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 798,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "7c4603d74a990a4f68c695671a8177a3c8a8b9bc",
+      "refs": [
+        "origin/docs/usb-acceptance-120-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 792,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "12fff0cc37149546b88d2af8aefe64dc77176a59",
+      "refs": [
+        "origin/docs/windows-mdns-firewall"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1153,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "2b91818e264585114ecd9f8a0ced8f51a49d4454",
+      "refs": [
+        "origin/feat/cli-manage-and-arrival-events"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 932,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "a2acad1306959dab80cd69187f06e93e1b5b93af",
+      "refs": [
+        "origin/feat/coordinator-local-delegation"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1097,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "cd2cc4554386a16dfd2f46b51551326d3876352e",
+      "refs": [
+        "origin/feat/mac-project-view-674"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes",
+      "original_prs": [
+        {
+          "number": 682,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "410d2acf1df21fc110e968fc9c65dd58162cc1c4",
+      "refs": [
+        "origin/feat/mac-registration-673-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 789,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "7381d01e73350fe09ded6f4018197e27985ab82d",
+      "refs": [
+        "origin/feat/native-credential-hub-802-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 804,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "8753a04aa3d2bc771465627f04108648ad853d7c",
+      "refs": [
+        "origin/feat/opencode-task-continuation-1225"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1229,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "5392b1f868b794f43fc77fbe0e249d58e0625988",
+      "refs": [
+        "origin/feat/opencode-v2-task-checkpoints"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1149,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "1cd67790bc8250ad49cce572fd758d28ed1b660b",
+      "refs": [
+        "origin/feat/paused-goal-resume"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1077,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "3cca7d9bf59d6235fae5738ce4713ace36583417",
+      "refs": [
+        "origin/feat/scoped-browser-bridge"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "78de549e9fa015bc0f4247ad1dd7db43cf662cb3",
+      "refs": [
+        "origin/feat/steering-guidance"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1075,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "dfcade51cafbbf3ff8c53eb48e982556d7f4cbe8",
+      "refs": [
+        "origin/fix/1461-windows-handoff-fixture"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1462,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "2454b50ebc05531f9733479e9b05342c39e716f6",
+      "refs": [
+        "origin/fix/1463-codex-large-journal"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1466,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "92be20cabf32709d2f7b05d9ef66c64ab578180b",
+      "refs": [
+        "origin/fix/1464-ghostty-terminal-selection"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1465,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "4b00758f08d1d1951c12d3f68844ff13d2e732ff",
+      "refs": [
+        "origin/fix/1467-claude-327-macos-review"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1468,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "42f962ea4514a3bf86aadb84d175c2abaf2b7e9c",
+      "refs": [
+        "origin/fix/1472-ready-shell-recovery"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1474,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "0024c73736a33777659d9aa8e7bd6aa0e6c4c1c2",
+      "refs": [
+        "origin/fix/1513-ownership-refusal"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1595,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "e5a49bdcf38c0fe829a7e2bf72bdf2d8acd0a56a",
+      "refs": [
+        "origin/fix/1523-builder-reap-evidence"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1594,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "4c860f5613ee774bd8587291ebc725c62370ef2f",
+      "refs": [
+        "origin/fix/1524-cli-wait-trace"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1593,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "608c07f1b32e0ed05715bac5d1f0e7951aaa63bd",
+      "refs": [
+        "origin/fix/1623-terminal-search-paint"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1624,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "3255affb8657d48c929ec9143c0e7f0cdcd7bf25",
+      "refs": [
+        "origin/fix/1625-narrow-search-visual"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1628,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "ae5f87af0582ebdb3c26b95ca1675672d1f12960",
+      "refs": [
+        "origin/fix/572-windows-failure-diagnostic-upload"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1470,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "d191d2ffae09cb130a1c4f176a3e7150dd4dd782",
+      "refs": [
+        "origin/fix/714-process-observer-trace"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1585,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "b7f02eeb684a3127097759cdc40e42c8dbea90ee",
+      "refs": [
+        "origin/fix/778-provider-oom"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 779,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "e339c5c6b3dccd8f62715549e953d6e902e9d074",
+      "refs": [
+        "origin/fix/995-owner-fleet-events"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1038,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "49957ea472af82dd5f9bcad8a59e51cd5159ad26",
+      "refs": [
+        "origin/fix/automatic-recovery-refusal-1301"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1302,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "fb8e6890d74a26a4e89856d54a23ff1a1aad544b",
+      "refs": [
+        "origin/fix/ci-apt-throughput"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1071,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "cc41a63e96418fba7e2e6310b243989e4d25dda0",
+      "refs": [
+        "origin/fix/ci-ubuntu-sources-487"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 495,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "a6392083fdc39f1566300bd83d90e4b123a8bee2",
+      "refs": [
+        "origin/fix/claude-history-cwd"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1081,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "6f8b287d043d194db0badb6870fb869181f5117f",
+      "refs": [
+        "origin/fix/claude-ordered-completion-1303"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1403,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "70c6e1c3db062fc5c6c473c5c01864aa3507b223",
+      "refs": [
+        "origin/fix/claude-peer-278"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1069,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "8b12421ed50443cb40307fbc0996df95832e5816",
+      "refs": [
+        "origin/fix/claude-turn-receipts-1303"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1306,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "1c674ad82fce3c5009334d9e8dfea8b661b75427",
+      "refs": [
+        "origin/fix/claude-unmatched-tools-1303"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1305,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "1550aeb213ac10c3b002c7f1d3261d1a74d3ef27",
+      "refs": [
+        "origin/fix/claude341-recovery-observation-1303"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1304,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "c26180db9aa9ba6a4ffc2be1cf85dbe634819997",
+      "refs": [
+        "origin/fix/cli-wait-event-backpressure-1265"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1277,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "85e985adec68718bfcd7ac1b0bec27946ef27b57",
+      "refs": [
+        "origin/fix/client-help-1271"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1272,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "2f7db04732d5efd093e055af2aa7a1ffdcaa3a90",
+      "refs": [
+        "origin/fix/clipboard-soft-wrap-800-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 801,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "7ffaf86ecf22257ecb79241c2e48d9f1c8703de4",
+      "refs": [
+        "origin/fix/codex-1771-recovery-1293"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1294,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "80c5f703d370ea9424f346124b18d1b7f604da3a",
+      "refs": [
+        "origin/fix/codex-bridge-socket-1297"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1298,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "4ef8c2747751b8e371a8c59e7fcda4c71061c6be",
+      "refs": [
+        "origin/fix/codex-cli-context-main"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1060,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "c8192c70498423c40813e6e8656b5e6a40d88dfb",
+      "refs": [
+        "origin/fix/codex-goal-completion-1299"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1300,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "a8b94bfddfa8b1a485c0ff004df4b2c82a175cb6",
+      "refs": [
+        "origin/fix/codex-goal-repeated-hint-1285"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1286,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "232e32091cc91ccde45cbceb3e51554b526baf24",
+      "refs": [
+        "origin/fix/codex-resume-binding-polls"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1144,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "7d7300d35e83f049bbd01bc12a66d0c662e34c81",
+      "refs": [
+        "origin/fix/codex177-goal-recovery-895"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1280,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "231035c629c0f666b031dad71c77f903f7afea96",
+      "refs": [
+        "origin/fix/codex177-shared-recovery-895"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1279,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "9d2df3129a8424ecfda47345db09531fd1893c71",
+      "refs": [
+        "origin/fix/concurrent-http-shutdown-1291"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1292,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "2372726df123c6de453178493f13dc2c5a16129e",
+      "refs": [
+        "origin/fix/coordination-cwd-restore-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 808,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "9f19cdf028ce1b557321ac59f85add5d678fe13d",
+      "refs": [
+        "origin/fix/drain-event-streams-1234"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1276,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "c05b1bcba8ef95a7b1b63ed0482a774dd42e5aaf",
+      "refs": [
+        "origin/fix/durable-codex-goal-1281"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1282,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "e9bafcd9c75dc5f1bf07629a00c8e0557223254b",
+      "refs": [
+        "origin/fix/evaluator-specific-advice"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1073,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "7e36f6f3856183cc77889fb9682427ecc55ab628",
+      "refs": [
+        "origin/fix/exclude-process-inventory"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1133,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "5e79a69365bcbe03dd0b937db0b3d977816e82f4",
+      "refs": [
+        "origin/fix/guacd-signature-cdn"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1146,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "5d1679f843357f547f3598536a029cb11d916704",
+      "refs": [
+        "origin/fix/inflight-handoff-retry-1401"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1402,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "6f9d87626aeb2c17b35a19f0b7e2343d8d150019",
+      "refs": [
+        "origin/fix/isolate-service-helper-ci-324"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1404,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "1cd850ff16306c81f5d32c2f7af06043d0c28aa9",
+      "refs": [
+        "origin/fix/ledger-writer-livelock-722"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1582,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "7617a09148deeab4ed039791ae87e19d7d99c183",
+      "refs": [
+        "origin/fix/linux-linger-guidance"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1632,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "50d0b0b9e1013b36f516db54048b087e99016bb1",
+      "refs": [
+        "origin/fix/log-blocked-codex-recovery-895"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1409,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "32d520b08149e8811f459377d01a80af66139654",
+      "refs": [
+        "origin/fix/macos-advertised-listener-ports"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1143,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "ffbb7ab21535082447fa742c3c45e17997d35f7b",
+      "refs": [
+        "origin/fix/macos-standalone-release-signing"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1268,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "4f801a5e73a0d7c6214862937b4fadf9e6773847",
+      "refs": [
+        "origin/fix/managed-lost-supervisor-review-1510"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1596,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "6a44fadf4347586bb31ff22222a35e178fce516a",
+      "refs": [
+        "origin/fix/manual-scoped-peer-url"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1140,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "2e578d75b5e9d67d9160e3bbf9b9d4cf0fc970f4",
+      "refs": [
+        "origin/fix/manual-start-readiness"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1159,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "95f25424de17967b67338b6eb6f74f0cf508b9dd",
+      "refs": [
+        "origin/fix/native-federation-profile-484",
+        "origin/preserve/sparky/20261214/fix/native-federation-profile-484"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1503,
+          "state": "CLOSED"
+        },
+        {
+          "number": 490,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "b301b764c38597d922214eb19a57f322d838e851",
+      "refs": [
+        "origin/fix/native-task-restart"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1035,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "b5da61b1f6afb47ddc694c05ca7ddeb1a5fcf63c",
+      "refs": [
+        "origin/fix/node-enrollment-observation-1405"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1406,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "46f4b6e20d99b7f9d8f4e19ef751633ca1cb4e7a",
+      "refs": [
+        "origin/fix/nonblocking-node-discovery-1255"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1288,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "7bcb7df19d25a0dbe00867f3de6be3a0cf9a6d45",
+      "refs": [
+        "origin/fix/opencode-backend-lifetime"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1132,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "a9f004f23cd9b311a99a487d086cd622b28a0e67",
+      "refs": [
+        "origin/fix/opencode-v2-exact-restore"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1148,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "f72b750b416bdc0f411f39edf2c8b2f226be1301",
+      "refs": [
+        "origin/fix/pinned-typescript-go"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1131,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "0d12ad6a2e0a3efc0a93729cac8a972e1b7ab3ce",
+      "refs": [
+        "origin/fix/puck-native-recovery"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1033,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "f14175ad53021691ee5ab4b1f46dde4dc41a405f",
+      "refs": [
+        "origin/fix/recovery-error-dialog"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1634,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "211dd12b9b7461bd1846d0e32ec2f0b0974b8d46",
+      "refs": [
+        "origin/fix/recovery-host-state-freshness"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1139,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "b5096c1f603e96acd2f58f399c91d425bbc28457",
+      "refs": [
+        "origin/fix/recovery-tmux-backpressure-1099"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1477,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "ade44230fb25724261380ca3dac8f99b1e5a9d78",
+      "refs": [
+        "origin/fix/relay-system-ca-549"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 554,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "4c40a7d95064044468d520abce9db8232becfa94",
+      "refs": [
+        "origin/fix/reviewer-evidence"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1040,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "1adc7cb973a941c18c6eccdba8b4848b1d1e898f",
+      "refs": [
+        "origin/fix/reviewer-limits"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1042,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "3968be1b499f7e6e06afdec9720f6be3ccbc1a3e",
+      "refs": [
+        "origin/fix/reviewer-observation"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1037,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "a85a52cddb3197094c9ba23a51b178cb562d40b0",
+      "refs": [
+        "origin/fix/rig-change-pid-publication-633"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 645,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "a1dee03efbe926920450b57d7c70030b174e7d18",
+      "refs": [
+        "origin/fix/scoped-link-local-discovery"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1134,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "216bdebed7df881d58396fe3bf296de73af03063",
+      "refs": [
+        "origin/fix/scoped-message-route-844"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1407,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "4de2c8f9c2b3efb1e22f647cabebd391c8393df3",
+      "refs": [
+        "origin/fix/self-hosted-go-module-cache"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1151,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "2de4dea4e5b2ef4cb8a93c00431274d2a453e8ea",
+      "refs": [
+        "origin/fix/session-navigation"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1079,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "d2ea765feb762363e02b6b7be680f2af2e62e59b",
+      "refs": [
+        "origin/fix/shutdown-incomplete-headers-1234"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1287,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "f2559b0e81b1bac559c439ae2a2e1380e352a749",
+      "refs": [
+        "origin/fix/ssh-probe-phase-719"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1583,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "9f46ef0766b5f801806a80739730ce2cb041d15d",
+      "refs": [
+        "origin/fix/unix-unverified-stop-1563"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1590,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "de23e7a620eb6ef5757c0e944daf88ba2e54ebde",
+      "refs": [
+        "origin/fix/windows-browser-fixture-homes"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1136,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "19bd4050eeef026d5043dbef2b641a5e02077824",
+      "refs": [
+        "origin/fix/windows-codex-identity-evidence"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1138,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "e84274796b6c9ed36661ce0dce6d0d3f08659529",
+      "refs": [
+        "origin/fix/windows-descendant-query-837"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1275,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "fd6d185313313816f69d2289690fc7cfa23f4ba1",
+      "refs": [
+        "origin/fix/windows-mdns-interface"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1141,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "1202a8659b9a1bebf89ef2ea0bbf44b5ac2b2863",
+      "refs": [
+        "origin/fix/windows-native-executable-read-1295"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1296,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "349033f882abbabd18835989a0423a9f21996c8f",
+      "refs": [
+        "origin/fix/windows-witness-attribution-1528"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1592,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "6a856e644b133cfea1279bcdfbe92d3fc6df5cda",
+      "refs": [
+        "origin/fix/winsw-gateway-1273"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1274,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "cbd5ac47ba771ee0c45578b789a586f91e7470a8",
+      "refs": [
+        "origin/integrate/browser-qualification-452"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "already represented"
+    },
+    {
+      "tip": "26e393ca1e6a55ad34922966f44c05efc9ae7931",
+      "refs": [
+        "origin/integrate/roadmap-preservation-561"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "already represented",
+      "original_prs": [
+        {
+          "number": 567,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "c2bcae7684cbe18643e80181d1ce650b1ddaf9c7",
+      "refs": [
+        "origin/integrate/roadmap-qualification-452",
+        "origin/preserve/sparky/20261214/integrate/roadmap-qualification-452"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "already represented",
+      "original_prs": [
+        {
+          "number": 1504,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "3671d8e7b57736be0498c6fbdfc6035ce01efbc8",
+      "refs": [
+        "origin/integration/recovery-review-1444"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "dacd406cfe83b23d5d0e465740d3ccf51a38bf69",
+      "refs": [
+        "origin/issue-715-admission"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1584,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "ea21db33287f31a6495041bde99f14c73e9f11f7",
+      "refs": [
+        "origin/preserve/CXWWHGGJX0/20261227/managed-workspaces--rediscovered-20261228"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes",
+      "original_prs": [
+        {
+          "number": 1646,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "8aa683386e59fd1076d3149501629ee2db73e0a2",
+      "refs": [
+        "origin/preserve/madmax/20261227/managed-workspaces--rediscovered-20261228"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes",
+      "original_prs": [
+        {
+          "number": 1647,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "cb5e004bcd93516919dd3b2e96b27601f2486373",
+      "refs": [
+        "origin/preserve/puck/20261227/managed-workspaces--restored-quiet-20261228"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes",
+      "original_prs": [
+        {
+          "number": 1651,
+          "state": "OPEN"
+        }
+      ]
+    },
+    {
+      "tip": "e8ed7f9546c6cea8a3d40e44c58a2cfc532404fe",
+      "refs": [
+        "origin/preserve/sparky/20261214/artifact-webmux-native-catalog-refresh-20261201"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes",
+      "original_prs": [
+        {
+          "number": 1500,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "9036f8f1b7648524373290e43ecd5a441ba9cc74",
+      "refs": [
+        "origin/preserve/sparky/20261214/artifact-webmux-remote-independent-20261205"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes",
+      "original_prs": [
+        {
+          "number": 1501,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "f561d6a341207ba6734c16f38c28d45d006a1ad5",
+      "refs": [
+        "origin/preserve/sparky/20261214/review/native-api-restored-20261129"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict",
+      "original_prs": [
+        {
+          "number": 1505,
+          "state": "CLOSED"
+        }
+      ]
+    },
+    {
+      "tip": "e4a6d17975c5b484580fba088da842187a79e89d",
+      "refs": [
+        "origin/qualify/codex-177-mcp-1048"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1278,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "d2d305ae4c4aad7d43c547911097c6b9264636a0",
+      "refs": [
+        "origin/qualify/combined699702"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "already represented"
+    },
+    {
+      "tip": "91ff800a1f621fe1defe3ed736d4928b301667a9",
+      "refs": [
+        "origin/qualify/linux-arm-rdp-1146"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes"
+    },
+    {
+      "tip": "cf15b8ab4f49401682fe07fc045a70d1d28691ec",
+      "refs": [
+        "origin/qualify/linux-arm-shell-ready-1099"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "0b939fed49c4ffacc4d865f7bbdb474097ea80d9",
+      "refs": [
+        "origin/qualify/macos-15-release-runner"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "a59a08aa4a1bc576293d22b560f3db1c6328efb5",
+      "refs": [
+        "origin/qualify/native802-cwd807-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "d3b8e7edf673b426cc2fb68a124e5ce1b9a1c809",
+      "refs": [
+        "origin/qualify/ntfs-separated-arm64-1194"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "65a2ebf677da0750dc5e20d825367d4641348399",
+      "refs": [
+        "origin/qualify/opencode-lifetime-linux"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "db2e09c5bc16a4a83b9dd56d2b09fecbf68c73cb",
+      "refs": [
+        "origin/qualify/stock-codex1771-windows"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "7619e1a007b8a34bf06ed0fda04c751d234fa199",
+      "refs": [
+        "origin/qualify/v1910-msi-572"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes"
+    },
+    {
+      "tip": "450355f62247fda134812fd23dbd429d625ad090",
+      "refs": [
+        "origin/qualify/windows-631-coordination"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "402d0fd9b304f2706365953d0b5111e221999cb1",
+      "refs": [
+        "origin/qualify/windows-912-arm64-comparison"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "f4c0f287522c72f7e90ab691156051be0e6ff3c3",
+      "refs": [
+        "origin/qualify/windows-912-directory-flush"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "ebeb59b0b033e65ebe748141db7f09f12d747043",
+      "refs": [
+        "origin/qualify/windows-cli-wait-go1275-1265"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "d293b442f6f254d1ac48b6b758f381cfaaa41a4b",
+      "refs": [
+        "origin/qualify/windows-discovery-631"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "d9ed8592de8ba04b85e520924cb08b8c078ccdbe",
+      "refs": [
+        "origin/qualify/windows-git-claim"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "ede5826fdf627dbabf7b80468914a0526f753927",
+      "refs": [
+        "origin/qualify/windows-git-process-wait"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "6e9d48d2ad0428ff39f231c62b644fbf2ab6bf57",
+      "refs": [
+        "origin/qualify/windows-httpapi-1194"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "ab3b8105d00b3b28e1d15123edb908eb467f9ebb",
+      "refs": [
+        "origin/qualify/windows-mdns-assigned-source"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "5619f38e418eae6bd66f52fdb055023f49a01c98",
+      "refs": [
+        "origin/qualify/windows-mdns-interface-candidate"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "97bedd6bf8166f3fd4f4e3dddf16d21d90d53805",
+      "refs": [
+        "origin/qualify/windows-mdns-interface-isolation"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "5e73cf24ed546ecfc20072ec59a59413bf8064e9",
+      "refs": [
+        "origin/qualify/windows-mdns-wire"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "33423da69dbe3c8e34be26e51a8875da8b31ab72",
+      "refs": [
+        "origin/release/homebrew-1.4.6"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 777,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "38bf832a4825cf9e55ee60998ccef64bafd9b345",
+      "refs": [
+        "origin/release/homebrew-1.4.7"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 786,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "871c1c929a1773ad14d44462c10c860a3743902f",
+      "refs": [
+        "origin/release/v1.4.7"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 785,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "28d2aab8d7d5493b3b57420a00071299291ff68e",
+      "refs": [
+        "origin/release/v1.9.10"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1290,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "1818450fe138224aea411ab8a50c04cdae5ffe0f",
+      "refs": [
+        "origin/release/v1.9.19"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1469,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "e03b06192e01ff25ff8b91ccf718f655ba04c88c",
+      "refs": [
+        "origin/release/v1.9.5"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1137,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "c9cb73ad223340c3d219ee493350c4c6b4ff8dc3",
+      "refs": [
+        "origin/release/v1.9.6"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1152,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "a02f61b3205d1439e2634d89cd0b746e4256e8d0",
+      "refs": [
+        "origin/test/discovery-duplicate-host-631-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 799,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "78bf9d55d04bfb2f978d78d8de86a33c62915269",
+      "refs": [
+        "origin/test/linux-discovered-application-631-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 794,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "74d6a1ff3acc5e4d4eaf5bede3d1a0836c092a17",
+      "refs": [
+        "origin/test/linux-native-recovery-523-20261128"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 788,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "94c451eb456752313471bed9acafc3bf8b5728a5",
+      "refs": [
+        "origin/test/terminal-copy-resize"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "merged PR exact head",
+      "original_prs": [
+        {
+          "number": 1130,
+          "state": "MERGED"
+        }
+      ]
+    },
+    {
+      "tip": "62ea905345077a7bdd59073a44b27a4fc59db57e",
+      "refs": [
+        "origin/validate/1623-exact-360eaa37"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "changes"
+    },
+    {
+      "tip": "ce5bb8570f21798a7df3201adb97189b12e17067",
+      "refs": [
+        "origin/vteam/webmux-work-01a27d96-352"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "f0e617cce0636d1b42a4b96cf6f9c87a17413aba",
+      "refs": [
+        "origin/vteam/webmux-work-01a27d96-483"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "28be7670fe493d55c8f69475f62dbb8b19b300d0",
+      "refs": [
+        "origin/vteam/webmux-work-01a27d97-8ab"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "d4b97da8aff9db7ca2d2ad14612b7b814d19fadb",
+      "refs": [
+        "origin/vteam/webmux-work-01a2825a-210"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    },
+    {
+      "tip": "36bab67a19c216b9a0664c654cf24b5541f10f84",
+      "refs": [
+        "origin/vteam/webmux-work-01a28754-8be"
+      ],
+      "included_in_candidate_ancestry": true,
+      "baseline_comparison": "conflict"
+    }
+  ]
+}
