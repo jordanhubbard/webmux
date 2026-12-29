@@ -1,0 +1,120 @@
+name: Windows ARM64 native qualification
+run-name: "#912/#913 Windows ARM64 publication timings (${{ inputs.order }})"
+
+# Diagnostic branch only. Compare the original gate on two exact source heads
+# without changing either head's test suite or package and assertion deadlines.
+on:
+  workflow_dispatch:
+    inputs:
+      order:
+        description: Order of the two unchanged native server targets
+        type: choice
+        options:
+          - baseline-first
+          - candidate-first
+        default: baseline-first
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Profile the current #1147 head and its merge base on one native worker
+    runs-on: windows-11-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: instrumentation
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: fe762c5f7ef0fc0ce631c6f2513d17ea4fcac3e6
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 2ef343e606f0da0a8c84b41bb5eb066370c7fdca
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: baseline/webmux/server/go.mod
+          architecture: arm64
+          cache-dependency-path: baseline/webmux/server/go.sum
+      - name: Run the original server target on both heads
+        shell: pwsh
+        env:
+          WEBMUX_SOURCE_TIMINGS: '1'
+          WEBMUX_COMPARISON_ORDER: ${{ inputs.order }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Join-Path $env:RUNNER_TEMP 'webmux-912-arm64-comparison'
+          New-Item -ItemType Directory -Path $result | Out-Null
+          $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          if ($arch -ne 'Arm64' -or (go env GOARCH) -ne 'arm64') { throw 'A native ARM64 OS and Go are required' }
+          $summary = [System.Collections.Generic.List[object]]::new()
+          $expected = @{
+            baseline = 'fe762c5f7ef0fc0ce631c6f2513d17ea4fcac3e6'
+            candidate = '2ef343e606f0da0a8c84b41bb5eb066370c7fdca'
+          }
+          $order = switch ($env:WEBMUX_COMPARISON_ORDER) {
+            'baseline-first' { 'baseline', 'candidate' }
+            'candidate-first' { 'candidate', 'baseline' }
+            default { throw 'Unexpected comparison order' }
+          }
+          foreach ($tree in $order) {
+            $head = (git -C $tree rev-parse HEAD).Trim()
+            if ($head -ne $expected[$tree]) { throw 'Unexpected source head' }
+            $patch = Join-Path $env:GITHUB_WORKSPACE "instrumentation/scripts/windows-publication-profiles/$tree.patch"
+            $patchDigest = (Get-FileHash -LiteralPath $patch -Algorithm SHA256).Hash.ToLowerInvariant()
+            git -C $tree apply --unidiff-zero --check $patch
+            if ($LASTEXITCODE -ne 0) { throw 'Publication measurement patch did not match the source' }
+            git -C $tree apply --unidiff-zero $patch
+            if ($LASTEXITCODE -ne 0) { throw 'Publication measurement patch could not be applied' }
+            $profile = Join-Path $result "$tree-publication-phases"
+            New-Item -ItemType Directory -Path $profile | Out-Null
+            $env:WEBMUX_PUBLICATION_PROFILE_DIRECTORY = $profile
+            Push-Location "$tree/webmux/server"
+            try {
+              $ram = Get-CimInstance Win32_OperatingSystem
+              $git = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+              $gitVersion = (& $git --version).Trim()
+              if ($LASTEXITCODE -ne 0) { throw 'Failed to record Git version' }
+              $gitSHA256 = (Get-FileHash -LiteralPath $git -Algorithm SHA256).Hash.ToLowerInvariant()
+              $started = [DateTime]::UtcNow
+              $timer = [System.Diagnostics.Stopwatch]::StartNew()
+              go test -json ./... -timeout=8m -count=1 | Tee-Object -FilePath (Join-Path $result "$tree-tests.jsonl")
+              $status = $LASTEXITCODE
+              $phaseFiles = @(Get-ChildItem -LiteralPath $profile -File -Filter '*.json' | Select-Object -ExpandProperty Name)
+              $summary.Add(@{
+                profileFiles = $phaseFiles
+                side = $tree
+                order = $env:WEBMUX_COMPARISON_ORDER
+                head = $head
+                osArchitecture = $arch
+                started = $started.ToString('o')
+                gitVersion = $gitVersion
+                gitLauncherSHA256 = $gitSHA256
+                measurementPatchSHA256 = $patchDigest
+                freeMemoryKiB = $ram.FreePhysicalMemory
+                elapsedSeconds = $timer.Elapsed.TotalSeconds
+                status = $status
+              })
+              ConvertTo-Json -InputObject $summary -Depth 4 | Set-Content -Encoding utf8 (Join-Path $result 'comparison.json')
+            } finally {
+              Remove-Item Env:WEBMUX_PUBLICATION_PROFILE_DIRECTORY -ErrorAction SilentlyContinue
+              Pop-Location
+            }
+          }
+          if (@($summary | Where-Object status -ne 0).Count -ne 0) {
+            throw 'At least one original server target failed. Compare both result sets.'
+          }
+      - name: Preserve both independent server results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-912-arm64-comparison
+          path: ${{ runner.temp }}/webmux-912-arm64-comparison
+          if-no-files-found: error
