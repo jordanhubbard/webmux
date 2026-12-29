@@ -47,7 +47,7 @@ const domain = darwin ? (launch(['print', `gui/${uid}`], false) ? `gui/${uid}` :
 const target = `${domain}/${label}`;
 const definition = !darwin && makeMode ? path.join(os.homedir(), '.config/systemd/user', label)
   : path.join(temporary, darwin ? 'fixture.plist' : label);
-function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop' | 'restart' | 'uninstall-server' | 'uninstall-all', expectSuccess = true): string {
+function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop' | 'restart' | 'uninstall-server' | 'uninstall-all'): string {
   assert(makeMode && (!darwin || [`gui/${uid}`, `user/${uid}`].includes(domain)), 'Make fixture requires an isolated service');
   const result = spawnSync('make', ['--no-print-directory', '-o', 'build-server', '-o', 'build-client', action,
     'MAKE=make -o build-server -o build-client', `NODE=${process.execPath}`, `WEBMUX_DIR=${root}`, `WEBMUX_HOME=${home}`,
@@ -58,10 +58,6 @@ function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop'
   });
   if (result.error) throw result.error;
   const output = result.stdout + result.stderr;
-  if (!expectSuccess) {
-    assert.notEqual(result.status, 0, output);
-    return output;
-  }
   if (result.status !== 0) {
     // Preserve the native failure before fixture cleanup removes its log.
     try { console.error(readFileSync(path.join(home, 'logs/webmux.log'), 'utf8')); } catch { /* No log yet. */ }
@@ -152,8 +148,11 @@ try {
     if (!darwin) {
       const dropIns = `${definition}.d`;
       const releaseOverride = path.join(dropIns, '99-release.conf');
-      const oldBinary = path.join(temporary, 'webmux-previous');
-      const releasePolicy = `[Service]\nExecStart=\nExecStart="${oldBinary}"\n`;
+      const oldRoot = path.join(temporary, 'releases/v1.0.0');
+      const oldBinary = path.join(oldRoot, 'bin/webmux');
+      const releasePolicy = `[Service]\nExecStart=\nExecStart="${oldBinary}"\nWorkingDirectory=${oldRoot}\n` +
+        `Environment="WEBMUX_ROOT=${oldRoot}"\nRestartSec=17s\n`;
+      await fs.mkdir(path.dirname(oldBinary), { recursive: true });
       await fs.copyFile(path.join(root, 'bin/webmux'), oldBinary);
       await fs.mkdir(dropIns, { recursive: true });
       await fs.rm(path.join(dropIns, '~webmux-install.conf'));
@@ -168,6 +167,7 @@ try {
         await waitFor(healthy, 'startup after migrating the stale override');
         assert.equal(await fs.readFile(releaseOverride, 'utf8'), releasePolicy);
         assert.notEqual(property('MainPID'), oldPID);
+        assert.equal(property('RestartUSec'), '17s');
         const installed = await fs.readlink(`/proc/${property('MainPID')}/exe`);
         assert(installed.startsWith(path.join(temporary, 'installed %h/releases/')), installed);
         // Removing the build location must not affect service restart or UI.
@@ -175,6 +175,12 @@ try {
         try {
           systemctl(['restart', label]);
           await waitFor(healthy, 'startup without the build location');
+          const proc = `/proc/${property('MainPID')}`;
+          const installedRoot = path.dirname(path.dirname(installed));
+          assert.equal(await fs.readlink(`${proc}/exe`), installed);
+          assert.equal(await fs.readlink(`${proc}/cwd`), installedRoot);
+          assert((await fs.readFile(`${proc}/environ`, 'utf8')).split('\0').includes(`WEBMUX_ROOT=${installedRoot}`),
+            'Running service does not use the installed runtime root');
           assert.equal((await fetch(`${base}/`)).status, 200);
         } finally { await fs.rename(`${root}.hidden`, root); }
         assert.match(upgraded, /Verified .*source revision:/);
