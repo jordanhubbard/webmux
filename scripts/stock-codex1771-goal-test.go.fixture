@@ -1,0 +1,166 @@
+package recovery
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestOfficial1771GoalReadback(t *testing.T) {
+	executable := os.Getenv("WEBMUX_QUAL_CODEX")
+	if executable == "" {
+		t.Fatal("missing fixture executable")
+	}
+	root := t.TempDir()
+	home := filepath.Join(root, "isolated home #")
+	project := filepath.Join(root, "owned project")
+	for _, path := range []string{home, project} {
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const configurationText = `model = "fixture"
+model_provider = "fixture"
+[model_providers.fixture]
+name = "Private fixture"
+base_url = "http://127.0.0.1:1/v1"
+wire_api = "responses"
+[features]
+apps = false
+`
+	if err := os.WriteFile(filepath.Join(home, "config.toml"), []byte(configurationText), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	cmd := exec.CommandContext(ctx, executable, "--enable", "goals", "app-server")
+	cmd.Dir = project
+	for _, name := range []string{"SystemRoot", "WINDIR", "PATH", "TEMP", "TMP", "COMSPEC", "PATHEXT"} {
+		cmd.Env = append(cmd.Env, name+"="+os.Getenv(name))
+	}
+	cmd.Env = append(cmd.Env, "CODEX_HOME="+home, "USERPROFILE="+home, "HOME="+home, "APPDATA="+home, "LOCALAPPDATA="+home)
+	cmd.Stderr = os.Stderr
+	input, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = input.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}()
+	messages := make(chan []byte, 128)
+	go func() {
+		defer close(messages)
+		scanner := bufio.NewScanner(output)
+		scanner.Buffer(make([]byte, 4096), 2<<20)
+		for scanner.Scan() {
+			select {
+			case messages <- append([]byte(nil), scanner.Bytes()...):
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	nextID := 0
+	send := json.NewEncoder(input)
+	call := func(method string, params any, result any) {
+		t.Helper()
+		nextID++
+		if err := send.Encode(map[string]any{"jsonrpc": "2.0", "id": nextID, "method": method, "params": params}); err != nil {
+			t.Fatal(err)
+		}
+		timer := time.NewTimer(20 * time.Second)
+		defer timer.Stop()
+		for {
+			select {
+			case data, ok := <-messages:
+				if !ok {
+					t.Fatalf("%s: stock Codex exited", method)
+				}
+				var reply struct {
+					ID     int
+					Result json.RawMessage
+					Error  json.RawMessage
+				}
+				if json.Unmarshal(data, &reply) != nil || reply.ID != nextID {
+					continue
+				}
+				if len(reply.Error) != 0 {
+					t.Fatalf("%s: %s", method, reply.Error)
+				}
+				if err := json.Unmarshal(reply.Result, result); err != nil {
+					t.Fatal(err)
+				}
+				return
+			case <-timer.C:
+				t.Fatalf("%s: native request timed out", method)
+			}
+		}
+	}
+	var init map[string]any
+	call("initialize", map[string]any{"clientInfo": map[string]any{"name": "webmux-1293-qualification", "title": "WebMux private goal fixture", "version": "1"}, "capabilities": map[string]any{"experimentalApi": true}}, &init)
+	if err := send.Encode(map[string]any{"jsonrpc": "2.0", "method": "initialized"}); err != nil {
+		t.Fatal(err)
+	}
+	start := func() string {
+		var result struct{ Thread struct{ ID string } }
+		call("thread/start", map[string]any{"cwd": project, "approvalPolicy": "never", "sandbox": "read-only", "ephemeral": false}, &result)
+		if !nativeUUID.MatchString(result.Thread.ID) {
+			t.Fatal("invalid stock thread id")
+		}
+		return result.Thread.ID
+	}
+	thread := start()
+	other := start()
+	var response struct{ Goal struct{ Status string } }
+	call("thread/goal/set", map[string]any{"threadId": thread, "objective": "Private fixture used only for native write and passive readback.", "tokenBudget": 1000}, &response)
+	if response.Goal.Status != "active" {
+		t.Fatalf("native goal status %q", response.Goal.Status)
+	}
+	configuration := &NativeConfiguration{Version: 1, Roots: map[string]string{"CODEX_HOME": home}}
+	bindNativeExecutable(configuration, executable)
+	if configuration.Executable == nil {
+		t.Fatal("could not pin official executable")
+	}
+	activity := Activity{CLIVersion: "codex-cli 0.177.1", NativeSessionID: thread, Configuration: configuration}
+	goal, err := readCodexGoal(ctx, activity, home, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := readCodexGoal(ctx, activity, home, true)
+	if err != nil || *published != *goal || goal.Status != "active" {
+		t.Fatalf("Windows durability publication did not preserve the native goal: %v", err)
+	}
+	foreign := activity
+	foreign.NativeSessionID = other
+	if _, err := readCodexGoal(ctx, foreign, home, false); err == nil {
+		t.Fatal("foreign thread borrowed another thread's goal")
+	}
+	future := activity
+	future.CLIVersion = "codex-cli 0.177.99"
+	if _, err := readCodexGoal(ctx, future, home, false); err == nil || !strings.Contains(err.Error(), "unqualified") {
+		t.Fatalf("unknown version result %v", err)
+	}
+	call("thread/goal/set", map[string]any{"threadId": thread, "status": "paused"}, &response)
+	if response.Goal.Status != "paused" {
+		t.Fatalf("native pause status %q", response.Goal.Status)
+	}
+	paused, err := readCodexGoal(ctx, activity, home, true)
+	if err != nil || paused.ID != goal.ID || paused.CreatedAt != goal.CreatedAt || paused.UpdatedAt < goal.UpdatedAt || paused.Status != "paused" {
+		t.Fatalf("updated native goal was not preserved: %v", err)
+	}
+	fmt.Printf("official_stock_goal_active=true native_pause_same_id=true native_goal_publication=true foreign_thread_refused=true unqualified_version_refused=true explicit_model_turn_requests=0\n")
+}
