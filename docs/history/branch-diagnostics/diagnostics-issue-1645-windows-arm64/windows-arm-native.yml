@@ -1,0 +1,92 @@
+name: Windows ARM64 native qualification
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  issue-1645:
+    name: Issue 1645 TypeScript resolution on native Windows ARM64
+    runs-on: windows-11-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b71c1ce3feec8aeac785c712087ffb57468ccccc
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: tools/typescript/go.mod
+          architecture: arm64
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          architecture: arm64
+          package-manager-cache: false
+      - name: Verify native runtime and install npm dependencies
+        working-directory: webmux
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          $osArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+          Write-Output "OS architecture $osArchitecture"
+          if ($osArchitecture -ne 'Arm64') { throw 'Native Windows ARM64 required' }
+          node -p 'JSON.stringify({version:process.version,platform:process.platform,arch:process.arch})'
+          node -e 'if(process.platform!=="win32" || process.arch!=="arm64" || !process.version.startsWith("v24.")) process.exit(1)'
+          npm -v
+          go version
+          $originalAlias = Get-Item -LiteralPath 'frontend/src/__tests__'
+          Write-Output "Original checkout link type $($originalAlias.LinkType)"
+          if ($originalAlias.LinkType -eq 'SymbolicLink') { Remove-Item -LiteralPath $originalAlias.FullName -Force }
+          git -c core.symlinks=false checkout-index --force -- frontend/src/__tests__
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to materialize the Git symlink as a regular file' }
+          $alias = Get-Item -LiteralPath 'frontend/src/__tests__'
+          if ($alias.PSIsContainer -or $alias.LinkType) { throw 'Expected a regular file for the symlink-disabled checkout' }
+          Write-Output "Symlink-disabled checkout value $(Get-Content -LiteralPath $alias.FullName)"
+          npm ci
+      - name: Run the complete TypeScript check
+        id: typecheck
+        working-directory: webmux
+        shell: pwsh
+        run: npm run typecheck
+      - name: Record Guacamole declaration and resolution trace
+        if: ${{ !cancelled() }}
+        working-directory: webmux
+        shell: pwsh
+        run: |
+          $declaration = 'node_modules/@types/guacamole-common-js/index.d.ts'
+          if (Test-Path -LiteralPath $declaration) {
+            (Resolve-Path -LiteralPath $declaration).Path
+          } else {
+            Write-Output "Declaration missing at $declaration"
+          }
+          $compilers = @(Get-ChildItem ../.build/typescript/*/tsc.exe -ErrorAction SilentlyContinue)
+          if ($compilers.Count -ne 1) { throw "Expected one pinned native compiler, found $($compilers.Count)" }
+          $compiler = $compilers[0].FullName
+          & $compiler --version
+          $trace = Join-Path $env:RUNNER_TEMP 'issue-1645-resolution.txt'
+          & $compiler --pretty false --noEmit --traceResolution --project tsconfig.frontend-tests.json *> $trace
+          $traceExit = $LASTEXITCODE
+          $inGuacamoleResolution = $false
+          Get-Content -LiteralPath $trace | ForEach-Object {
+            if ($_ -match '^======== Resolving module ') {
+              $inGuacamoleResolution = $_ -match "'guacamole-common-js' from .*RdpViewer"
+            }
+            if ($inGuacamoleResolution -or $_ -match "error TS") { $_ }
+            if ($_ -match '^======== Module name ') { $inGuacamoleResolution = $false }
+          }
+          Write-Output "Traced frontend-tests compiler exit code $traceExit"
+          exit 0
+      - name: Compare current main config on the same symlink-disabled checkout
+        working-directory: webmux
+        shell: pwsh
+        run: |
+          git restore --source 91669259f47434c944da95da750b8eddde26e1e8 -- tsconfig.frontend-tests.json
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to restore the main frontend test configuration' }
+          $log = Join-Path $env:RUNNER_TEMP 'issue-1645-main-control.txt'
+          npm run typecheck *> $log
+          $status = $LASTEXITCODE
+          Get-Content -LiteralPath $log
+          if ($status -ne 1 -or !(Select-String -LiteralPath $log -SimpleMatch "RdpViewer.test.tsx(11,66): error TS2307: Cannot find module 'guacamole-common-js'")) {
+            throw "Expected TS2307 on the main configuration, got exit $status"
+          }
+          exit 0
