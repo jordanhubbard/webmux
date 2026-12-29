@@ -117,6 +117,7 @@ func respawnLiveProvider(ctx context.Context, sessionID, key, cache, helper, tar
 	for _, env := range []string{
 		"WEBMUX_RECOVERY_SESSION=" + sessionID, "WEBMUX_RECOVERY_KEY=" + key,
 		"WEBMUX_RECOVERY_CACHE_HOME=" + cache, "WEBMUX_RECOVERY_WAIT=1", "WEBMUX_RECOVERY_SEED=",
+		"WEBMUX_RECOVERY_WATCH_SHELL_EXIT=1",
 		"WEBMUX_COORDINATION_FILE=", "WEBMUX_COORDINATION_EXPECTED_SESSION=" + sessionID,
 		"WEBMUX_COORDINATION_CLI=" + helper, "WEBMUX_COORDINATION_CACHE_HOME=" + os.Getenv("WEBMUX_COORDINATION_CACHE_HOME"),
 	} {

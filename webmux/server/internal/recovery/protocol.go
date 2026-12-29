@@ -76,7 +76,7 @@ func (e Event) Validate() error {
 		return err
 	}
 	switch e.Kind {
-	case "shell", "command", "complete", "cli", "provider", "control", "coordination", "task":
+	case "shell", "command", "complete", "cli", "provider", "control", "coordination", "task", "shell-exit":
 	default:
 		return errors.New("unknown recovery event")
 	}

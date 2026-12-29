@@ -253,7 +253,8 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
 
     // Destroy only this test's provider. Reconnect must wait for a choice.
     execFileSync('tmux', ['kill-session', '-t', target]);
-    await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).state).toBe('disconnected');
+    await expect.poll(async () => (await request.get(`/api/sessions/${session.id}`)).json())
+      .toMatchObject({ state: 'disconnected', minimized: false });
     expect((await request.post(`/api/sessions/${session.id}/reconnect`, { data: {} })).ok()).toBe(true);
     await expect.poll(async () => (await recovery()).waiting).toBe(true);
     await expect.poll(async () => (await recovery()).history).toContain(marker);
@@ -266,9 +267,9 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
       await expect(tile).toHaveCount(0);
       await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).minimized).toBe(true);
     };
-    const reopenFromNavigator = async (expectHidden = true) => {
+    const reopenFromNavigator = async () => {
       await page.getByRole('button', { name: 'Go to session', exact: true }).click();
-      if (expectHidden) await expect(tile).toHaveCount(0);
+      await expect(tile).toHaveCount(0);
       await page.getByTestId(`session-option-${session.id}`).click();
       await expect(tile).toBeVisible();
     };
@@ -285,10 +286,6 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     const blocked = await request.delete(`/api/sessions/${session.id}?preserve_recovery=true`);
     expect(blocked.status()).toBe(409);
     expect((await blocked.json()).code).toBe('session-recovery-waiting');
-    // tmux reports a successful client exit when its provider disappears.
-    // Reopen the automatically closed window before testing an explicit Close.
-    await expectMinimized();
-    await reopenFromNavigator();
     await hideWindow(process.platform === 'linux');
 
     // A fresh view can hide the same waiting session without disturbing recovery.
@@ -342,7 +339,6 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
       await route.fulfill({ response });
     });
     await page.reload();
-    await reopenFromNavigator(false);
     await tile.getByRole('button', { name: 'Recover work', exact: true }).click();
     await expect(tile.getByText('Opening a shell in the terminal.')).toBeVisible();
     expect(replies).toEqual([409, 200]);

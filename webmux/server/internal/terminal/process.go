@@ -34,6 +34,9 @@ type Command struct {
 type Exit struct {
 	Code int
 	Err  error
+	// ClientOnly means the code describes an attaching client and cannot
+	// establish the shell's status.
+	ClientOnly bool
 }
 
 type nativeProcess interface {
@@ -53,6 +56,7 @@ type Process struct {
 	recovery         func(context.Context, recovery.RPCRequest) recovery.RPCResponse
 	browserLocal     bool
 	inputAfterOutput bool
+	exitIsClient     bool
 	native           nativeProcess
 	done             chan struct{}
 	exit             Exit
@@ -136,7 +140,13 @@ func (p *Process) Resize(cols, rows int) error {
 	}
 	return p.native.resize(cols, rows)
 }
-func (p *Process) Wait() Exit            { <-p.done; return p.exit }
+func (p *Process) Wait() Exit {
+	<-p.done
+	exit := p.exit
+	exit.ClientOnly = p.exitIsClient
+	return exit
+}
+
 func (p *Process) Done() <-chan struct{} { return p.done }
 func (p *Process) Close() error {
 	defer traceSlowOperation("close")()

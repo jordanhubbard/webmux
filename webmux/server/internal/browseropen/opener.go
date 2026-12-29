@@ -91,7 +91,7 @@ func ShellEnvironment() ([]string, error) {
 	for _, item := range os.Environ() {
 		key, _, _ := strings.Cut(item, "=")
 		switch strings.ToUpper(key) {
-		case "BROWSER", "GH_BROWSER", "PATH", "WEBMUX_BROWSER_ORIGINAL_PATH", "WEBMUX_RECOVERY_INSTANCE", "WEBMUX_RECOVERY_HELPER", "WEBMUX_RECOVERY_CACHE_HOME":
+		case "BROWSER", "GH_BROWSER", "PATH", "WEBMUX_BROWSER_ORIGINAL_PATH", "WEBMUX_RECOVERY_INSTANCE", "WEBMUX_RECOVERY_HELPER", "WEBMUX_RECOVERY_CACHE_HOME", "WEBMUX_RECOVERY_WATCH_SHELL_EXIT":
 			continue
 		}
 		env = append(env, item)

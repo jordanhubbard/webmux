@@ -116,6 +116,7 @@ func TestSuccessfulExitClosesWindow(t *testing.T) {
 		{"failure", terminal.Exit{Code: 7}, false},
 		{"signal", terminal.Exit{Code: -1}, false},
 		{"wait error", terminal.Exit{Code: 0, Err: errors.New("wait failed")}, false},
+		{"client exit without shell status", terminal.Exit{Code: 0, ClientOnly: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, store, launched := fixture(t)
@@ -156,15 +157,15 @@ func TestSuccessfulExitClosesWindow(t *testing.T) {
 					t.Fatalf("visibility was not persisted: %+v", value)
 				}
 			}
-			// A viewer that missed the exit notification gets the current visibility on join.
-			lateViewer, err := b.Join("owner", s.ID)
+			// A browser which missed the exit event learns the saved visibility on join.
+			rejoined, err := b.Join("owner", s.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer b.Leave("owner", s.ID, lateViewer.ID)
-			event(t, lateViewer, "viewer_join")
-			if status := event(t, lateViewer, "status"); status["state"] != "disconnected" || status["minimized"] != tc.closed {
-				t.Fatalf("late viewer status: %+v", status)
+			defer b.Leave("owner", s.ID, rejoined.ID)
+			event(t, rejoined, "viewer_join")
+			if status := event(t, rejoined, "status"); status["state"] != "disconnected" || status["minimized"] != tc.closed {
+				t.Fatalf("rejoin status: %+v", status)
 			}
 			for {
 				select {
