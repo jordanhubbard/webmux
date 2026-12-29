@@ -160,14 +160,14 @@ for (const { width, height, suffix } of [
       await input.focus();
       await page.keyboard.type('exit');
       await page.keyboard.press('Enter');
-      await expect(tile).toBeHidden();
+      await expect(tile.filter({ visible: true })).toHaveCount(0);
       const saved = await request.get('/api/sessions');
       expect(saved.ok()).toBe(true);
       expect((await saved.json()).find((value: { id: string }) => value.id === session.id))
         .toMatchObject({ state: 'disconnected', minimized: true });
       await page.reload();
       await expect(page.getByRole('button', { name: 'Go to session', exact: true })).toBeVisible();
-      await expect(tile).toBeHidden();
+      await expect(tile.filter({ visible: true })).toHaveCount(0);
       expect(errors).toEqual([]);
     } finally {
       expect((await request.delete(`/api/sessions/${session.id}`)).ok()).toBe(true);
