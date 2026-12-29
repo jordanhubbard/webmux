@@ -307,6 +307,15 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			closing.Begin(1008, "Terminal input is not granted or supported")
 			continue
 		}
+		if r.Context().Value(nativeBridgeRouteKey{}) == true && (kind != websocket.TextMessage || !nativeTerminalInputAllowed(payload)) {
+			closeSocket(connection, 1008, "Unsupported native terminal input")
+			return
+		}
+		if r.Context().Value(sessionClientRouteKey{}) == true && (kind != websocket.TextMessage ||
+			!nativeTerminalInputAllowed(payload) || !nativeGrant.Scopes.has("terminal.input")) {
+			closeSocket(connection, 1008, "Terminal input is not granted or supported")
+			return
+		}
 		var message struct {
 			Type      string `json:"type"`
 			RequestID string `json:"request_id"`
