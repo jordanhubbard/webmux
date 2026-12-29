@@ -64,7 +64,7 @@ async function observe(binary: string, repo: string, deadline = 2_000) {
 
 function percentiles(values: number[]) {
   if (!values.length) return null;
-  const sorted = values.toSorted((a, b) => a - b);
+  const sorted = [...values].sort((a, b) => a - b);
   const at = (q: number) => Number(sorted[Math.floor((sorted.length - 1) * q)].toFixed(2));
   return { p50: at(.5), p95: at(.95), max: at(1) };
 }

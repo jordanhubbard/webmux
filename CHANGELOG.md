@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.22] - 2026-12-29
+
+### Fixed
+- Install Linux source-built servers into a durable versioned runtime before registering systemd; migrate historical executable overrides while retaining their other settings (#1652).
+- Preserve managed Codex review recovery when its supervisor is lost or an earlier review was discarded (#1510, #1599).
+- Keep protected local terminals registered when an explicit Unix delete cannot verify their shutdown (#1563).
+- Refresh terminal search highlights after resize and reflow, and hide successfully exited shell windows while retaining recovery state (#1623, #1625, #1648).
+
+### Added
+- Integrate scoped MAC project observations and verified OpenCode task continuation with their existing opt-in policy and documented qualification boundaries (#674, #1225).
+- Retain exact-viewer browser relay support for its explicitly pinned native client, plus bounded Windows process and publication diagnostics (#1053, #913).
+
+### Changed
+- Reconcile all inventoried local and remote branch tips, retaining historical recovery archives and frozen diagnostic definitions without replacing current release gates (#1654).
+- Update locked Go and frontend dependencies, including the ANSI parser, MCP SDK, cryptography library, Vite and browser test tools.
+
+
 ## [1.9.21] - 2026-12-19
 
 ### Fixed
