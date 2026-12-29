@@ -32,7 +32,7 @@ func TestWindowsOwnedGitPreservesOutputAndExitStatus(t *testing.T) {
 		t.Fatalf("owned Git timing was lost: %+v", timing)
 	}
 	if job := timing.WindowsJob; job == nil || job.TotalProcesses < 2 || job.ActiveProcesses > job.TotalProcesses ||
-		job.CPU < timing.WindowsProcess.CPU {
+		job.CPU < timing.WindowsProcess.CPU || job.ReadOperations == 0 || (job.ActiveProcesses == 0 && job.Processes != nil) {
 		t.Fatalf("owned Git job did not account for descendants: %+v", job)
 	}
 	launch := timing.WindowsLaunch
@@ -84,6 +84,7 @@ func TestWindowsOwnedGitCancellationStopsDescendants(t *testing.T) {
 	if job := timing.WindowsJob; job == nil || job.TotalProcesses < 2 || job.ActiveProcesses == 0 {
 		t.Fatalf("owned Git job did not account for live descendants at cancellation: %+v", job)
 	}
+	requireLiveGitJobProcesses(t, timing.WindowsJob)
 	if timing.WindowsWait == nil || timing.WindowsWait.JobAccounting < 0 || timing.WindowsWait.JobHandleClose < 0 ||
 		timing.WindowsWait.DeadlineToJobClose != nil {
 		t.Fatalf("manual cancellation did not retain job-close timing: %+v", timing.WindowsWait)
@@ -128,5 +129,30 @@ func TestWindowsOwnedGitFinishesJobBeforeJoin(t *testing.T) {
 	}
 	if !errors.Is(markerErr, os.ErrNotExist) {
 		t.Fatalf("descendant survived until the caller joined Git: %v", markerErr)
+	}
+}
+
+// The cancellation snapshot must separate the launcher from its live children.
+func requireLiveGitJobProcesses(t *testing.T, job *WindowsJobAccounting) {
+	t.Helper()
+	if job.ReadOperations == 0 || len(job.Processes) == 0 || len(job.Processes) > MaxWindowsJobProcesses {
+		t.Fatalf("owned Git job did not snapshot live members at cancellation: %+v", job)
+	}
+	roots, children := 0, 0
+	for _, process := range job.Processes {
+		switch {
+		case process.Root:
+			if process.CreatedAfterRoot != 0 {
+				t.Fatalf("root creation was not the reference point: %+v", process)
+			}
+			roots++
+		case process.CreatedAfterRoot < 0 || process.CPU < 0:
+			t.Fatalf("invalid live job member timing: %+v", process)
+		default:
+			children++
+		}
+	}
+	if roots > 1 || children == 0 {
+		t.Fatalf("live job members were not attributed to the Git root: %+v", job.Processes)
 	}
 }

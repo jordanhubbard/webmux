@@ -195,6 +195,11 @@ func pinCodexProcess(pid int) (*codexProcessPin, error) {
 func newCodexProcessObserver(pid int) (func(string) (string, string), io.Closer) {
 	p, err := pinCodexProcess(pid)
 	if err != nil {
+		if os.Getenv(codexObservationDiagnostics) == "1" {
+			var win32 syscall.Errno
+			errors.As(err, &win32)
+			fmt.Fprintf(os.Stderr, "Codex journal observation unavailable: refusal=pin-root win32=%d\n", uint32(win32))
+		}
 		return func(string) (string, string) { return "", "" }, nil
 	}
 	return func(cwd string) (string, string) { return codexSessionFromFiles(p.files(), cwd) }, p
@@ -237,8 +242,8 @@ func (p *codexProcessPin) filesCommand(ctx context.Context, executable string, a
 	// access are needed by this worker. CommandContext kills only this worker.
 	if err := cmd.Run(); err != nil {
 		if progress != nil {
-			fmt.Fprintf(os.Stderr, "Codex journal observation failed: phase=%s deadline=%t elapsed_ms=%d\n",
-				codexObservationPhaseNames[progress.last], errors.Is(ctx.Err(), context.DeadlineExceeded), time.Since(started).Milliseconds())
+			fmt.Fprintf(os.Stderr, "Codex journal observation failed: %s deadline=%t elapsed_ms=%d\n",
+				progress.summary(), errors.Is(ctx.Err(), context.DeadlineExceeded), time.Since(started).Milliseconds())
 		}
 		return nil
 	}
@@ -262,28 +267,37 @@ func RunCodexFilesHelper() error {
 		trace = os.Stderr
 	}
 	traceCodexObservation(trace, codexWorkerRequest)
+	data, err := codexFilesHelperResult(os.Stdin, trace)
+	if err != nil {
+		traceCodexRefusal(trace, err)
+		return err
+	}
+	traceCodexObservation(trace, codexWorkerPublish)
+	_, err = os.Stdout.Write(data)
+	return err
+}
+
+func codexFilesHelperResult(input io.Reader, trace io.Writer) ([]byte, error) {
 	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
-		return errCodexObservation
+		return nil, codexObservationFailure("request", nil)
 	}
 	var request codexProcessIdentity
-	decoder := json.NewDecoder(io.LimitReader(os.Stdin, 1025))
+	decoder := json.NewDecoder(io.LimitReader(input, 1025))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF || request.PID == 0 || request.Created == 0 {
-		return errCodexObservation
+		return nil, codexObservationFailure("request", nil)
 	}
 	files, err := scanCodexFiles(request, func(identity codexProcessIdentity) ([]string, error) {
 		return windowsCodexFiles(identity, trace)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	data, err := json.Marshal(codexFileResult{1, request, files})
 	if err != nil || len(data) > 64<<10 {
-		return errCodexObservation
+		return nil, codexObservationFailure("result", nil)
 	}
-	traceCodexObservation(trace, codexWorkerPublish)
-	_, err = os.Stdout.Write(data)
-	return err
+	return data, nil
 }
 
 func scanCodexFiles(root codexProcessIdentity, scan func(codexProcessIdentity) ([]string, error)) ([]string, error) {
@@ -455,7 +469,7 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 	traceCodexObservation(trace, codexWorkerProcessSnapshot)
 	children, err := codexProcessChildren()
 	if err != nil {
-		return nil, err
+		return nil, codexObservationFailure("process-snapshot", err)
 	}
 	// Parent handles stay pinned until the entire scan finishes. Check creation
 	// order as well, since Toolhelp's parent PID can refer to an exited process.
@@ -476,11 +490,11 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 	for i := 0; i < len(pending); i++ {
 		traceCodexObservation(trace, codexWorkerProcessIdentity)
 		if len(pending) > codexProcessLimit {
-			return nil, errCodexObservation
+			return nil, codexObservationFailure("process-limit", nil)
 		}
 		selected := pending[i]
 		if seen[selected.pid] {
-			return nil, errCodexObservation
+			return nil, codexObservationFailure("process-cycle", nil)
 		}
 		seen[selected.pid] = true
 		scope := "descendant"
@@ -539,7 +553,7 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 		if probeOwner != user {
 			windows.CloseHandle(probe)
 			if i == 0 {
-				return nil, errCodexObservation
+				return nil, codexObservationFailure("root-query-foreign-owner", nil)
 			}
 			continue
 		}
@@ -551,7 +565,7 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 		handles = append(handles, h)
 		created, err := processCreated(h)
 		if err != nil || !processAlive(h) || created != probeCreated || created < selected.parentCreated || (i == 0 && created != root.Created) {
-			return nil, errCodexObservation
+			return nil, codexObservationFailure(scope+"-process-identity", err)
 		}
 		// Toolhelp is a snapshot: a descendant PID could have been reused
 		// before OpenProcess. Verify its current parent against the pinned,
@@ -560,7 +574,7 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 		var size uint32
 		err = windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation, unsafe.Pointer(&basic), uint32(unsafe.Sizeof(basic)), &size)
 		if err != nil || size != uint32(unsafe.Sizeof(basic)) || basic.UniqueProcessId != uintptr(selected.pid) || (i != 0 && basic.InheritedFromUniqueProcessId != uintptr(selected.parentPID)) {
-			return nil, errCodexObservation
+			return nil, codexObservationFailure(scope+"-process-parent", err)
 		}
 		owner, err := windowsProcessUser(h)
 		if err != nil {
@@ -568,7 +582,7 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 		}
 		if owner != user {
 			if i == 0 {
-				return nil, errCodexObservation
+				return nil, codexObservationFailure("root-process-foreign-owner", nil)
 			}
 			// Sandboxed tool accounts do not own the signed-in CLI's journal. Never
 			// duplicate their handles or infer a conversation from those accounts.
@@ -593,14 +607,14 @@ func windowsCodexFiles(root codexProcessIdentity, trace io.Writer) ([]string, er
 			if path != "" && codexPathWithin(path, sessions) {
 				files[path] = true
 				if len(files) > codexPathLimit {
-					return nil, errCodexObservation
+					return nil, codexObservationFailure("path-limit", nil)
 				}
 			}
 		}
 	}
 	for _, h := range handles {
 		if !processAlive(h) {
-			return nil, errCodexObservation
+			return nil, codexObservationFailure("scan-exited", nil)
 		}
 	}
 	result := make([]string, 0, len(files))

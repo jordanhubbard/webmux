@@ -94,7 +94,8 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 				if row["request"] != float64(42) || row["msg"] != "coordination repository witness" {
 					t.Fatal(row)
 				}
-				if row["phase"] != inherited[count].Phase || row["outcome"] != inherited[count].Outcome {
+				event := inherited[count]
+				if row["phase"] != event.Phase || row["outcome"] != event.Outcome {
 					t.Fatal("diagnostics changed original witness outcome")
 				}
 				if row["has_deadline"] != true || row["remaining_ns"].(float64) > float64((2*time.Second).Nanoseconds()) {
@@ -123,13 +124,30 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 						}
 					case "windows_job":
 						fields, ok := row[name].(map[string]any)
-						if !ok || job == nil || len(fields) != 3 {
+						want := 5
+						if len(job.Processes) != 0 {
+							want++
+						}
+						if !ok || job == nil || len(fields) != want {
 							t.Fatal("invalid Windows job accounting")
 						}
 						if fields["cpu_ns"] != float64(job.CPU.Nanoseconds()) ||
 							fields["total_processes"] != float64(job.TotalProcesses) ||
-							fields["active_processes"] != float64(job.ActiveProcesses) {
+							fields["active_processes"] != float64(job.ActiveProcesses) ||
+							fields["read_operations"] != float64(job.ReadOperations) ||
+							fields["read_bytes"] != float64(job.ReadBytes) {
 							t.Fatal("Windows job accounting changed")
+						}
+						if processes, _ := fields["processes"].([]any); len(processes) != len(job.Processes) {
+							t.Fatal("Windows job member snapshot changed")
+						}
+					case "windows_launch":
+						fields, ok := row[name].(map[string]any)
+						launch := inherited[count].WindowsLaunch
+						if !ok || launch == nil || fields["streams_ns"] != float64(launch.Streams.Nanoseconds()) ||
+							fields["before_create_ns"] != float64(launch.BeforeCreate.Nanoseconds()) ||
+							(launch.CreateProcess != nil && fields["create_process_ns"] != float64(launch.CreateProcess.Nanoseconds())) {
+							t.Fatal("invalid Windows launch timing")
 						}
 					case "windows_wait":
 						fields, ok := row[name].(map[string]any)
@@ -156,9 +174,34 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 								t.Fatal("Windows wait duration changed", name)
 							}
 						}
+					case "process_cpu_user_ns":
+						if event.ProcessCPU == nil || row[name] != float64(event.ProcessCPU.User.Nanoseconds()) {
+							t.Fatal("unexpected process CPU user timing", row[name])
+						}
+					case "process_cpu_system_ns":
+						if event.ProcessCPU == nil || row[name] != float64(event.ProcessCPU.System.Nanoseconds()) {
+							t.Fatal("unexpected process CPU system timing", row[name])
+						}
+					case "wait_after_process_exit_ns":
+						if event.WaitAfterProcessExit == nil || row[name] != float64(event.WaitAfterProcessExit.Nanoseconds()) {
+							t.Fatal("unexpected wait after process exit", row[name])
+						}
+					case "start_before_process_creation_ns":
+						if event.StartBeforeCreation == nil || row[name] != float64(event.StartBeforeCreation.Nanoseconds()) {
+							t.Fatal("unexpected timing before process creation", row[name])
+						}
 					default:
 						t.Fatal("unreviewed diagnostic field", name)
 					}
+				}
+				if event.ProcessCPU != nil && (row["process_cpu_user_ns"] == nil || row["process_cpu_system_ns"] == nil) {
+					t.Fatal("missing process CPU timing")
+				}
+				if event.WaitAfterProcessExit != nil && row["wait_after_process_exit_ns"] == nil {
+					t.Fatal("missing wait after process exit")
+				}
+				if event.StartBeforeCreation != nil && row["start_before_process_creation_ns"] == nil {
+					t.Fatal("missing timing before process creation")
 				}
 				count++
 			}
@@ -176,5 +219,62 @@ func TestCoordinationInspectionDiagnosticsPreserveIdentityCancellationAndPrivacy
 	flush()
 	if traced != ctx {
 		t.Fatal("info-level operation acquired a debug observer")
+	}
+}
+
+// A deadline snapshot must keep launch, read and live-member evidence apart.
+// Without it, three active processes cannot distinguish a stalled child launch
+// from a child that is still reading the repository.
+func TestCoordinationWitnessFieldsAttributeStalledWindowsJob(t *testing.T) {
+	create := 312 * time.Millisecond
+	observed := 1950 * time.Millisecond
+	event := gitobserve.Event{Phase: "repository.config", Outcome: "deadline", ExitCode: 1, HasDeadline: true,
+		Remaining: 2 * time.Second, Wait: 2 * time.Second,
+		WindowsLaunch: &gitobserve.WindowsLaunchTiming{Streams: time.Millisecond, BeforeCreate: 2 * time.Millisecond, CreateProcess: &create},
+		WindowsJob: &gitobserve.WindowsJobAccounting{CPU: 40 * time.Millisecond, TotalProcesses: 3, ActiveProcesses: 3,
+			ReadOperations: 17, ReadBytes: 4096, Processes: []gitobserve.WindowsJobProcess{
+				{Root: true, CPU: 15 * time.Millisecond, ReadOperations: 9, ReadBytes: 2048},
+				{CreatedAfterRoot: 1800 * time.Millisecond, CPU: 0},
+			}},
+		WindowsWait: &gitobserve.WindowsWaitTiming{ExitObservedAfter: &observed},
+	}
+	var data bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&data, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	logger.Debug("coordination repository witness", coordinationWitnessFields(7, event)...)
+	var row struct {
+		Request int64  `json:"request"`
+		Outcome string `json:"outcome"`
+		Launch  struct {
+			CreateProcess int64 `json:"create_process_ns"`
+		} `json:"windows_launch"`
+		Job struct {
+			Active         uint32                         `json:"active_processes"`
+			ReadOperations uint64                         `json:"read_operations"`
+			ReadBytes      uint64                         `json:"read_bytes"`
+			Processes      []gitobserve.WindowsJobProcess `json:"processes"`
+		} `json:"windows_job"`
+		Wait struct {
+			ExitObservedAfter int64 `json:"exit_observed_after_ns"`
+		} `json:"windows_wait"`
+	}
+	if err := json.Unmarshal(data.Bytes(), &row); err != nil {
+		t.Fatal(err)
+	}
+	if row.Request != 7 || row.Outcome != "deadline" || row.Launch.CreateProcess != create.Nanoseconds() ||
+		row.Wait.ExitObservedAfter != observed.Nanoseconds() {
+		t.Fatalf("witness timing lost: %s", data.String())
+	}
+	if row.Job.Active != 3 || row.Job.ReadOperations != 17 || row.Job.ReadBytes != 4096 ||
+		len(row.Job.Processes) != 2 || !row.Job.Processes[0].Root ||
+		row.Job.Processes[1].CreatedAfterRoot != 1800*time.Millisecond || row.Job.Processes[1].ReadOperations != 0 {
+		t.Fatalf("live job members were not attributed: %s", data.String())
+	}
+
+	data.Reset()
+	logger.Debug("coordination repository witness", coordinationWitnessFields(7, gitobserve.Event{Phase: "repository.roots", Outcome: "ok"})...)
+	for _, absent := range []string{"windows_launch", "windows_job", "windows_process", "windows_wait"} {
+		if strings.Contains(data.String(), absent) {
+			t.Fatalf("non-Windows witness acquired %s: %s", absent, data.String())
+		}
 	}
 }

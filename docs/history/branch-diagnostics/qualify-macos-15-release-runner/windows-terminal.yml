@@ -1,0 +1,19 @@
+name: Hosted macOS release runner availability
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runner:
+    name: macOS 15 ARM64 runner
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - name: Verify the native runner and SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version

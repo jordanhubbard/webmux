@@ -83,6 +83,28 @@ and set `WEBMUX_ROOT` to the libexec directory. On Linux, point it at
 `$(brew --prefix)/opt/webmux/bin/webmux`. Preserve any existing `WEBMUX_HOME`
 override when migrating.
 
+## Installing directly from source
+
+`make install-all` builds and installs both executables. `make install-server`
+installs only the server service; `make install` installs only the client.
+On Linux the server is copied into
+`~/.local/lib/webmux/releases/source-<sha256>/bin/webmux` before systemd is
+changed. Override `SERVER_INSTALL_ROOT` to select another absolute installation
+root. The executable embeds the UI and defaults, so the build checkout can be
+removed after installation. The installed service does not require Node.js.
+
+The installer writes `~webmux-install.conf` under the service's drop-in directory
+to select the installed executable, runtime root and working directory after
+historical release overrides. The launch command sets `WEBMUX_ROOT` for the
+server even if a legacy `EnvironmentFile` supplies a different value. Existing
+drop-ins, environment files, and unrelated settings are preserved. The installer
+checks the launch command before stopping the service and verifies the actual
+executable, working directory, and runtime root after startup.
+`WEBMUX_SERVICE_PATH` optionally supplies the installed service's PATH.
+Uninstall removes the unit and this managed drop-in, preserving application
+state, historical overrides and versioned executables for recovery.
+On macOS the existing signed `~/Applications/WebMux.app` installation is used.
+
 ## Migrating from a source checkout
 
 From a current source checkout, run `make uninstall-server` if you installed its

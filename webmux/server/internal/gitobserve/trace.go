@@ -11,9 +11,11 @@ import (
 
 // Event deliberately contains no argv, paths, environment, output or error text.
 // Prepare includes executable lookup and command setup. Start includes OS
-// process creation; Wait includes Git work and scheduling.
-// These timings alone cannot distinguish CPU scheduling from Git execution.
+// process creation; Wait includes Git work, scheduling, and command I/O cleanup.
 type Event struct {
+	StartBeforeCreation  *time.Duration        `json:"start_before_process_creation_ns,omitempty"`
+	ProcessCPU           *ProcessCPU           `json:"process_cpu,omitempty"`
+	WaitAfterProcessExit *time.Duration        `json:"wait_after_process_exit_ns,omitempty"`
 	ExecutableResolution string                `json:"executable_resolution,omitempty"`
 	Prepare              time.Duration         `json:"prepare_ns"`
 	Phase                string                `json:"phase"`
@@ -62,10 +64,37 @@ type WindowsWaitTiming struct {
 }
 
 // WindowsJobAccounting measures Git and all of its descendants at job close.
+// Read counters include every process that ever belonged to the job, so a
+// deadline with no reads separates a stalled launch from slow repository access.
+// Processes lists at most MaxWindowsJobProcesses members that were still
+// present when the job closed; it is empty after an ordinary exit.
 type WindowsJobAccounting struct {
-	CPU             time.Duration `json:"cpu_ns"`
-	TotalProcesses  uint32        `json:"total_processes"`
-	ActiveProcesses uint32        `json:"active_processes"`
+	CPU             time.Duration       `json:"cpu_ns"`
+	TotalProcesses  uint32              `json:"total_processes"`
+	ActiveProcesses uint32              `json:"active_processes"`
+	ReadOperations  uint64              `json:"read_operations"`
+	ReadBytes       uint64              `json:"read_bytes"`
+	Processes       []WindowsJobProcess `json:"processes,omitempty"`
+}
+
+// MaxWindowsJobProcesses bounds the per-process snapshot taken at job close.
+const MaxWindowsJobProcesses = 8
+
+// WindowsJobProcess describes one live job member without its image, command
+// line or identity. CreatedAfterRoot is relative to the Git process WebMux
+// created, so a late child shows how long the launcher took to start it.
+type WindowsJobProcess struct {
+	Root             bool          `json:"root"`
+	CreatedAfterRoot time.Duration `json:"created_after_root_ns"`
+	CPU              time.Duration `json:"cpu_ns"`
+	ReadOperations   uint64        `json:"read_operations"`
+	ReadBytes        uint64        `json:"read_bytes"`
+}
+
+// ProcessCPU reports operating-system accounting for the reaped command.
+type ProcessCPU struct {
+	User   time.Duration `json:"user_ns"`
+	System time.Duration `json:"system_ns"`
 }
 
 type traceKey struct{}
@@ -125,14 +154,19 @@ func Start(ctx context.Context, phase string, preparedAt time.Time, command *exe
 	}
 	started := time.Now()
 	wait, err := startCommand(ctx, command, ownedGit, &event)
-	event.Start = time.Since(started)
-	waiting := time.Now()
+	startReturned := time.Now()
+	event.Start = startReturned.Sub(started)
+	waiting := startReturned
 	return func() error {
 		if err == nil {
 			err = wait()
 			finished := time.Now()
 			event.Wait = finished.Sub(waiting)
 			event.WindowsProcess = windowsProcessTiming(command.ProcessState, finished)
+			if state := command.ProcessState; state != nil {
+				event.ProcessCPU = &ProcessCPU{User: state.UserTime(), System: state.SystemTime()}
+				event.StartBeforeCreation, event.WaitAfterProcessExit = observedProcessTimings(state, started, startReturned, finished)
+			}
 		}
 		if command.ProcessState != nil {
 			event.ExitCode = command.ProcessState.ExitCode()

@@ -18,6 +18,10 @@ on:
         type: choice
         options: ['runner-path', 'native-payload']
         default: 'runner-path'
+      launcher_comparison:
+        description: 'Compare the installed Git wrapper and executable before the original suite'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -80,7 +84,7 @@ jobs:
             os = Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, FreePhysicalMemory, TotalVisibleMemorySize
             disk = Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Select-Object DeviceID, Size, FreeSpace
           } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$receipts/worker.json"
-          Get-FileHash webmux/server/internal/coordination/repository.go, webmux/server/internal/coordination/repository_test.go, webmux/server/internal/maccoord/source.go, webmux/server/internal/maccoord/source_test.go, webmux/server/internal/gitobserve/trace.go -Algorithm SHA256 |
+          Get-FileHash webmux/server/internal/coordination/repository.go, webmux/server/internal/coordination/repository_test.go, webmux/server/internal/maccoord/source.go, webmux/server/internal/maccoord/source_test.go, webmux/server/internal/gitobserve/trace.go, webmux/server/internal/gitobserve/process_exit_windows.go -Algorithm SHA256 |
             Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$receipts/source-files.json"
       - name: Select installed native Git payload for the launcher control
         if: inputs.git_launcher == 'native-payload'
@@ -110,6 +114,13 @@ jobs:
             throw 'PATH does not select the witnessed payload.'
           }
           $bin >> $env:GITHUB_PATH
+      - name: Compare the installed Git launcher and executable
+        if: inputs.launcher_comparison
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          node ./scripts/qualify-windows-git-launcher.mts | Tee-Object -FilePath "$env:SOURCE_RECEIPTS/launcher-comparison.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed Git launcher comparison failed.' }
       - name: Observe original tests under full native package concurrency
         shell: pwsh
         working-directory: webmux/server
@@ -186,6 +197,8 @@ jobs:
           }
           $reused = @($timings | Where-Object { $_.timing.executable_resolution -eq 'reused' })
           if ($reused.Count -eq 0) { throw 'Missing executable reuse evidence; original trace retained.' }
+          $processReceipts = @($timings | Where-Object { $null -ne $_.timing.process_cpu -and $null -ne $_.timing.start_before_process_creation_ns -and $null -ne $_.timing.wait_after_process_exit_ns })
+          if ($processReceipts.Count -eq 0) { throw 'Missing Windows process accounting, creation and exit evidence; original trace retained.' }
           if ($testExit -ne 0) { throw 'Native test failure retained; no automatic retry.' }
           if ($timings.Count -eq 0 -or $passes.Values.Where({ $_ -ne $sampleCount }).Count -ne 0) {
             throw 'Missing original test samples or phase evidence.'

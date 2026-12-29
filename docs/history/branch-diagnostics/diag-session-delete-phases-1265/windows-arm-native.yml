@@ -1,0 +1,96 @@
+name: Windows ARM64 native qualification
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  native-arm64:
+    name: Windows ARM64 session deletion phases
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - name: Verify native OS and worker headroom
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'webmux-arm64-native'
+          New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null
+          "WEBMUX_ARM_RECEIPTS=$root" >> $env:GITHUB_ENV
+          $os = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          $memory = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+          $drives = @('C', ([IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE).TrimEnd('\').TrimEnd(':'))) | Select-Object -Unique
+          $space = @($drives | ForEach-Object { Get-PSDrive -Name $_ -ErrorAction Stop | Select-Object Name, Used, Free })
+          @{ osArchitecture = $os; freeMemoryKiB = $memory.FreePhysicalMemory; totalMemoryKiB = $memory.TotalVisibleMemorySize; drives = $space } |
+            ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $root 'worker-health.json')
+          if ($os -ne 'Arm64') { throw 'A native Windows ARM64 OS is required' }
+          foreach ($drive in $space) { if ($drive.Free -lt 2GB) { throw 'Insufficient worker disk headroom' } }
+          if ($memory.FreePhysicalMemory -lt ($memory.TotalVisibleMemorySize * 0.05)) { throw 'Insufficient worker memory headroom' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: webmux/server/go.mod
+          architecture: arm64
+          cache-dependency-path: webmux/server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          architecture: arm64
+          cache: npm
+          cache-dependency-path: webmux/package-lock.json
+      - name: Check architecture refusal controls and native tool images
+        shell: pwsh
+        run: |
+          node --test scripts/windows-native-architecture.test.mts
+          if ($LASTEXITCODE -ne 0) { throw 'Architecture refusal controls failed' }
+          node scripts/windows-native-architecture.mts --output "$env:WEBMUX_ARM_RECEIPTS/tool-architecture.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Native ARM64 tool admission failed' }
+          git rev-parse HEAD | Set-Content -Encoding utf8 "$env:WEBMUX_ARM_RECEIPTS/source-head.txt"
+      - name: Compare full server package schedules
+        env:
+          WEBMUX_SOURCE_TIMINGS: '1'
+        shell: pwsh
+        working-directory: webmux/server
+        run: |
+          $packages = @(go list ./...)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not enumerate server packages' }
+          $recovery = 'github.com/jordanhubbard/webmux/server/internal/recovery'
+          $httpapi = 'github.com/jordanhubbard/webmux/server/internal/httpapi'
+          $batch = @($packages | Where-Object { $_ -cne $recovery })
+          $remainder = @($batch | Where-Object { $_ -cne $httpapi })
+          if ($batch.Count -ne ($packages.Count - 1) -or $remainder.Count -ne ($packages.Count - 2) -or $remainder.Count -eq 0) {
+            throw 'Expected each separated package exactly once'
+          }
+          $packages | Set-Content -Encoding utf8 (Join-Path $env:WEBMUX_ARM_RECEIPTS 'packages.txt')
+          function Invoke-SchedulePart {
+            param([string] $Name, [string[]] $Targets)
+            $receipt = Join-Path $env:WEBMUX_ARM_RECEIPTS "$Name.jsonl"
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            go test -count=1 -json @Targets -timeout=8m | Tee-Object -FilePath $receipt | Out-Host
+            $result = $LASTEXITCODE
+            $timer.Stop()
+            return @{ phase = $Name; exitCode = $result; milliseconds = $timer.ElapsedMilliseconds }
+          }
+          $schedules = @('batch', 'isolated')
+          $results = foreach ($schedule in $schedules) {
+            if ($schedule -eq 'batch') {
+              Invoke-SchedulePart -Name 'batch-server' -Targets $batch
+            } else {
+              Invoke-SchedulePart -Name 'isolated-httpapi' -Targets @($httpapi)
+              Invoke-SchedulePart -Name 'isolated-remainder' -Targets $remainder
+            }
+            Invoke-SchedulePart -Name "$schedule-recovery" -Targets @($recovery)
+          }
+          @($results) | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 (Join-Path $env:WEBMUX_ARM_RECEIPTS 'schedule-results.json')
+          if (@($results | Where-Object { $_.exitCode -ne 0 }).Count -ne 0) {
+            throw 'A server package failed during the schedule comparison. Both schedules are retained.'
+          }
+      - name: Retain both schedule outcomes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-arm64-session-deletion-phases
+          path: ${{ env.WEBMUX_ARM_RECEIPTS }}
+          if-no-files-found: error

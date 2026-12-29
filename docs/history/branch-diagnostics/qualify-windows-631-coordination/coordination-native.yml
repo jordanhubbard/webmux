@@ -1,0 +1,58 @@
+name: Windows coordination policy comparison
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  coordination:
+    name: Windows policy transition (${{ matrix.source.name }})
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        source:
+          - { name: main, sha: 3af8a382e418c43e00c8aafdd1e1c86ab423521f }
+          - { name: pr-1141, sha: 154b796961c1ab5ef30e084c946d887847b5ed0a }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.source.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: webmux/server/go.mod
+          cache-dependency-path: webmux/server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.22.3'
+          architecture: x64
+      - name: Run the original full native race suite
+        shell: pwsh
+        working-directory: webmux/server
+        env:
+          EXPECTED_SOURCE: ${{ matrix.source.sha }}
+          WEBMUX_SOURCE_TIMINGS: '1'
+        run: |
+          $source = (git rev-parse HEAD).Trim()
+          $platform = go env -json GOOS GOARCH GOHOSTOS GOHOSTARCH GOVERSION | ConvertFrom-Json
+          $node = node --version
+          if ($source -ne $env:EXPECTED_SOURCE -or $platform.GOHOSTOS -ne 'windows' -or
+              $platform.GOOS -ne 'windows' -or $platform.GOARCH -ne 'amd64' -or $platform.GOHOSTARCH -ne 'amd64' -or $node -ne 'v24.22.3') {
+            throw 'The comparison requires the pinned source, native Windows AMD64, and the original Node version.'
+          }
+          $receipt = Join-Path $env:RUNNER_TEMP 'coordination-policy'
+          New-Item -ItemType Directory -Path $receipt -ErrorAction Stop | Out-Null
+          @{ source = $source; platform = $platform; node = $node } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $receipt 'source.json')
+          $log = Join-Path $receipt 'test.jsonl'
+          $test = 'TestCoordinationLateSnapshotCannotSurviveGlobalDisable'
+          go test -race -json -count=1 -timeout=15m ./... | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          $events = @(Get-Content $log | ConvertFrom-Json)
+          $observed = @($events | Where-Object { $_.Action -in @('pass', 'fail') -and $_.Test -eq ($test + '/maintenance') })
+          if ($observed.Count -ne 1 -or $code -ne 0) { throw 'The native comparison failed; inspect the retained results.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: windows-coordination-policy-${{ matrix.source.name }}
+          path: ${{ runner.temp }}/coordination-policy

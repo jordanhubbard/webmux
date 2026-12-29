@@ -216,6 +216,11 @@ func (s *Service) exchange(node string, scope SenderScope, inputs []MemberInput,
 		if err != nil {
 			return err
 		}
+		if found {
+			if err := s.admit(scope.ReceiverOwner, target.Project, "message"); err != nil {
+				return err
+			}
+		}
 		active := found && target.Ref == w.To && target.Present && target.Active && target.Revoked == nil
 		if active && target.Transport == ManagedCodexTransport {
 			active = managedMemberAuthorized(tx, target)
@@ -361,6 +366,11 @@ func (s *Service) BeginRemoteAttempt(node, id string, inputs []MemberInput) (boo
 		}
 		if exists && actor.Transport == ManagedCodexTransport {
 			exists = managedMemberAuthorized(tx, actor)
+		}
+		if exists {
+			if err := s.admit(actor.Ref.Owner, actor.Project, "message"); err != nil {
+				return err
+			}
 		}
 		// A live sender with a temporarily unverified repository cannot send.
 		// An overlap waits within its claim; other messages have a fixed window.

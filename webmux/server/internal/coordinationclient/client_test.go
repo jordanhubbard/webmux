@@ -114,6 +114,28 @@ func TestLocalClientScopesCapabilityAndRefusesRedirects(t *testing.T) {
 		t.Fatal("capability sent to a nonlocal endpoint")
 	}
 }
+
+func TestOnlyExplicitExternalAuthorityRefusalUsesMACGuidance(t *testing.T) {
+	t.Setenv("WEBMUX_COORDINATION_EXPECTED_SESSION", "")
+	t.Setenv("WEBMUX_RECOVERY_SESSION", "")
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		if r.URL.Path == "/view" {
+			_, _ = io.WriteString(w, `{"code":"external_authority"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"error":"assignment conflict"}`)
+	}))
+	defer endpoint.Close()
+	access := Access{Contract: coordination.Contract, Endpoint: endpoint.URL, Capability: "wmc1.fixture.capability"}
+	if err := Request(context.Background(), access, http.MethodGet, "/view", nil, io.Discard); err == nil || !strings.Contains(err.Error(), "webmux_mac_project_view") {
+		t.Fatal("external authority refusal lost MAC guidance", err)
+	}
+	if err := Request(context.Background(), access, http.MethodPost, "/work/request", strings.NewReader("{}"), io.Discard); err == nil || strings.Contains(err.Error(), "MAC") {
+		t.Fatal("ordinary conflict misidentified as MAC authority", err)
+	}
+}
+
 func TestLegacySessionLocatorAndPrivateGuide(t *testing.T) {
 	t.Setenv("WEBMUX_COORDINATION_CACHE_HOME", t.TempDir())
 	t.Setenv("WEBMUX_COORDINATION_FILE", "")

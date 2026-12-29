@@ -84,6 +84,11 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if request.Task != nil && (request.Context != "" || !request.Task.AllowsAutomaticNativeOnHost(&a, &Event{Mode: "waiting", ExecutionBoot: request.WaitingBoot})) {
 		return nil, errors.New("invalid native task continuation")
 	}
+	if request.Task != nil && a.CLI == "opencode" {
+		if err := verifyOpenCodeAutomaticStartup(ctx, a); err != nil {
+			return nil, err
+		}
+	}
 	args, err := ResumeArgv(a.CLI, a.NativeSessionID)
 	if request.Picker {
 		args, err = []string{"codex", "resume"}, nil
@@ -107,7 +112,16 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if err != nil {
 		return nil, err
 	}
-	version, err := cliTextContext(ctx, a.Cwd, binary, false, "--version")
+	var executable *os.File
+	var closeExecutable func()
+	if request.Task != nil && a.CLI == "opencode" {
+		executable, closeExecutable, err = prepareOpenCodeExecutable(ctx, a.Configuration.Executable)
+		if err != nil {
+			return nil, err
+		}
+		defer closeExecutable()
+	}
+	version, err := cliTextWithExecutable(ctx, a.Cwd, binary, executable, false, "--version")
 	if err != nil || version == "" {
 		return nil, errors.New("cannot verify the installed coding CLI version")
 	}
@@ -120,7 +134,7 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 	if a.CLI == "opencode" {
 		selector = "--session"
 	}
-	help, err := cliTextContext(ctx, a.Cwd, binary, true, helpArgs...)
+	help, err := cliTextWithExecutable(ctx, a.Cwd, binary, executable, true, helpArgs...)
 	if err != nil || !strings.Contains(help, selector) {
 		return nil, errors.New("the installed coding CLI does not support the required native resume selector")
 	}
@@ -181,14 +195,16 @@ func prepareNativeResumeContext(ctx context.Context, request NativeResume) ([]st
 			if version != openCodeV2Version || !openCodeObserverEligible(version, args[1:]) {
 				return nil, errors.New("this OpenCode V2 version or invocation is unavailable for exact recovery")
 			}
-			if err := validateOpenCodeV2State(ctx, a); err != nil {
-				return nil, err
+			if request.Task == nil {
+				if err := validateOpenCodeV2State(ctx, a); err != nil {
+					return nil, err
+				}
 			}
 		} else if _, err := openCodeSessionContext(ctx, binary, a.Cwd, a.NativeSessionID); err != nil {
 			return nil, err
 		}
 	}
-	if request.Task != nil && request.Task.Scope != "goal" {
+	if request.Task != nil && request.Task.Scope != "goal" && a.CLI != "opencode" {
 		// This is a new provider-native continuation turn in the exact conversation,
 		// not a transcript replay or terminal injection. Goal runtimes own their own
 		// continuation; avoid submitting an extra turn to an already active goal.
@@ -227,11 +243,21 @@ func codexStateFile(id, cwd, recorded string) string {
 		userHome, _ := os.UserHomeDir()
 		home = filepath.Join(userHome, ".codex")
 	}
+	return codexStateFileIn(context.Background(), home, id, cwd)
+}
+
+// ManagedCodexJournalAvailable is a preflight only; the managed worker must
+// still verify the native thread and idle boundary before publication.
+func ManagedCodexJournalAvailable(ctx context.Context, home, id, cwd string) bool {
+	return filepath.IsAbs(home) && ValidNativeID("codex", id) && codexStateFileIn(ctx, home, id, cwd) != ""
+}
+
+func codexStateFileIn(ctx context.Context, home, id, cwd string) string {
 	matched := ""
 	visited := 0
 	_ = filepath.WalkDir(filepath.Join(home, "sessions"), func(path string, entry os.DirEntry, err error) error {
 		visited++
-		if visited > 10000 {
+		if visited > 10000 || ctx.Err() != nil {
 			return filepath.SkipAll
 		}
 		if err != nil {
@@ -243,8 +269,8 @@ func codexStateFile(id, cwd, recorded string) string {
 			}
 			return nil
 		}
-		if !entry.IsDir() && strings.Contains(entry.Name(), id) {
-			if found, ok := codexMeta(path, cwd); ok && found == id {
+		if entry.Type().IsRegular() && strings.Contains(entry.Name(), id) {
+			if found, ok := codexMetaIn(home, path, cwd); ok && found == id {
 				matched, _ = filepath.Abs(path)
 				return filepath.SkipAll
 			}

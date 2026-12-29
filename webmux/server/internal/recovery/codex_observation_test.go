@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -56,5 +57,18 @@ func TestCodexSelectedStateFileRequiresExactIDAndOriginalProject(t *testing.T) {
 	}
 	if found := codexStateFile("01a1c383-71b0-7631-99d9-e0e5eb52a7a8", project, file); found != "" {
 		t.Fatal("another native conversation was selected", found)
+	}
+	// Managed recovery must only read the retained worker's native home, not
+	// consult the server's shared Codex account or accept a stale project.
+	t.Setenv("CODEX_HOME", t.TempDir())
+	if !ManagedCodexJournalAvailable(context.Background(), root, id, project) ||
+		ManagedCodexJournalAvailable(context.Background(), root, id, t.TempDir()) ||
+		ManagedCodexJournalAvailable(context.Background(), os.Getenv("CODEX_HOME"), id, project) {
+		t.Fatal("managed journal discovery ignored the exact native home or project")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if ManagedCodexJournalAvailable(ctx, root, id, project) {
+		t.Fatal("canceled discovery qualified a journal")
 	}
 }

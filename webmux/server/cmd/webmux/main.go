@@ -39,6 +39,7 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
 	"github.com/jordanhubbard/webmux/server/internal/terminal"
+	"github.com/jordanhubbard/webmux/server/internal/terminalbridge"
 	"github.com/jordanhubbard/webmux/server/internal/usbforward"
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
@@ -74,6 +75,9 @@ func main() {
 func run() (resultErr error) {
 	if len(os.Args) == 2 && os.Args[1] == "--build-info" {
 		return json.NewEncoder(os.Stdout).Encode(buildinfo.Current())
+	}
+	if filepath.Base(os.Args[0]) == "git" {
+		return recovery.RunOpenCodeSnapshotGit(os.Args[1:])
 	}
 	manualEnabled := os.Getenv("WEBMUX_MANUAL_CONTROL") == "1"
 	_ = os.Unsetenv("WEBMUX_MANUAL_CONTROL")
@@ -121,6 +125,9 @@ func run() (resultErr error) {
 	if len(os.Args) == 2 && (os.Args[1] == "--native-provider-bootstrap" || os.Args[1] == "--native-provider-owner") {
 		return terminal.RunNativeProviderHelper(context.Background(), os.Args[1], os.Stdin, os.Stdout)
 	}
+	if len(os.Args) == 2 && os.Args[1] == "--terminal-mcp" {
+		return terminalbridge.Run(context.Background())
+	}
 	// Recovery helpers also run through the browser companion's CLI aliases.
 	// Handle private hooks and preflight before dispatching by executable basename.
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-claude-hook" {
@@ -163,8 +170,26 @@ func run() (resultErr error) {
 	if len(os.Args) >= 2 && os.Args[1] == "--browser-open" {
 		return browseropen.Open(os.Args[2:])
 	}
-	if len(os.Args) == 3 && os.Args[1] == "--recovery-opencode-backend" {
-		return recovery.RunOpenCodeBackend(os.Args[2])
+	if len(os.Args) == 2 && os.Args[1] == "--recovery-opencode-git-view" {
+		return recovery.RunOpenCodeGitView()
+	}
+	if len(os.Args) >= 5 && os.Args[1] == "--recovery-opencode-viewer-start" {
+		return recovery.RunOpenCodeViewerStart(os.Args[2], os.Args[3:])
+	}
+	if len(os.Args) >= 5 && os.Args[1] == "--recovery-opencode-snapshot-start" {
+		return recovery.RunOpenCodeSnapshotStart(os.Args[2], os.Args[3:])
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--recovery-opencode-snapshot-guard" {
+		return recovery.RunOpenCodeSnapshotGuard()
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-catalog-guard" {
+		return recovery.RunOpenCodeCatalogGuard(os.Args[2:]...)
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-mounted" {
+		return recovery.RunMountedOpenCodeCommand(os.Args[2:])
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "--recovery-opencode-backend" {
+		return recovery.RunOpenCodeBackend(os.Args[2:])
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "--recovery-event" {
 		return recovery.ShellEvent(os.Args[2:], os.Stdout)

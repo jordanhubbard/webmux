@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.22] - 2026-12-29
+
+### Fixed
+- Install Linux source-built servers into a durable versioned runtime before registering systemd; migrate historical executable overrides while retaining their other settings (#1652).
+- Preserve managed Codex review recovery when its supervisor is lost or an earlier review was discarded (#1510, #1599).
+- Keep protected local terminals registered when an explicit Unix delete cannot verify their shutdown (#1563).
+- Refresh terminal search highlights after resize and reflow, and hide successfully exited shell windows while retaining recovery state (#1623, #1625, #1648).
+
+### Added
+- Integrate scoped MAC project observations and verified OpenCode task continuation with their existing opt-in policy and documented qualification boundaries (#674, #1225).
+- Retain exact-viewer browser relay support for its explicitly pinned native client, plus bounded Windows process and publication diagnostics (#1053, #913).
+
+### Changed
+- Reconcile all inventoried local and remote branch tips, retaining historical recovery archives and frozen diagnostic definitions without replacing current release gates (#1654).
+- Update locked Go and frontend dependencies, including the ANSI parser, MCP SDK, cryptography library, Vite and browser test tools.
+
+
 ## [1.9.21] - 2026-12-19
 
 ### Fixed
@@ -90,6 +107,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Publish verified managed Codex peers without a viewer (#1499)
 - Retain the original project on managed Codex executions (#1499)
 - Verify the managed Codex source project before launch (#1499)
+### Other
+- Attribute Windows Git witness deadlines to process creation, repository reads, or live job members in coordination inspection traces (#1528)
 
 ## [1.9.20] - 2026-12-14
 
@@ -1434,3 +1453,16 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-29T01:19:02Z] Close shell windows after verified successful exits, including when a viewer reconnects (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
 - [2026-12-29T01:25:35Z] Replay saved shell window visibility to late viewers and stabilize closure checks at both viewport widths (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
 - [2026-12-29T01:35:28Z] Verify the managed shell exit status before closing a tmux-backed window (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
+- [2026-12-17T13:22:03Z] Publish verified OpenCode continuation qualification commits (#1225/#1231/#1233/#1538) to draft PR #1229 (task:01a27d98, by:Software Engineer/software_engineer)
+- [2026-12-17T06:18:34Z] Windows cancellation control (#715) now records Node fixture admission counters (TCP accepts, parsed requests by path, hit-line write/flush) before navigation and at hit-wait end, classifying a missing fixture hit as no_browser_connection / connection_without_request / hit_not_flushed / hit_flushed_not_scanned; assertions and deadlines unchanged (task:01a27d97, by:Software Engineer/software_engineer)
+- [2026-12-17T15:46:09Z] Attribute Windows AMD64 repository witness timeouts to launch, job reads, or live members in the coordination refusal trace; fixture assertions, timeouts and retries unchanged (#1528) (task:01a27d96, by:Software Engineer/software_engineer)
+- [2026-12-17T15:10:00Z] Trace client and server sides of the positive CLI wait in TestRealServerListInspectWaitEvents to attribute Windows ARM64 'last state: unknown' timeouts; wait path and 5s deadline unchanged (#1524) (task:01a27d96, by:Software Engineer/software_engineer)
+- [2026-12-17T17:01:34Z] Capture bounded native exit state, late-wait timing and stderr tail when the canonical builder fixture server does not reap, without relaxing the 5s deadline (#1523) (task:01a27d96, by:Software Engineer/software_engineer)
+- [2026-12-17T17:14:35Z] Label every Windows Codex journal ownership refusal with an operation and Win32/NTSTATUS code in the opt-in trace for the AMD64 boot-checkpoint diagnosis (#1513) (task:01a27d96, by:Software Engineer/software_engineer)
+- [2026-12-17T17:35:22Z] Reopen a registered managed Codex pane for review after its supervisor and app-server are lost on the same boot, gated by VerifyLostWorker (refs #1510) (task:01a27d96, by:Software Engineer/software_engineer)
+- [2026-12-18T01:26:55Z] Assert HTTP 400 and the missing launch-command diagnostic in the exec reconnect contract on all platforms (#1577) (task:01a2825a, by:Software Engineer/software_engineer)
+- [2026-12-18T04:17:03Z] Allow one explicit managed Codex review Recover after a verified unpublished worker discard without replaying the original admission (#1599) (task:01a28754, by:Software Engineer/software_engineer)
+- [2026-12-18T03:41:29Z] Add a branch-only Windows race diagnostic for the exact #1598 head and baseline without changing tests or deadlines (task:01a2871c, by:Software Engineer/software_engineer)
+- [2026-12-29T23:02:39Z] Install Linux source builds into a durable per-user runtime and preserve unrelated systemd overrides during upgrades (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
+- [2026-12-29T23:03:52Z] Install Linux source builds into a versioned runtime before registering systemd and verify migration and uninstall preservation (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
+- [2026-12-29T23:12:29Z] Keep the installed Linux runtime root when legacy systemd environment files set WEBMUX_ROOT (#1652) (task:01a2c409, by:Software Engineer/software_engineer)

@@ -118,6 +118,70 @@ func TestMigrationAdmissionRequiresPinnedAuthorityAndReconcilesPrivateAllocation
 		t.Fatal("foreign admission exposed")
 	}
 }
+
+func TestMigrationAdmissionRequiresReceiverProjectPolicy(t *testing.T) {
+	_, source, _, plan := migrationIntakeFixture(t)
+	p := plan.Proposal
+	node, owner := p.Route.Node, p.Owner
+	dest := New(t.TempDir())
+	t.Cleanup(func() { _ = dest.Close() })
+	route := HandoffSourceRoute{Peer: "source", Node: p.Source.Node, Owner: owner, TLSKey: strings.Repeat("a", 64)}
+	launch := DestinationLaunch{SourceRoute: route, Binary: "/private/codex", BinarySHA256: strings.Repeat("c", 64), AccountHome: "/private/account", NativeHome: "/private/worker/home", RuntimeBase: "/private/run", SupervisorDirectory: "/private/worker/supervisor", ImportStore: "/private/worker/import"}
+	config := strings.Repeat("1", 64)
+	if _, err := dest.PinTaskAuthority(node, owner, p.Project, p.Source.Node); err != nil {
+		t.Fatal(err)
+	}
+	repository := *source.Project
+	repository.Worktree = "/receiver/verified-worktree"
+	external := false
+	policy := func(gotOwner string, candidate *Binding, _ string) error {
+		if gotOwner != owner {
+			t.Fatal("wrong receiver account", gotOwner)
+		}
+		if candidate == nil || external {
+			return ErrExternalAuthority
+		}
+		if *candidate != repository {
+			t.Fatal("used a source or unrelated worktree for receiver policy", candidate)
+		}
+		return nil
+	}
+	dest.AdmissionGate = policy
+	local := MemberInput{Ref: Ref{Node: node, Owner: owner, Session: "receiver-local", Incarnation: strings.Repeat("c", 32)},
+		Active: true, Transport: "ssh", ExecutionHost: p.Source.Node, Project: &repository}
+	if err := dest.Sync(node, []MemberInput{local}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dest.ReserveMigrationAdmission(node, owner, p, route, launch, config); !errors.Is(err, ErrExternalAuthority) {
+		t.Fatal("peer-side repository evidence satisfied receiver admission", err)
+	}
+	local.ExecutionHost, local.Transport = node, "local"
+	if err := dest.Sync(node, []MemberInput{local}); err != nil {
+		t.Fatal(err)
+	}
+	admitted, err := dest.ReserveMigrationAdmission(node, owner, p, route, launch, config)
+	if err != nil {
+		t.Fatal("verified receiver repository refused", err)
+	}
+	if err = dest.Sync(node, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err = dest.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dest = New(dest.home)
+	dest.AdmissionGate = policy
+	if reopened, err := dest.ReserveMigrationAdmission(node, owner, p, route, launch, config); err != nil || !reflect.DeepEqual(reopened, admitted) {
+		t.Fatal("receiver-local policy evidence did not survive reopening", reopened, err)
+	}
+	external = true
+	if _, err = dest.ReserveMigrationAdmission(node, owner, p, route, launch, config); !errors.Is(err, ErrExternalAuthority) {
+		t.Fatal("retained migration admission bypassed the backend decision", err)
+	}
+	if previous, err := dest.MigrationAdmission(owner, p.ID); err != nil || !reflect.DeepEqual(previous, admitted) {
+		t.Fatal("readback lost existing allocation", previous, err)
+	}
+}
 func TestMigrationProposalRefusesUnmanagedAndCorruptState(t *testing.T) {
 	h, proof, task := nativeRestartFixture(t)
 	route := HandoffSourceRoute{Peer: "receiver", Node: strings.Repeat("b", 32), Owner: "owner", TLSKey: strings.Repeat("f", 64)}

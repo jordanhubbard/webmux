@@ -1,0 +1,166 @@
+//go:build unix
+
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+
+	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
+)
+
+type codexCatalogAdapter struct {
+	client  *native.Client
+	catalog *native.AuthorizedCatalog
+}
+
+func openCodexCatalog(ctx context.Context, p codexRuntimeProfile) (codexCatalog, error) {
+	if p.NativeUID == nil || *p.NativeUID != uint32(os.Geteuid()) {
+		return nil, errCodexUnavailable
+	}
+	sources := make([]native.ReservationSource, 0, len(p.Reservations))
+	for _, source := range p.Reservations {
+		sources = append(sources, native.ReservationSource{Path: source.Path, ApplicationID: source.ApplicationID, Contract: source.Contract})
+	}
+	dial := native.Dial
+	if p.AllowMessages || p.AllowCreate {
+		dial = native.DialForOwnerReviews
+	}
+	client, err := dial(ctx, p.SocketPath)
+	if err != nil {
+		return nil, err
+	}
+	catalog, err := native.NewAuthorizedCatalog(client, native.Enrollment{WebMuxOwner: p.WebMuxOwner, NativeUID: *p.NativeUID, Reservations: sources})
+	if err != nil {
+		client.Close()
+		return nil, err
+	}
+	return &codexCatalogAdapter{client, catalog}, nil
+}
+func (c *codexCatalogAdapter) Current() error { return c.catalog.Current() }
+func (c *codexCatalogAdapter) Close() error   { return c.client.Close() }
+func (c *codexCatalogAdapter) Check(owner string, assert func() error) (string, error) {
+	return c.catalog.Check(owner, assert)
+}
+func projectCodexThread(t native.Thread) codexNativeThread {
+	name := ""
+	if t.Name != nil {
+		name = *t.Name
+	}
+	return codexNativeThread{ID: t.ID, Name: name, Cwd: t.Cwd, CreatedAt: t.CreatedAt}
+}
+func (c *codexCatalogAdapter) List(ctx context.Context, owner, cursor string, assert func() error) (codexNativePage, error) {
+	page, err := c.catalog.List(ctx, owner, cursor, assert)
+	if err != nil {
+		return codexNativePage{}, err
+	}
+	rows := []codexNativeThread{}
+	for _, thread := range page.Data {
+		rows = append(rows, projectCodexThread(thread))
+	}
+	return codexNativePage{Threads: rows, NextCursor: page.NextCursor, ReservationRevision: page.ReservationRevision, ObservedAtMS: page.ObservedAtMS}, nil
+}
+func (c *codexCatalogAdapter) Read(ctx context.Context, owner, id string, assert func() error) (codexNativeThread, string, error) {
+	thread, revision, err := c.catalog.ReadThread(ctx, owner, id, assert)
+	if err != nil {
+		return codexNativeThread{}, "", err
+	}
+	row := projectCodexThread(thread)
+	row.ObservedStatus = thread.ObservedStatus()
+	return row, revision, nil
+}
+
+func (c *codexCatalogAdapter) Queue(ctx context.Context, owner string, t codexNativeThread, clientID, text string, assert func() error) error {
+	_, err := c.QueueObserved(ctx, owner, t, clientID, text, assert)
+	return err
+}
+func (c *codexCatalogAdapter) QueueObserved(ctx context.Context, owner string, t codexNativeThread, clientID, text string, assert func() error) (codexMessageObservation, error) {
+	q, err := c.catalog.QueueMessage(ctx, owner, native.Thread{ID: t.ID, Cwd: t.Cwd, CreatedAt: t.CreatedAt}, clientID, text, assert)
+	if errors.Is(err, native.ErrNotDispatched) {
+		err = errCodexNotDispatched
+	}
+	return codexMessageObservation{AttachmentOutcome: q.AttachmentOutcome, AttachmentNativeCode: q.AttachmentNativeCode, StartOutcome: q.StartOutcome, StartNativeCode: q.StartNativeCode, StartedTurnID: q.StartedTurnID}, err
+}
+func (c *codexCatalogAdapter) Evidence(ctx context.Context, owner, id, cursor string, assert func() error) ([]codexQueueEvidence, *string, error) {
+	_, revision, err := c.catalog.ReadThread(ctx, owner, id, assert)
+	if err != nil {
+		return nil, nil, err
+	}
+	guard := func() error {
+		fresh, err := c.catalog.Check(owner, assert)
+		if err != nil || fresh != revision {
+			return errCodexUnavailable
+		}
+		return nil
+	}
+	page, err := c.client.QueueEvidence(ctx, id, cursor, guard)
+	if err != nil {
+		return nil, nil, err
+	}
+	result := []codexQueueEvidence{}
+	for _, item := range page.Data {
+		result = append(result, codexQueueEvidence{ClientMessageID: item.ClientMessageID, TextSHA256: item.TextSHA256})
+	}
+	return result, page.NextCursor, nil
+}
+
+func (c *codexCatalogAdapter) Inventory(ctx context.Context, owner string, assert func() error) (codexNativeInventory, error) {
+	snapshot, err := c.catalog.Inventory(ctx, owner, assert)
+	if errors.Is(err, native.ErrInventoryChanged) {
+		return codexNativeInventory{}, errCodexInventoryChanged
+	}
+	if err != nil {
+		return codexNativeInventory{}, err
+	}
+	pages := make([][]codexNativeThread, 0, len(snapshot.Pages))
+	for _, page := range snapshot.Pages {
+		values := []codexNativeThread{}
+		for _, thread := range page {
+			values = append(values, projectCodexThread(thread))
+		}
+		pages = append(pages, values)
+	}
+	return codexNativeInventory{Partial: snapshot.Partial, Pages: pages, Membership: snapshot.Membership, ReservationRevision: snapshot.ReservationRevision, ObservedAtMS: snapshot.ObservedAtMS}, nil
+}
+
+func projectCodexReview(q native.NativeReview) codexNativeReview {
+	return codexNativeReview{ID: q.ID, ThreadID: q.ThreadID, Method: q.Method, Params: q.Params, TerminalOnly: q.TerminalOnly,
+		ResponseAttempted: q.ResponseAttempted, ResponseSubmitted: q.ResponseSubmitted, NativeResolved: q.NativeResolved}
+}
+func (c *codexCatalogAdapter) PendingReviews(ctx context.Context, owner, thread string, assert func() error) ([]codexNativeReview, error) {
+	rows, err := c.catalog.PendingReviews(ctx, owner, thread, assert)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]codexNativeReview, 0, len(rows))
+	for _, q := range rows {
+		result = append(result, projectCodexReview(q))
+	}
+	return result, nil
+}
+func (c *codexCatalogAdapter) RespondReview(ctx context.Context, owner, thread, id string, result json.RawMessage, assert func() error) (codexNativeReview, error) {
+	q, err := c.catalog.RespondReview(ctx, owner, thread, id, result, assert)
+	if errors.Is(err, native.ErrReviewConflict) {
+		err = errNativeReviewConflict
+	}
+	if errors.Is(err, native.ErrReviewUnsupported) {
+		err = errNativeReviewUnsupported
+	}
+	if errors.Is(err, native.ErrReviewResolved) {
+		err = errNativeReviewResolved
+	}
+	return projectCodexReview(q), err
+}
+
+func (c *codexCatalogAdapter) CreateIndependent(ctx context.Context, owner, cwd string, assert func() error) (codexNativeThread, error) {
+	t, err := c.catalog.CreateIndependent(ctx, owner, cwd, assert)
+	if errors.Is(err, native.ErrCreateAcknowledged) {
+		err = errCodexCreateAcknowledged
+	}
+	if errors.Is(err, native.ErrNotDispatched) {
+		err = errCodexNotDispatched
+	}
+	return projectCodexThread(t), err
+}

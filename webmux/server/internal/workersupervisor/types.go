@@ -43,7 +43,8 @@ type Ticket struct {
 	Directory string `json:"-"`
 }
 
-// WorkerExit is an authenticated observation from the original live supervisor.
+// WorkerExit is an authenticated observation from the original live supervisor,
+// or same-boot host evidence that the supervisor and its worker are both gone.
 // It confers no authority to recover a fenced handoff or to replay work.
 type WorkerExit struct {
 	ticket Ticket
@@ -97,9 +98,13 @@ type reviewDiscardRequest struct {
 	Key string `json:"key"`
 }
 
-func (s State) stopped(ticket Ticket) bool {
+func (s State) verifiedStop(ticket Ticket) bool {
 	id := s.Domain
 	nonce := strings.TrimSuffix(strings.TrimPrefix(id.Unit, "webmux-work-"), ".service")
 	validDomain := id.Unit == "webmux-work-"+nonce+".service" && hexadecimal(nonce, 16) && hexadecimal(id.Invocation, 16) && id.Boot != "" && len(id.Boot) <= 64 && path.IsAbs(id.Group) && path.Clean(id.Group) == id.Group && path.Base(id.Group) == id.Unit && id.Device != 0 && id.Inode != 0
-	return validDomain && s.Contract == Contract && s.ID == ticket.ID && s.Phase == "stopped" && s.Binding != nil && s.Binding.valid() && hexadecimal(s.Checkpoint, 32) && hexadecimal(s.Accounting, 32) && s.Receipt != nil && s.Receipt.Source == s.Domain && s.Receipt.Frozen && !s.Receipt.VerifiedAt.IsZero() && (s.Receipt.Verification == "pinned-cgroup-empty-after-manager-stop" || s.Receipt.Verification == "pinned-cgroup-removed-after-manager-stop")
+	return validDomain && s.Contract == Contract && s.ID == ticket.ID && s.Receipt != nil && s.Receipt.Source == s.Domain && !s.Receipt.VerifiedAt.IsZero() && (s.Receipt.Verification == "pinned-cgroup-empty-after-manager-stop" || s.Receipt.Verification == "pinned-cgroup-removed-after-manager-stop")
+}
+
+func (s State) stopped(ticket Ticket) bool {
+	return s.verifiedStop(ticket) && s.Receipt.Frozen && s.Phase == "stopped" && s.Binding != nil && s.Binding.valid() && hexadecimal(s.Checkpoint, 32) && hexadecimal(s.Accounting, 32)
 }

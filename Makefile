@@ -57,6 +57,7 @@ WEBMUX_DIR   := $(CURDIR)/webmux
 WEBMUX_ROOT  := $(WEBMUX_DIR)
 WEBMUX_HOME  ?= $(HOME)/.config/webmux
 CLIENT_BINDIR ?= $(HOME)/.local/bin
+SERVER_INSTALL_ROOT ?= $(HOME)/.local/lib/webmux
 PIDFILE      := $(WEBMUX_HOME)/.webmux.pid
 LOGFILE      := $(WEBMUX_HOME)/logs/webmux.log
 NODE         := node
@@ -77,6 +78,7 @@ export PLAYWRIGHT_BROWSERS_PATH ?= $(CURDIR)/.build/playwright
 
 export WEBMUX_ROOT
 export WEBMUX_HOME
+export SERVER_INSTALL_ROOT
 
 # ── Tunables (override on command line or env) ─────────────────────
 HTTP_PORT    ?=
@@ -408,8 +410,7 @@ endif
 	@printf "  Open WebMux in your browser to complete Mac permissions setup: http://localhost:8080\n"
 else
 	@printf "$(C_BLU)▸$(C_RST) Installing systemd user service…\n"
-	@$(NODE) scripts/render-service.mts
-	@$(NODE) scripts/install-systemd.mts "$(SYSTEMD_UNIT)" "$(WEBMUX_DIR)/bin/webmux"
+	@$(NODE) scripts/install-linux.mts "$(SYSTEMD_UNIT)" "$(WEBMUX_DIR)/bin/webmux"
 	@printf "$(C_GRN)✓$(C_RST) Installed: $(C_CYN)%s$(C_RST)\n" "$$WEBMUX_SERVICE_OUTPUT"
 	@printf "  $(C_DIM)config:$(C_RST) %s\n" "$$WEBMUX_HOME"
 	@printf "  $(C_DIM)logs:$(C_RST)   %s/logs/webmux.log\n" "$$WEBMUX_HOME"
@@ -447,7 +448,7 @@ endif
 else
 	@printf "$(C_BLU)▸$(C_RST) Removing systemd user service…\n"
 	@systemctl --user disable --now "$(SYSTEMD_UNIT)" 2>/dev/null || true
-	@rm -f "$$WEBMUX_SERVICE_OUTPUT"
+	@rm -f "$$WEBMUX_SERVICE_OUTPUT" "$$WEBMUX_SERVICE_OUTPUT.d/~webmux-install.conf"
 	@systemctl --user daemon-reload
 	@printf "$(C_GRN)✓$(C_RST) Uninstalled.\n"
 endif
