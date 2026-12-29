@@ -148,16 +148,19 @@ try {
     if (!darwin) {
       const dropIns = `${definition}.d`;
       const releaseOverride = path.join(dropIns, '99-release.conf');
+      const releaseEnvironment = path.join(temporary, 'release.env');
       const oldRoot = path.join(temporary, 'releases/v1.0.0');
       const oldBinary = path.join(oldRoot, 'bin/webmux');
       const releasePolicy = `[Service]\nExecStart=\nExecStart="${oldBinary}"\nWorkingDirectory=${oldRoot}\n` +
-        `Environment="WEBMUX_ROOT=${oldRoot}"\nRestartSec=17s\n`;
+        `Environment="WEBMUX_ROOT=${oldRoot}"\nEnvironmentFile=${releaseEnvironment}\nRestartSec=17s\n`;
+      const releaseVariables = `WEBMUX_ROOT=${oldRoot}\nWEBMUX_SMOKE_LEGACY=preserved\n`;
       await fs.mkdir(path.dirname(oldBinary), { recursive: true });
       await fs.copyFile(path.join(root, 'bin/webmux'), oldBinary);
       await fs.mkdir(dropIns, { recursive: true });
       await fs.rm(path.join(dropIns, '~webmux-install.conf'));
       try {
         await fs.writeFile(releaseOverride, releasePolicy);
+        await fs.writeFile(releaseEnvironment, releaseVariables);
         systemctl(['daemon-reload']);
         systemctl(['restart', label]);
         await waitFor(healthy, 'startup under the versioned override');
@@ -166,6 +169,7 @@ try {
         const upgraded = makeControl('install-server');
         await waitFor(healthy, 'startup after migrating the stale override');
         assert.equal(await fs.readFile(releaseOverride, 'utf8'), releasePolicy);
+        assert.equal(await fs.readFile(releaseEnvironment, 'utf8'), releaseVariables);
         assert.notEqual(property('MainPID'), oldPID);
         assert.equal(property('RestartUSec'), '17s');
         const installed = await fs.readlink(`/proc/${property('MainPID')}/exe`);
@@ -179,8 +183,9 @@ try {
           const installedRoot = path.dirname(path.dirname(installed));
           assert.equal(await fs.readlink(`${proc}/exe`), installed);
           assert.equal(await fs.readlink(`${proc}/cwd`), installedRoot);
-          assert((await fs.readFile(`${proc}/environ`, 'utf8')).split('\0').includes(`WEBMUX_ROOT=${installedRoot}`),
-            'Running service does not use the installed runtime root');
+          const variables = (await fs.readFile(`${proc}/environ`, 'utf8')).split('\0');
+          assert(variables.includes(`WEBMUX_ROOT=${installedRoot}`), 'Running service does not use the installed runtime root');
+          assert(variables.includes('WEBMUX_SMOKE_LEGACY=preserved'), 'Running service lost an unrelated EnvironmentFile setting');
           assert.equal((await fetch(`${base}/`)).status, 200);
         } finally { await fs.rename(`${root}.hidden`, root); }
         assert.match(upgraded, /Verified .*source revision:/);

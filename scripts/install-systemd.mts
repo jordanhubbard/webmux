@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { realpathSync, readlinkSync, statSync } from 'node:fs';
+import { readFileSync, realpathSync, readlinkSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setTimeout } from 'node:timers/promises';
@@ -23,38 +23,34 @@ function bus(args: string[]): unknown[] {
   return JSON.parse(run('busctl', ['--user', '--json=short', ...args])).data;
 }
 
-function effectiveExecutable(service: string): string | undefined {
+function verifyExecStart(service: string, expected: string, rootSetting: string): void {
   const [unit] = bus(['call', manager, '/org/freedesktop/systemd1', `${manager}.Manager`, 'LoadUnit', 's', service]) as [string];
   // Read the structured property to preserve argv boundaries in paths with
   // spaces. `systemctl show` flattens argv into a single human-readable string.
   const commands = bus(['get-property', manager, unit, `${manager}.Service`, 'ExecStart']) as [string, string[]][];
-  if (commands.length !== 1) return undefined;
-  const [[command, args]] = commands;
-  return command === '/usr/bin/env' && args[1] === '--' ? args[2] : command;
-}
-
-function verifyExecStart(service: string, expected: string): void {
-  const executable = effectiveExecutable(service);
-  if (executable && isAbsolute(executable)) {
+  const [command, args] = commands[0] ?? [];
+  const executable = command === '/usr/bin/env' && args?.[1] === '--' && args[2] === rootSetting ? args[3] : undefined;
+  if (commands.length === 1 && executable && isAbsolute(executable)) {
     try { if (realpathSync(executable) === expected) return; } catch { /* Report stale or missing paths below. */ }
   }
   const sources = systemctl(['show', '-p', 'FragmentPath', '-p', 'DropInPaths', service]);
-  throw new Error(`Cannot verify ${service}: effective ExecStart selects ${executable ? JSON.stringify(executable) : 'no single executable'}, expected ${JSON.stringify(expected)}.\n` +
+  throw new Error(`Cannot verify ${service}: effective ExecStart must launch ${JSON.stringify(expected)} with ${JSON.stringify(rootSetting)}.\n` +
     `${sources}\n` +
     `Inspect the unit and overrides with: systemctl --user cat ${service}\n` +
-    'Update the effective ExecStart to use the installed executable. ' +
     'A later override is superseding the installer runtime drop-in; inspect its ordering before retrying.');
 }
 
-async function install(service: string, binary: string): Promise<void> {
+async function install(service: string, binary: string, root: string): Promise<void> {
   const expected = realpathSync(binary);
+  const expectedDirectory = realpathSync(root);
+  const rootSetting = `WEBMUX_ROOT=${root}`;
   const artifact = statSync(expected, { bigint: true });
   const build = JSON.parse(run(expected, ['--build-info'])) as { revision: string | null; modified: boolean | null };
   systemctl(['daemon-reload'], 0);
-  verifyExecStart(service, expected);
+  verifyExecStart(service, expected, rootSetting);
   systemctl(['stop', service], 0);
   systemctl(['enable', '--now', service], 0);
-  verifyExecStart(service, expected);
+  verifyExecStart(service, expected, rootSetting);
 
   const deadline = performance.now() + 10000;
   let observed = 'no active main process';
@@ -66,14 +62,24 @@ async function install(service: string, binary: string): Promise<void> {
     let matches = false;
     observed = state.replaceAll('\n', ', ');
     if (pid && /^ActiveState=active$/m.test(state)) {
-      const exe = `/proc/${pid}/exe`;
+      const proc = `/proc/${pid}`;
+      const exe = `${proc}/exe`;
       try {
         const running = statSync(exe, { bigint: true });
         // The path alone can look right when the old inode is still running
         // after an atomic binary replacement. Match the file Linux executed.
         matches = running.dev === artifact.dev && running.ino === artifact.ino;
         if (!matches) observed += `, executable=${JSON.stringify(readlinkSync(exe))}`;
-      } catch (error) { observed += `, ${error instanceof Error ? error.message : error}`; }
+        else {
+          const directory = readlinkSync(`${proc}/cwd`);
+          const hasRoot = readFileSync(`${proc}/environ`, 'utf8').split('\0').includes(rootSetting);
+          matches = directory === expectedDirectory && hasRoot;
+          if (!matches) observed += `, working directory=${JSON.stringify(directory)}, installed WEBMUX_ROOT=${hasRoot}`;
+        }
+      } catch (error) {
+        matches = false;
+        observed += `, ${error instanceof Error ? error.message : error}`;
+      }
     }
     if (!matches) previousPID = '';
     else if (pid !== previousPID) {
@@ -86,15 +92,15 @@ async function install(service: string, binary: string): Promise<void> {
     }
     await setTimeout(200);
   }
-  throw new Error(`Could not verify ${service} is running the newly built executable ${JSON.stringify(expected)} (${observed}).\n` +
+  throw new Error(`Could not verify ${service} is running ${JSON.stringify(expected)} from ${JSON.stringify(expectedDirectory)} with ${JSON.stringify(rootSetting)} (${observed}).\n` +
     `Inspect the loaded unit with: systemctl --user cat ${service}\n` +
     `Check the service state with: systemctl --user status ${service}`);
 }
 
-const [service, binary] = process.argv.slice(2);
+const [service, binary, root] = process.argv.slice(2);
 try {
-  if (!service || !binary) throw new Error('Usage: install-systemd.mts SERVICE EXECUTABLE');
-  await install(service, binary);
+  if (!service || !binary || !root) throw new Error('Usage: install-systemd.mts SERVICE EXECUTABLE RUNTIME_ROOT');
+  await install(service, binary, root);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
