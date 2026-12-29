@@ -95,9 +95,11 @@ removed after installation. The installed service does not require Node.js.
 
 The installer writes `~webmux-install.conf` under the service's drop-in directory
 to select the installed executable, runtime root and working directory after
-historical release overrides. Existing drop-ins and their other settings are
-preserved. An override ordered after this file must be reconciled if it selects
-a different executable; verification fails before stopping the running service.
+historical release overrides. The launch command sets `WEBMUX_ROOT` for the
+server even if a legacy `EnvironmentFile` supplies a different value. Existing
+drop-ins, environment files, and unrelated settings are preserved. The installer
+checks the launch command before stopping the service and verifies the actual
+executable, working directory, and runtime root after startup.
 `WEBMUX_SERVICE_PATH` optionally supplies the installed service's PATH.
 Uninstall removes the unit and this managed drop-in, preserving application
 state, historical overrides and versioned executables for recovery.

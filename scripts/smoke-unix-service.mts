@@ -21,6 +21,7 @@ const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'webmux-unix-service-'
 const root = makeMode ? path.join(temporary, darwin ? 'application' : 'application %h') : sourceRoot;
 const home = path.join(temporary, 'state & config');
 const installRoot = path.join(temporary, 'installed %h');
+const releaseEnvironment = path.join(temporary, 'release.env');
 const oldRoot = path.join(temporary, 'releases/v1.0.0');
 const oldBinary = path.join(oldRoot, 'bin/webmux');
 const appFile = path.join(home, 'config/app.yaml');
@@ -55,8 +56,9 @@ const definition = !darwin && makeMode ? path.join(os.homedir(), '.config/system
 const dropIns = `${definition}.d`;
 const releaseOverride = path.join(dropIns, '99-release.conf');
 const managedOverride = path.join(dropIns, '~webmux-install.conf');
-const releasePolicy = `[Service]\nExecStart=\nExecStart="${oldBinary}"\nWorkingDirectory=${oldRoot}\nEnvironment="WEBMUX_ROOT=${oldRoot}"\nTimeoutStopSec=17s\nRestartSec=17s\n`;
-function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop' | 'restart' | 'uninstall-server' | 'uninstall-all'): string {
+const releasePolicy = `[Service]\nExecStart=\nExecStart="${oldBinary}"\nWorkingDirectory=${oldRoot}\nEnvironment="WEBMUX_ROOT=${oldRoot}"\nEnvironmentFile=${releaseEnvironment}\nTimeoutStopSec=17s\nRestartSec=17s\n`;
+const releaseVariables = `WEBMUX_ROOT=${oldRoot}\nWEBMUX_SMOKE_LEGACY=preserved\n`;
+function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop' | 'restart' | 'uninstall-server' | 'uninstall-all', expectSuccess = true): string {
   assert(makeMode && (!darwin || [`gui/${uid}`, `user/${uid}`].includes(domain)), 'Make fixture requires an isolated service');
   const result = spawnSync('make', ['--no-print-directory', '-o', 'build-server', '-o', 'build-client', action,
     'MAKE=make -o build-server -o build-client', `NODE=${process.execPath}`, `WEBMUX_DIR=${root}`, `WEBMUX_HOME=${home}`,
@@ -67,6 +69,10 @@ function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop'
   });
   if (result.error) throw result.error;
   const output = result.stdout + result.stderr;
+  if (!expectSuccess) {
+    assert.notEqual(result.status, 0, output);
+    return output;
+  }
   if (result.status !== 0) {
     // Preserve the native failure before fixture cleanup removes its log.
     try { console.error(readFileSync(path.join(home, 'logs/webmux.log'), 'utf8')); } catch { /* No log yet. */ }
@@ -161,6 +167,7 @@ try {
       await fs.mkdir(dropIns, { recursive: true });
       await fs.rm(managedOverride);
       await fs.writeFile(releaseOverride, releasePolicy);
+      await fs.writeFile(releaseEnvironment, releaseVariables);
       systemctl(['daemon-reload']);
       systemctl(['restart', label]);
       await waitFor(healthy, 'startup under the versioned override');
@@ -169,6 +176,7 @@ try {
       const migration = makeControl('install-server');
       await waitFor(healthy, 'startup after migrating the stale override');
       assert.equal(await fs.readFile(releaseOverride, 'utf8'), releasePolicy);
+      assert.equal(await fs.readFile(releaseEnvironment, 'utf8'), releaseVariables);
       const pid = property('MainPID');
       assert.notEqual(pid, oldPID);
       installed = await fs.readlink(`/proc/${pid}/exe`);
@@ -179,6 +187,19 @@ try {
       assert.equal(property('TimeoutStopUSec'), '17s');
       assert.equal(property('RestartUSec'), '17s');
       const inode = await fs.stat(installed, { bigint: true });
+      const blockedOverride = path.join(dropIns, '~~unsupported-launch.conf');
+      const runningPID = property('MainPID');
+      try {
+        await fs.writeFile(blockedOverride, `[Service]\nExecStart=\nExecStart="${oldBinary}"\n`);
+        const refused = makeControl('install-server', false);
+        assert.match(refused, /effective ExecStart must launch/);
+        assert(refused.includes(blockedOverride));
+        assert.equal(property('MainPID'), runningPID, 'unsupported override interrupted the running service');
+        await waitFor(healthy, 'service preserved after a refused installation');
+      } finally {
+        await fs.rm(blockedOverride, { force: true });
+        systemctl(['daemon-reload']);
+      }
       // Removing the build location must not affect service restart or UI.
       await fs.rename(root, `${root}.hidden`);
       try {
@@ -187,7 +208,9 @@ try {
         const proc = `/proc/${property('MainPID')}`;
         assert.equal(await fs.readlink(`${proc}/exe`), installed);
         assert.equal(await fs.readlink(`${proc}/cwd`), runtime);
-        assert((await fs.readFile(`${proc}/environ`, 'utf8')).split('\0').includes(`WEBMUX_ROOT=${runtime}`));
+        const variables = (await fs.readFile(`${proc}/environ`, 'utf8')).split('\0');
+        assert(variables.includes(`WEBMUX_ROOT=${runtime}`));
+        assert(variables.includes('WEBMUX_SMOKE_LEGACY=preserved'));
         const ui = await fetch(base, { signal: AbortSignal.timeout(5000) });
         assert(ui.ok);
         assert.match(await ui.text(), /<html/i);
@@ -354,6 +377,7 @@ try {
       if (installed && retainedConfiguration) {
         await assert.rejects(fs.access(managedOverride), { code: 'ENOENT' });
         assert.equal(await fs.readFile(releaseOverride, 'utf8'), releasePolicy);
+        assert.equal(await fs.readFile(releaseEnvironment, 'utf8'), releaseVariables);
         await fs.access(oldBinary, fs.constants.X_OK);
         await fs.access(installed, fs.constants.X_OK);
         assert.deepEqual(await Promise.all([appFile, authFile].map(file => fs.readFile(file, 'utf8'))), retainedConfiguration);

@@ -2397,8 +2397,9 @@
   "late_branches": [
     {
       "ref": "origin/vteam/webmux-work-01a2c409-3271-75f9-b9f3-b219a09ce375",
-      "tip": "0f454a3fb0e6e7f0d22b5dde6305105caa6390d9",
-      "included_in_candidate_ancestry": true
+      "tip": "0a8839967eed6324969c57735f5f86932cc4a3fc",
+      "included_in_candidate_ancestry": true,
+      "previous_tip": "0f454a3fb0e6e7f0d22b5dde6305105caa6390d9"
     },
     {
       "ref": "origin/vteam/webmux-work-01a2c409-4074-79b0-b0ae-22301109a36c",

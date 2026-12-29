@@ -59,12 +59,18 @@ async function main(): Promise<void> {
     .join(path.delimiter);
   const values = { root, home, executable, searchPath };
   const rendered = renderService(template, 'linux', values);
-  const override = renderService('[Service]\nEnvironment="WEBMUX_ROOT=__WEBMUX_DIR__"\nWorkingDirectory=__WEBMUX_DIR__\nExecStart=\nExecStart=:/usr/bin/env -- "__WEBMUX_EXECUTABLE__"\n', 'linux', values);
+  // Set the root at exec time so a legacy EnvironmentFile cannot replace it.
+  const override = renderService(`[Service]
+Environment="WEBMUX_ROOT=__WEBMUX_DIR__"
+WorkingDirectory=__WEBMUX_DIR__
+ExecStart=
+ExecStart=:/usr/bin/env -- "WEBMUX_ROOT=__WEBMUX_DIR__" "__WEBMUX_EXECUTABLE__"
+`, 'linux', values);
   await fs.mkdir(path.join(home, 'logs'), { recursive: true });
   await writeAtomic(output, rendered);
   // Sort after the historical release overrides, preserving their other policy.
   await writeAtomic(path.join(`${output}.d`, '~webmux-install.conf'), override);
-  execFileSync(process.execPath, [path.join(import.meta.dirname, 'install-systemd.mts'), service, executable], { stdio: 'inherit' });
+  execFileSync(process.execPath, [path.join(import.meta.dirname, 'install-systemd.mts'), service, executable, root], { stdio: 'inherit' });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
