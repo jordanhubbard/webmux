@@ -218,6 +218,17 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 	if !recovery.Verify(event, e.value.RecoveryKey) {
 		return
 	}
+	if event.Kind == "shell-exit" {
+		if event.SessionID == e.value.ID && !e.value.Agent() && !e.value.HasSavedFields() {
+			switch event.Mode {
+			case "":
+				r.shellExitEvidence = true
+			case "direct-ssh":
+				r.shellExitEvidence = e.value.Transport == "ssh" || e.value.Transport == ""
+			}
+		}
+		return
+	}
 	if event.Kind == "coordination" {
 		if e.value.CoordinationRemote() {
 			if event.Coordination == "ssh-stream-local-configured" {

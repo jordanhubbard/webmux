@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -120,6 +121,11 @@ func (l Launcher) Launch(request LaunchRequest, password string) (*Process, erro
 	}
 	process, err := startLaunch(request, command)
 	if process != nil {
+		// A tmux client can exit zero after a detach or a failed pane exit.
+		// The SSH helper may attach to tmux on hosts with durable recovery.
+		process.exitIsClient = filepath.Base(command.Path) == "tmux" || request.Transport == "mosh" ||
+			command.Path == browserShell && len(command.Args) > 0 &&
+				(command.Args[0] == "--session-shell" || command.Args[0] == "--browser-connect")
 		process.browserLocal = local
 		process.controlPath = request.controlPath
 		if !local && request.Coordination != nil && l.ControlDir != "" {
@@ -433,6 +439,13 @@ func ConnectBrowser(payload string) error {
 				value.Args = append(value.Args, "webmux", "--browser-shell")
 			} else {
 				value.Args = append(value.Args, "webmux --browser-shell")
+			}
+		}
+		if value.Request.Transport != "mosh" {
+			// With no tmux attachment, SSH reports the remote command's
+			// exit status. Older helpers leave this route unverified.
+			if packet, err := recovery.Packet(recovery.Event{Kind: "shell-exit", Mode: "direct-ssh", SessionID: value.Request.SessionID}); err == nil {
+				fmt.Fprint(os.Stdout, packet)
 			}
 		}
 	}

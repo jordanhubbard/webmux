@@ -82,6 +82,7 @@ func ensureProvider(ctx context.Context, id, key, helper string) (Event, error) 
 			localWorkload = "1"
 		}
 		args = append(args, "-e", quote("WEBMUX_RECOVERY_LOCAL_WORKLOAD="+localWorkload))
+		args = append(args, "-e", quote("WEBMUX_RECOVERY_WATCH_SHELL_EXIT=1"))
 		// A shared tmux server may retain another pane's coordination locations.
 		// Resolve this pane through its own recovery identity, never inherited FILE.
 		args = append(args, "-e", quote("WEBMUX_COORDINATION_FILE="), "-e", quote("WEBMUX_COORDINATION_EXPECTED_SESSION="+id), "-e", quote("WEBMUX_COORDINATION_CLI="+helper), "-e", quote("WEBMUX_COORDINATION_CACHE_HOME="+os.Getenv("WEBMUX_COORDINATION_CACHE_HOME")))

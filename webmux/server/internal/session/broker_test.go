@@ -116,6 +116,7 @@ func TestSuccessfulExitClosesWindow(t *testing.T) {
 		{"failure", terminal.Exit{Code: 7}, false},
 		{"signal", terminal.Exit{Code: -1}, false},
 		{"wait error", terminal.Exit{Code: 0, Err: errors.New("wait failed")}, false},
+		{"client exit without shell status", terminal.Exit{Code: 0, ClientOnly: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, store, launched := fixture(t)

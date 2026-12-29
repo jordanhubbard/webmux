@@ -3,13 +3,16 @@
 package browseropen
 
 import (
+	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/jordanhubbard/webmux/server/internal/recovery"
 )
@@ -53,7 +56,52 @@ func Shell() error {
 		return err
 	}
 	recovery.ScopeLocalWorkload()
+	if os.Getenv("WEBMUX_RECOVERY_WATCH_SHELL_EXIT") == "1" && os.Getenv("TMUX") != "" && os.Getenv("TMUX_PANE") != "" {
+		return waitForTmuxShell(shell, args, env)
+	}
 	return Execute(shell, args, env)
+}
+
+// The tmux pane keeps its owning helper until the shell has exited. Give the
+// interactive shell its own foreground process group for terminal job control.
+func waitForTmuxShell(shell string, args, env []string) error {
+	child := exec.Command(shell)
+	child.Args, child.Env = args, env
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	child.SysProcAttr = &syscall.SysProcAttr{Foreground: true, Ctty: int(os.Stdin.Fd())}
+	err := child.Run()
+	var exit *exec.ExitError
+	switch {
+	case errors.As(err, &exit):
+		code := exit.ExitCode()
+		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			code = 128 + int(status.Signal())
+		}
+		os.Exit(code)
+	case err != nil:
+		return err
+	}
+	reportTmuxShellExit()
+	return nil
+}
+
+func reportTmuxShellExit() {
+	id, key := os.Getenv("WEBMUX_RECOVERY_SESSION"), os.Getenv("WEBMUX_RECOVERY_KEY")
+	if key == "" || id == "" {
+		return
+	}
+	// A pane exiting in a multi-pane or multi-window session does not end
+	// the attachment. Report only when the exiting shell is its sole pane.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	panes, err := exec.CommandContext(ctx, "tmux", "list-panes", "-s", "-t", "=webmux-"+id, "-F", "#{pane_id}:#{window_linked}").Output()
+	if err != nil || strings.TrimSpace(string(panes)) != os.Getenv("TMUX_PANE")+":0" {
+		return
+	}
+	packet, err := recovery.SignedPacket(recovery.Event{Kind: "shell-exit", SessionID: id}, key)
+	if err == nil {
+		_ = recovery.SendPacket(packet, os.Stdout)
+	}
 }
 
 func quote(value string) string { return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'" }

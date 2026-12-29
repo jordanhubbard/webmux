@@ -1431,3 +1431,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-28T17:39:42Z] Bump frontend Vite from 8.4.0 to 8.4.6 (#1640) (task:01a2bdb8, by:Software Engineer/software_engineer)
 - [2026-12-28T18:39:14Z] Resolve Guacamole declarations in frontend tests when Git symlinks are disabled (task:01a2bdf1, by:Software Engineer/software_engineer)
 - [2026-12-29T01:19:02Z] Close shell windows after verified successful exits, including when a viewer reconnects (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
+- [2026-12-29T01:35:28Z] Verify the managed shell exit status before closing a tmux-backed window (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
