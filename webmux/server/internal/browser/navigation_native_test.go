@@ -189,7 +189,18 @@ func firstNavigationNodeFixture(t *testing.T) (string, *atomic.Int64) {
 		t.Fatal("Node is required by native first-navigation qualification")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	script := `const http=require('node:http');const s=http.createServer((q,r)=>{if(q.url==='/check'||q.url==='/pending')process.stdout.write('{"hit":true}\n');if(q.url==='/pending')return;r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end('<title>FIRST_NAVIGATION_OK</title>')});s.listen(0,'127.0.0.1',()=>process.stdout.write(JSON.stringify({port:s.address().port})+'\n'));process.stdin.resume();process.stdin.on('end',()=>s.close(()=>process.exit(0)));`
+	// The fixture also keeps bounded admission counters so a missing hit can be
+	// placed at TCP accept, HTTP request parse, or stdout hit delivery (#715).
+	script := `const http=require('node:http');const t0=performance.now();const ms=()=>Math.round(performance.now()-t0);` +
+		`const a={connections:0,connectionsWithoutRequest:0,firstConnectionMs:-1,lastConnectionMs:-1,firstPendingMs:-1,requests:{health:0,admission:0,check:0,pending:0,other:0},hitLinesWritten:0,hitLinesFlushed:0,hitWriteErrors:0};` +
+		`const s=http.createServer((q,r)=>{const p=q.url==='/health'?'health':q.url==='/admission'?'admission':q.url==='/check'?'check':q.url==='/pending'?'pending':'other';a.requests[p]++;` +
+		`if(!q.socket.webmuxRequested){q.socket.webmuxRequested=true;a.connectionsWithoutRequest--}` +
+		`if(p==='check'||p==='pending'){a.hitLinesWritten++;process.stdout.write('{"hit":true}\n',e=>{if(e)a.hitWriteErrors++;else a.hitLinesFlushed++})}` +
+		`if(p==='pending'){if(a.firstPendingMs<0)a.firstPendingMs=ms();return}` +
+		`if(p==='admission'){r.writeHead(200,{'Content-Type':'application/json','Connection':'close'});r.end(JSON.stringify(Object.assign({nowMs:ms()},a)));return}` +
+		`r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end('<title>FIRST_NAVIGATION_OK</title>')});` +
+		`s.on('connection',()=>{const n=ms();a.connections++;a.connectionsWithoutRequest++;if(a.firstConnectionMs<0)a.firstConnectionMs=n;a.lastConnectionMs=n});` +
+		`s.listen(0,'127.0.0.1',()=>process.stdout.write(JSON.stringify({port:s.address().port})+'\n'));process.stdin.resume();process.stdin.on('end',()=>s.close(()=>process.exit(0)));`
 	cmd := exec.CommandContext(ctx, node, "-e", script)
 	in, err := cmd.StdinPipe()
 	if err != nil {
