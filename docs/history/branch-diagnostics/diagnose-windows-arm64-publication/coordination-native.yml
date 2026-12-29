@@ -1,0 +1,74 @@
+name: Native Windows coordination repetition
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Paired native ARM64 publication comparison
+    runs-on: windows-11-arm
+    timeout-minutes: 50
+    env:
+      WEBMUX_SOURCE_TIMINGS: '1'
+      BASELINE: 38128797dc86ecffdffea8f210c471ebb51eaff2
+      CANDIDATE: 9a6860b9e25b96c70b8b5daba394f73baa8b600e
+      CANDIDATE_TREE: d85f4d3b6425f5a634c34e801ef03c0631537e32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: webmux/server/go.mod
+          architecture: arm64
+          cache-dependency-path: webmux/server/go.sum
+      - name: Run the original server target on each tree
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $root = Join-Path $env:RUNNER_TEMP 'webmux-arm64-publication-comparison'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'Arm64' -or (go env GOARCH).Trim() -ne 'arm64') {
+            throw 'Native ARM64 host and Go toolchain required'
+          }
+          if ((git rev-parse ($env:CANDIDATE + '^{tree}')).Trim() -ne $env:CANDIDATE_TREE) {
+            throw 'Unexpected integrated candidate tree'
+          }
+          $versions = [ordered]@{ baseline = $env:BASELINE; candidate = $env:CANDIDATE }
+          $results = foreach ($name in $versions.Keys) {
+            git checkout --detach $versions[$name]
+            if ($LASTEXITCODE -ne 0 -or (git rev-parse HEAD).Trim() -ne $versions[$name]) {
+              throw "Unable to select exact $name revision"
+            }
+            $memory = Get-CimInstance Win32_OperatingSystem
+            $drive = Get-PSDrive -Name ([IO.Path]::GetPathRoot($env:GITHUB_WORKSPACE).TrimEnd('\').TrimEnd(':'))
+            if ($memory.FreePhysicalMemory -lt ($memory.TotalVisibleMemorySize * 0.05) -or $drive.Free -lt 2GB) { throw 'Insufficient runner headroom' }
+            Push-Location webmux/server
+            try {
+              go test -json ./... -timeout=8m -count=1 | Tee-Object -FilePath "$root/$name.jsonl" | Out-Host
+              $exit = $LASTEXITCODE
+            } finally {
+              Pop-Location
+            }
+            [ordered]@{
+              variant = $name
+              source = $versions[$name]
+              tree = (git rev-parse 'HEAD^{tree}').Trim()
+              exitCode = $exit
+              freeMemoryKiB = $memory.FreePhysicalMemory
+              freeWorkspaceBytes = $drive.Free
+            }
+          }
+          @{ run = $env:GITHUB_RUN_ID; goVersion = (go version); results = $results } |
+            ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$root/comparison.json"
+          if (@($results | Where-Object exitCode -ne 0).Count -ne 0) { throw 'One or both compared trees failed the original server target' }
+      - name: Retain comparable server results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-arm64-publication-comparison
+          path: ${{ runner.temp }}/webmux-arm64-publication-comparison
