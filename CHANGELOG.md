@@ -1445,3 +1445,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-17T17:35:22Z] Reopen a registered managed Codex pane for review after its supervisor and app-server are lost on the same boot, gated by VerifyLostWorker (refs #1510) (task:01a27d96, by:Software Engineer/software_engineer)
 - [2026-12-18T01:26:55Z] Assert HTTP 400 and the missing launch-command diagnostic in the exec reconnect contract on all platforms (#1577) (task:01a2825a, by:Software Engineer/software_engineer)
 - [2026-12-18T04:17:03Z] Allow one explicit managed Codex review Recover after a verified unpublished worker discard without replaying the original admission (#1599) (task:01a28754, by:Software Engineer/software_engineer)
+- [2026-12-18T03:41:29Z] Add a branch-only Windows race diagnostic for the exact #1598 head and baseline without changing tests or deadlines (task:01a2871c, by:Software Engineer/software_engineer)
