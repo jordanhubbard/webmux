@@ -13,6 +13,7 @@ import (
 // Prepare includes executable lookup and command setup. Start includes OS
 // process creation; Wait includes Git work, scheduling, and command I/O cleanup.
 type Event struct {
+	StartBeforeCreation  *time.Duration        `json:"start_before_process_creation_ns,omitempty"`
 	ProcessCPU           *ProcessCPU           `json:"process_cpu,omitempty"`
 	WaitAfterProcessExit *time.Duration        `json:"wait_after_process_exit_ns,omitempty"`
 	ExecutableResolution string                `json:"executable_resolution,omitempty"`
@@ -153,8 +154,9 @@ func Start(ctx context.Context, phase string, preparedAt time.Time, command *exe
 	}
 	started := time.Now()
 	wait, err := startCommand(ctx, command, ownedGit, &event)
-	event.Start = time.Since(started)
-	waiting := time.Now()
+	startReturned := time.Now()
+	event.Start = startReturned.Sub(started)
+	waiting := startReturned
 	return func() error {
 		if err == nil {
 			err = wait()
@@ -163,7 +165,7 @@ func Start(ctx context.Context, phase string, preparedAt time.Time, command *exe
 			event.WindowsProcess = windowsProcessTiming(command.ProcessState, finished)
 			if state := command.ProcessState; state != nil {
 				event.ProcessCPU = &ProcessCPU{User: state.UserTime(), System: state.SystemTime()}
-				event.WaitAfterProcessExit = waitAfterProcessExit(state, started, finished)
+				event.StartBeforeCreation, event.WaitAfterProcessExit = observedProcessTimings(state, started, startReturned, finished)
 			}
 		}
 		if command.ProcessState != nil {

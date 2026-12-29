@@ -52,6 +52,15 @@ func coordinationWitnessFields(request int64, event gitobserve.Event) []any {
 		"prepare_ns", event.Prepare.Nanoseconds(), "start_ns", event.Start.Nanoseconds(),
 		"wait_ns", event.Wait.Nanoseconds(), "remaining_ns", event.Remaining.Nanoseconds(),
 		"has_deadline", event.HasDeadline, "outcome", event.Outcome, "exit_code", event.ExitCode}
+	if event.ProcessCPU != nil {
+		fields = append(fields, "process_cpu_user_ns", event.ProcessCPU.User.Nanoseconds(), "process_cpu_system_ns", event.ProcessCPU.System.Nanoseconds())
+	}
+	if event.StartBeforeCreation != nil {
+		fields = append(fields, "start_before_process_creation_ns", event.StartBeforeCreation.Nanoseconds())
+	}
+	if event.WaitAfterProcessExit != nil {
+		fields = append(fields, "wait_after_process_exit_ns", event.WaitAfterProcessExit.Nanoseconds())
+	}
 	if launch := event.WindowsLaunch; launch != nil {
 		group := []any{slog.Int64("streams_ns", launch.Streams.Nanoseconds()),
 			slog.Int64("before_create_ns", launch.BeforeCreate.Nanoseconds())}

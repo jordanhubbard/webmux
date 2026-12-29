@@ -6,17 +6,24 @@ import (
 	"time"
 )
 
-func waitAfterProcessExit(state *os.ProcessState, started, returned time.Time) *time.Duration {
+func observedProcessTimings(state *os.ProcessState, started, startReturned, waitReturned time.Time) (beforeCreation, afterExit *time.Duration) {
 	usage, ok := state.SysUsage().(*syscall.Rusage)
-	if !ok || usage == nil || usage.ExitTime == (syscall.Filetime{}) {
-		return nil
+	if !ok || usage == nil {
+		return nil, nil
 	}
-	// The exit time uses the wall clock, unlike the monotonic command timing.
-	// Discard impossible values if the wall clock changed during the command.
-	exit := time.Unix(0, usage.ExitTime.Nanoseconds())
-	lag := returned.Sub(exit)
-	if lag < 0 || lag > returned.Sub(started) {
-		return nil
+	// Kernel timestamps use the wall clock. Discard values outside the
+	// measured interval, for example after a wall clock adjustment.
+	if usage.CreationTime != (syscall.Filetime{}) {
+		elapsed := time.Unix(0, usage.CreationTime.Nanoseconds()).Sub(started)
+		if elapsed >= 0 && elapsed <= startReturned.Sub(started) {
+			beforeCreation = &elapsed
+		}
 	}
-	return &lag
+	if usage.ExitTime != (syscall.Filetime{}) {
+		lag := waitReturned.Sub(time.Unix(0, usage.ExitTime.Nanoseconds()))
+		if lag >= 0 && lag <= waitReturned.Sub(started) {
+			afterExit = &lag
+		}
+	}
+	return beforeCreation, afterExit
 }

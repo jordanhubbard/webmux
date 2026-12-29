@@ -7,4 +7,6 @@ import (
 	"time"
 )
 
-func waitAfterProcessExit(*os.ProcessState, time.Time, time.Time) *time.Duration { return nil }
+func observedProcessTimings(*os.ProcessState, time.Time, time.Time, time.Time) (*time.Duration, *time.Duration) {
+	return nil, nil
+}
