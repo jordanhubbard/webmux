@@ -62,3 +62,54 @@ The `TestManagedReviewAcrossLinuxReboot` phases ran against a single boot:
 After a refused attempt, the discarded `review-<revision>` directory stays in
 place. A later `os.Mkdir` then fails for the same claim revision, so recovery
 stays blocked even after the journal is restored.
+
+### Explicit Recover (#1599)
+
+Once the native journal is available again, click **Recover** on the original
+managed pane. This sends `POST /api/sessions/{pane}/reconnect` with
+`{"onlyIfInactive":true}`. Ordinary reconnect and thread attach do not retry a
+discarded attempt. Do not remove the retained supervisor directory or edit the
+admission journal.
+
+Recover checks that the pane is disconnected and still bound to the same
+claim, the original reservation matches the current policy, native profile, and
+verified repository, and the exact provisional launch has a durable verified
+stop receipt and an empty, unlocked publication marker. It reserves one
+separate retry for that claim. The original admission and supervisor artifacts
+are untouched. If the retry is itself uncertain or fails, it is not repeated.
+A missing receipt or marker, any hint of publication, changed ownership or
+policy, or unavailable repository identity refuses. If the exact journal is
+still missing, Recover refuses before reserving the retry. Older reservations
+that used a process-local profile seal cannot prove the unchanged profile after
+restart and remain retained. This reopens idle review only and cannot continue
+work without the #895 signed checkpoint.
+
+To reproduce on a disposable Linux guest with a running user systemd manager,
+use a short private fixture root and the pinned official Codex 0.174.0 binary.
+The test binds a counting provider on loopback port 27711. Run these commands
+from `webmux/server` (they stop only units started by this fresh fixture):
+
+```sh
+export WEBMUX_NATIVE_FIXTURE_ROOT=$(mktemp -d /tmp/wm-review.XXXXXX)
+export WEBMUX_CODEX_BINARY=/absolute/path/to/official/codex
+export WEBMUX_MANAGED_BINARY_SHA256=$(sha256sum "$WEBMUX_CODEX_BINARY" | cut -d' ' -f1)
+go test -race -c -o "$WEBMUX_NATIVE_FIXTURE_ROOT/httpapi.test" ./internal/httpapi
+run() {
+  WEBMUX_MANAGED_REVIEW_REBOOT=$1 "$WEBMUX_NATIVE_FIXTURE_ROOT/httpapi.test" \
+    -test.v -test.run '^TestManagedReviewAcrossLinuxReboot$'
+}
+run seed
+receipt="$WEBMUX_NATIVE_FIXTURE_ROOT/before.json"
+supervisor="webmux-supervisor-$(jq -r .Claim.supervisor_id "$receipt").service"
+worker=$(jq -r .Claim.execution_domain.unit "$receipt")
+systemctl --user kill --signal=SIGKILL --kill-whom=main "$supervisor" "$worker"
+# Wait for both units to go inactive or failed before continuing.
+WEBMUX_MANAGED_REVIEW_MISSING=1 run lost-supervisor
+run retry
+```
+
+`lost-supervisor` holds the original native journal, requires refusal and
+validates the stopped provisional worker. The separate `retry` process restores
+the journal, exercises the refusal controls, then races two explicit Recover
+requests. It verifies the original pane and thread, one published replacement,
+unchanged original custody and admission, and no provider requests.

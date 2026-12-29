@@ -23,9 +23,9 @@ func (s *Server) attachManagedThread(w http.ResponseWriter, r *http.Request, own
 	if !decodeEvaluatorJSON(w, r, &input) {
 		return
 	}
-	s.attachManagedThreadResponse(w, r, owner, r.PathValue("id"))
+	s.attachManagedThreadResponse(w, r, owner, r.PathValue("id"), nil)
 }
-func (s *Server) attachManagedThreadResponse(w http.ResponseWriter, r *http.Request, owner, thread string) {
+func (s *Server) attachManagedThreadResponse(w http.ResponseWriter, r *http.Request, owner, thread string, recoverPane *session.Session) {
 	s.operation.effects.RLock()
 	defer s.operation.effects.RUnlock()
 	ctx, stop, err := s.coordinatorContext(r.Context())
@@ -36,7 +36,7 @@ func (s *Server) attachManagedThreadResponse(w http.ResponseWriter, r *http.Requ
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	pane, err := s.openManagedThreadPane(ctx, owner, thread)
+	pane, err := s.openManagedThreadPane(ctx, owner, thread, recoverPane)
 	if err != nil {
 		if errors.Is(err, errManagedReviewNotIdle) {
 			writeError(w, http.StatusConflict, "The saved Codex task still has active or queued work. Its state was preserved.")

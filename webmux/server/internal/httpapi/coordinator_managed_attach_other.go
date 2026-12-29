@@ -7,6 +7,6 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/session"
 )
 
-func (*Server) openManagedThreadPane(context.Context, string, string) (session.Session, error) {
+func (*Server) openManagedThreadPane(context.Context, string, string, *session.Session) (session.Session, error) {
 	return session.Session{}, errCodexUnavailable
 }

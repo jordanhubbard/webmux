@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	native "github.com/jordanhubbard/webmux/server/internal/codexruntime"
@@ -19,21 +20,19 @@ import (
 	"github.com/jordanhubbard/webmux/server/internal/workersupervisor"
 )
 
-func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.ManagedExecution, profileRevision string, current func() error) (plane.ManagedExecution, error) {
+func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.ManagedExecution, profileRevision string, current, recoverDiscard func() error) (plane.ManagedExecution, error) {
 	var empty plane.ManagedExecution
 	verifiedProject := ""
+	if old.Project == "" {
+		// Bind an otherwise unscoped original admission to the repository when
+		// available. Review without a repository may still be tried once, but
+		// cannot later prove that the repository is unchanged for Recover.
+		if repository, err := plane.InspectRepository(ctx, old.Directory); err == nil {
+			verifiedProject = repository.ID
+		}
+	}
 	if err := s.sessionCoord.service.IdleManagedReplacementAllowed(old, verifiedProject); err != nil {
-		if old.Project != "" || !errors.Is(err, plane.ErrManagedExecutionConflict) {
-			return empty, err
-		}
-		repository, proofErr := plane.InspectRepository(ctx, old.Directory)
-		if proofErr != nil {
-			return empty, err
-		}
-		verifiedProject = repository.ID
-		if err := s.sessionCoord.service.IdleManagedReplacementAllowed(old, verifiedProject); err != nil {
-			return empty, err
-		}
+		return empty, err
 	}
 	policy, err := handoffpolicy.Load(s.store, old.Owner)
 	if err != nil || policy.Worker == nil || policy.Worker.BinarySHA256 != old.BinarySHA256 {
@@ -82,12 +81,18 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 		if ctx.Err() != nil || err != nil || fresh.Revision != policy.Revision || current() != nil {
 			return errCodexUnavailable
 		}
+		return s.sessionCoord.service.IdleManagedReplacementAllowed(old, verifiedProject)
+	}
+	// Keep authorization live for every RPC but verify host loss separately
+	// at the launch, native-open and publication boundaries. Repeating manager
+	// censuses at every RPC can exhaust the native request's short deadline.
+	boundary := func() error {
 		if sameBoot {
 			if _, err := verifyExit(); err != nil {
 				return err
 			}
 		}
-		return s.sessionCoord.service.IdleManagedReplacementAllowed(old, verifiedProject)
+		return guard()
 	}
 	if err := guard(); err != nil {
 		return empty, err
@@ -98,29 +103,77 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 	if _, err := s.store.InitializeOriginalOperations(ctx); err != nil {
 		return empty, err
 	}
-	digest := migrationConfiguration(old, profileRevision, policy.Revision)
-	if verifiedProject != "" {
-		digest = migrationConfiguration(old, profileRevision, policy.Revision, verifiedProject)
-	}
+	// The profile key used by the live guard is sealed with a per-server
+	// secret. Bind the durable intent to the normalized profile itself so an
+	// unchanged configuration still matches after a process restart.
+	digest := migrationConfiguration("managed-review-profile/v1", old, profile, policy.Revision, verifiedProject)
 	intent := storage.OriginalAdmission{
 		Scope: migrationConfiguration("managed-idle-review", old.Owner), RequestID: old.Revision(),
 		Digest:   digest,
 		NativeID: "pending:" + old.Revision(), Context: old.Revision(),
 	}
 	var result plane.ManagedExecution
-	var failure error
-	admitted, err := s.store.AdmitOriginalResult(ctx, intent, func() (string, error) {
-		result, failure = s.openIdleManagedReplacement(ctx, old, launch, *profile.NativeUID, profile, verifiedProject, exit, guard)
-		if failure != nil {
-			return "", failure
+	attempt := func(intent storage.OriginalAdmission, directory, project string, check func() error) (storage.OriginalAdmission, error) {
+		var failure error
+		admitted, err := s.store.AdmitOriginalResult(ctx, intent, func() (string, error) {
+			result, failure = s.openIdleManagedReplacement(ctx, old, launch, *profile.NativeUID, profile, directory, project, exit, check, boundary)
+			if failure != nil {
+				return "", failure
+			}
+			return result.Revision(), nil
+		})
+		if err != nil {
+			return admitted, err
 		}
-		return result.Revision(), nil
-	})
+		return admitted, failure
+	}
+	parent, suffix := filepath.Dir(old.SupervisorDirectory), old.Revision()[:24]
+	directory := filepath.Join(parent, "review-"+suffix)
+	admitted, err := attempt(intent, directory, verifiedProject, guard)
 	if err != nil {
 		return empty, err
 	}
-	if failure != nil {
-		return empty, failure
+	if recoverDiscard != nil && admitted.Disposition == "uncertain" && admitted.NativeID == intent.NativeID {
+		// This is a duplicate of the original, never a replay. Its journal
+		// reservation already matched the current claim, policy and profile.
+		project := verifiedProject
+		if old.Project != "" {
+			project = old.Project
+		}
+		ready := func() error {
+			repository, err := plane.InspectRepository(ctx, old.Directory)
+			if err != nil || repository.ID != project || recoverDiscard() != nil || !recovery.ManagedCodexJournalAvailable(ctx, launch.NativeHome, old.Thread, old.Directory) {
+				return workersupervisor.ErrRetained
+			}
+			return nil
+		}
+		if err := ready(); err != nil {
+			return empty, err
+		}
+		provisional := spec
+		provisional.Command = []string{launch.Binary, "app-server", "--listen", "unix://" + filepath.Join(directory, "native.sock")}
+		discarded, err := workersupervisor.VerifyDiscardedNativeReview(directory, provisional, launch.BinarySHA256)
+		if err != nil {
+			return empty, err
+		}
+		// A deterministic, separate once-only slot and directory. In particular,
+		// a failed or ambiguous Recover cannot consume the discard proof twice.
+		intent.Scope = migrationConfiguration("managed-idle-review-recover", old.Owner)
+		intent.Digest = migrationConfiguration(intent.Digest, discarded.ID)
+		// Recheck after waiting for admission, before starting the worker.
+		prelaunch := sync.OnceValue(ready)
+		admitted, err = attempt(intent, filepath.Join(parent, "retry-"+suffix), project, func() error {
+			if err := prelaunch(); err != nil {
+				return err
+			}
+			if err := recoverDiscard(); err != nil {
+				return err
+			}
+			return guard()
+		})
+		if err != nil {
+			return empty, err
+		}
 	}
 	if admitted.Disposition != "admitted" || result.Thread == "" {
 		return empty, workersupervisor.ErrRetained
@@ -128,12 +181,14 @@ func (s *Server) replaceIdleManagedWorker(ctx context.Context, old plane.Managed
 	return result, nil
 }
 
-func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.ManagedExecution, launch native.ManagedLaunch, uid uint32, profile codexRuntimeProfile, verifiedProject string, exit workersupervisor.WorkerExit, current func() error) (plane.ManagedExecution, error) {
+func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.ManagedExecution, launch native.ManagedLaunch, uid uint32, profile codexRuntimeProfile, directory, verifiedProject string, exit workersupervisor.WorkerExit, current, boundary func() error) (plane.ManagedExecution, error) {
 	var empty plane.ManagedExecution
+	if err := boundary(); err != nil {
+		return empty, err
+	}
 	if err := current(); err != nil {
 		return empty, err
 	}
-	directory := filepath.Join(filepath.Dir(old.SupervisorDirectory), "review-"+old.Revision()[:24])
 	discardKey, err := recovery.NewInstance()
 	if err != nil {
 		return empty, err
@@ -180,6 +235,9 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 		}
 		return worker.Check()
 	}
+	if err := boundary(); err != nil {
+		return empty, err
+	}
 	snapshot, err := catalog.ReopenIdleManagedThread(ctx, old.Owner, native.Thread{
 		ID: old.Thread, CreatedAt: old.ThreadCreated, Cwd: old.Directory,
 	}, guard)
@@ -201,11 +259,17 @@ func (s *Server) openIdleManagedReplacement(ctx context.Context, old plane.Manag
 	result.Socket = strings.TrimPrefix(remote[1], "unix://")
 	result.NativeInstance = snapshot.NativeInstance
 	result.SupervisorID, result.SupervisorDirectory = worker.Supervision().ID, worker.Supervision().Directory
+	if err := boundary(); err != nil {
+		return empty, err
+	}
 	if verifiedProject != "" {
 		repository, err := plane.InspectRepository(ctx, old.Directory)
-		if err != nil || repository.ID != verifiedProject || guard() != nil {
+		if err != nil || repository.ID != verifiedProject {
 			return empty, errCodexUnavailable
 		}
+	}
+	if err := guard(); err != nil {
+		return empty, err
 	}
 	// After attempting the ledger write, registration may have committed even
 	// if the operation returns an error. Leave its worker for reconciliation.
