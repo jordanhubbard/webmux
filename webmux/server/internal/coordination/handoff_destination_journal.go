@@ -191,6 +191,9 @@ func (s *Service) ReserveHandoffDestination(node, owner string, source Coordinat
 			out = previous
 			return nil
 		}
+		if err := s.admitMigrationDestination(tx, node, source, "migration-reserve"); err != nil {
+			return err
+		}
 		if b, e := managedExecutions(tx, false); e != nil {
 			return e
 		} else if b != nil {
@@ -331,12 +334,29 @@ func (s *Service) destinationTransition(node, owner, id string, revision uint64,
 // BeginDestinationPreparation grants a native preparation attempt once. Launch
 // itself also uses the independent supervisor's retained launch directory.
 func (s *Service) BeginDestinationPreparation(node, owner, id string, revision uint64) (DestinationHandoff, bool, error) {
-	return s.destinationTransition(node, owner, id, revision, func(_ *bolt.Tx, r *DestinationHandoff) (bool, error) {
+	return s.destinationTransition(node, owner, id, revision, func(tx *bolt.Tx, r *DestinationHandoff) (bool, error) {
 		if r.State != "reserved" {
 			return false, nil
 		}
+		if err := s.admitMigrationDestination(tx, node, r.Source, "migration-prepare"); err != nil {
+			return false, err
+		}
 		r.State = "prepare-pending"
 		return true, nil
+	})
+}
+
+// CheckDestinationAdmission revalidates policy before performing a newly
+// granted effect. Reading an earlier supervisor or native receipt needs no
+// such permit.
+func (s *Service) CheckDestinationAdmission(node, owner, id string, revision uint64) error {
+	return s.taskUpdate(node, func(tx *bolt.Tx, _ time.Time) error {
+		r, err := findDestination(tx, owner, id)
+		if err != nil || r.Node != node || r.Revision != revision ||
+			r.State != "prepare-pending" && r.State != "prepared" && r.State != "start-pending" {
+			return ErrTaskConflict
+		}
+		return s.admitMigrationDestination(tx, node, r.Source, "migration-dispatch")
 	})
 }
 
@@ -392,6 +412,9 @@ func (s *Service) RetainDestinationStart(node, owner, id string, revision uint64
 				return false, nil
 			}
 			return false, ErrTaskConflict
+		}
+		if err := s.admitMigrationDestination(tx, node, r.Source, "migration-start"); err != nil {
+			return false, err
 		}
 		r.Source = source
 		r.State = "start-pending"

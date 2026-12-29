@@ -102,6 +102,9 @@ func (s *Service) BeginNativeHandoff(node, owner string, observed NativeTaskInpu
 			result = TaskResult{Status: "handoff-retained", Task: task}
 			return nil
 		}
+		if err = s.admitTaskBackend(tx, task, observed.Project, "task-handoff"); err != nil {
+			return err
+		}
 		if task.Revision != c.Revision || task.Custodian != task.Spec.Original {
 			return ErrTaskConflict
 		}
@@ -113,6 +116,11 @@ func (s *Service) BeginNativeHandoff(node, owner string, observed NativeTaskInpu
 		}
 		if !liveTaskLease(task, c, string(bucket(tx, "meta").Get([]byte("history_epoch"))), now) {
 			return ErrTaskFence
+		}
+		if s.AdmissionGate != nil {
+			if err = retainTaskBackendProject(tx, task, observed.Project); err != nil {
+				return err
+			}
 		}
 		if task.Fence == math.MaxUint64 || task.Revision == math.MaxUint64 {
 			return ErrTaskLimit
@@ -243,6 +251,13 @@ func (s *Service) handoffTransition(node, owner, id, request, handoff string, re
 		}
 		if task.Revision == math.MaxUint64 {
 			return ErrTaskLimit
+		}
+		// Leaving destination-ready grants execution custody. Other source
+		// transitions record evidence for custody that was already retained.
+		if expected == "destination-ready" {
+			if err = s.admitTaskBackend(tx, task, nil, "migration-start"); err != nil {
+				return err
+			}
 		}
 		status, err := apply(&task)
 		if err != nil {

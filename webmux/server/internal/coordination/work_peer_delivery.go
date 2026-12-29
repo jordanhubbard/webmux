@@ -135,6 +135,9 @@ func (s *Service) PreparePeerWorkDelivery(node, owner, id string, scope SenderSc
 		if a.State != "admitted" || !peerDeliveryNative(a, native) || !native.Active || !peerDeliveryWorker(a, inputs, proof, now) {
 			return ErrAssignmentConflict
 		}
+		if err = s.admit(owner, native.Project, "work-deliver"); err != nil {
+			return err
+		}
 		prior, err := retainedPeerDelivery(tx, a)
 		if err != nil {
 			return err
@@ -203,6 +206,9 @@ func (s *Service) BeginPeerWorkDelivery(node, owner, id string, scope SenderScop
 		if a.State != "admitted" || !native.Active || !peerDeliveryWorker(a, inputs, proof, now) {
 			return ErrAssignmentConflict
 		}
+		if err = s.admit(owner, native.Project, "work-deliver"); err != nil {
+			return err
+		}
 		d.Dispatch.State, d.Dispatch.Updated = "uncertain", now
 		a.DeliveryState, a.Updated = "uncertain", now
 		if err = put(bucket(tx, peerWorkDeliveriesBucket), id, *d); err != nil {
@@ -238,7 +244,7 @@ func (s *Service) CheckPeerWorkDelivery(node, owner, id string, scope SenderScop
 		if d == nil || d.Dispatch.ID != dispatch || d.Dispatch.State != "uncertain" || d.Dispatch.NativeTurn != turn || d.Dispatch.Target != native.Ref || a.State != "admitted" || !native.Active || !peerDeliveryNative(a, native) || !peerDeliveryWorker(a, inputs, proof, now) {
 			return ErrAssignmentConflict
 		}
-		return nil
+		return s.admit(owner, native.Project, "work-deliver")
 	})
 }
 

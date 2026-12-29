@@ -113,6 +113,9 @@ func (s *Service) PeerWorkOfferRecord(node string, scope SenderScope, e PeerWork
 		return out, ErrUnauthorized
 	}
 	err := s.assignmentUpdate(node, nil, func(tx *bolt.Tx, now time.Time) error {
+		if err := s.admitMemberProject(tx, scope.ReceiverOwner, e.Project, e.Worker, "work-offer"); err != nil {
+			return err
+		}
 		var err error
 		out, err = usableOffer(tx, node, scope.ReceiverOwner, e.Project, e.Worker, e.OfferRevision, e.Spec.ContextDigest, now)
 		return err
@@ -151,6 +154,11 @@ func (s *Service) ExchangePeerWork(node string, scope SenderScope, inputs []Memb
 		a, found, err := get[WorkAssignment](bucket(tx, "work_assignments"), e.DestinationID())
 		if err != nil {
 			return err
+		}
+		if operation == "admit" {
+			if err = s.admitMemberProject(tx, scope.ReceiverOwner, e.Project, e.Worker, "work-admit"); err != nil {
+				return err
+			}
 		}
 		if found {
 			if !incomingWork(a, node, scope.ReceiverOwner) || a.PeerOrigin.Hash() != e.Hash() {

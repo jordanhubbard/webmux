@@ -87,6 +87,11 @@ func (s *Service) RecordWorkResultNotice(node, owner, id, resultDigest, input, s
 		if !found || !r.NativeStopped || r.Digest != resultDigest || (a.Acceptance != nil && (state == "prepared" || a.SourceNotice == nil)) || !nativeTaskSubject(native, p.Spec, owner, node, a.Project) || p.Custodian != p.Spec.Original || a.ParentScope != p.Spec.Scope || a.ParentRuntime != native.Runtime || a.ParentNativeSession != native.NativeSession || a.ParentNativeRevision != native.NativeRevision || native.Project.Worktree != a.SourceWorktree {
 			return ErrAssignmentConflict
 		}
+		if state == "prepared" {
+			if err = s.admit(owner, native.Project, "work-deliver"); err != nil {
+				return err
+			}
+		}
 		if a.SourceNotice != nil {
 			if a.SourceNotice.Digest != resultDigest || a.SourceNotice.Input != input {
 				return ErrAssignmentConflict

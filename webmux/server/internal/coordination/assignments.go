@@ -218,6 +218,23 @@ func holdsCapacity(a WorkAssignment) bool {
 	return a.State != "proposed" && a.State != "completed" && a.State != "failed"
 }
 
+// Resolve the policy subject from the ledger rather than an offer, assignment
+// or peer payload. Configured owners with missing repository evidence must
+// reach the same policy decision as other standalone admission entry points.
+func (s *Service) admitMemberProject(tx *bolt.Tx, owner, project string, ref Ref, action string) error {
+	if s.AdmissionGate == nil {
+		return nil
+	}
+	member, found, err := get[Member](bucket(tx, "members"), ref.Key())
+	if err != nil {
+		return err
+	}
+	if !found || member.Ref != ref || member.Ref.Owner != owner || projectID(member) != project {
+		return s.admit(owner, nil, action)
+	}
+	return s.admit(owner, member.Project, action)
+}
+
 // ProposeWork retains an explicit work unit and its original parent scope. It
 // neither starts a worker nor changes the parent's execution/steering custody.
 func (s *Service) ProposeWork(node, owner string, spec WorkSpec) (WorkAssignment, error) {
@@ -298,6 +315,9 @@ func (s *Service) proposeWork(node, owner string, spec WorkSpec, native *NativeT
 		if sourceWorktree == "" {
 			return ErrAssignmentConflict
 		}
+		if err = s.admitMemberProject(tx, owner, parent.Project, parent.Custodian, "work-propose"); err != nil {
+			return err
+		}
 		id := workID(owner, parent.Project, spec.Parent, spec.Key)
 		prior, ok, err := get[WorkAssignment](bucket(tx, "work_assignments"), id)
 		if err != nil {
@@ -338,6 +358,11 @@ func (s *Service) OfferWork(node, token string, inputs []MemberInput, proof Work
 		}
 		if self.Ref != proof.Ref || projectID(self) != proof.Project || self.Project == nil || self.Project.Source != "verified-git" || (!proof.Local || self.ExecutionHost != proof.ExecutionHost || self.Project.Worktree != proof.Worktree) {
 			return ErrUnauthorized
+		}
+		if available {
+			if err = s.admit(self.Ref.Owner, self.Project, "work-offer"); err != nil {
+				return err
+			}
 		}
 		previous, ok, err := get[WorkOffer](bucket(tx, "work_offers"), self.Ref.Key())
 		if err != nil {
@@ -439,6 +464,9 @@ func (s *Service) AdmitWork(node, owner, id string, worker Ref, offerRevision ui
 		}
 		if a.PeerOrigin != nil || a.PeerExecution != nil {
 			return ErrAssignmentConflict
+		}
+		if err = s.admitMemberProject(tx, owner, a.Project, worker, "work-admit"); err != nil {
+			return err
 		}
 		if a.State != "proposed" {
 			if a.Worker != nil && *a.Worker == worker && a.OfferRevision == offerRevision {
@@ -645,6 +673,9 @@ func (s *Service) ReportWork(node, token string, inputs []MemberInput, proof *Wo
 			}
 			if a.State != "acknowledged" {
 				return ErrAssignmentConflict
+			}
+			if err = s.admit(self.Ref.Owner, self.Project, "work-start"); err != nil {
+				return err
 			}
 			a.State = "start-claimed"
 		case "result", "failure":

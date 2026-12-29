@@ -103,6 +103,10 @@ func (s *Service) executeWithPeers(ctx context.Context, node, token string, inpu
 			admitted = err
 			return nil
 		}
+		if err := s.admit(member.Ref.Owner, member.Project, request.Action); err != nil {
+			admitted = err
+			return nil
+		}
 		key := digest([]byte(member.Ref.Key() + "\n" + request.ID))
 		data, _ := json.Marshal(request)
 		hash := digest(data)
