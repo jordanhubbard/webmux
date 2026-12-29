@@ -1,0 +1,67 @@
+name: Native ARM64 shell readiness comparison
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  readiness:
+    name: ARM64 shell readiness (${{ matrix.mode }})
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [plain, traced]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: webmux/server/go.mod
+          cache-dependency-path: webmux/server/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.22.3'
+      - name: Verify the original program and test assertions
+        run: |
+          set -eu
+          source=3af8a382e418c43e00c8aafdd1e1c86ab423521f
+          git diff --exit-code "$source" HEAD -- . ':!.github/workflows/coordination-native.yml' ':!tests/e2e/start-server.mts'
+          sh scripts/check-linux-arm64.sh
+          mkdir "$RUNNER_TEMP/shell-ready"
+          printf '%s\n' "$source" > "$RUNNER_TEMP/shell-ready/source.txt"
+          git diff "$source" HEAD -- tests/e2e/start-server.mts > "$RUNNER_TEMP/shell-ready/fixture.patch"
+          go env -json GOOS GOARCH GOHOSTOS GOHOSTARCH GOVERSION > "$RUNNER_TEMP/shell-ready/platform.json"
+      - name: Configure Ubuntu package mirrors and network bounds
+        run: sudo -n env GITHUB_ACTIONS=true python3 scripts/configure-ci-apt.py
+      - name: Install the original browser and terminal fixture dependencies
+        working-directory: webmux
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          sudo -n apt-get install -y tmux dbus gnome-keyring systemd python3-gi strace
+          npm run build --workspace=frontend
+      - name: Run the original shell-readiness browser regressions
+        working-directory: webmux
+        env:
+          DIAGNOSTIC_MODE: ${{ matrix.mode }}
+          WEBMUX_SOURCE_TIMINGS: '1'
+        run: |
+          set -o pipefail
+          result=0
+          for spec in session-recovery terminal-clipboard terminal-connect terminal-tmux-scrollback; do
+            receipt="$RUNNER_TEMP/shell-ready/$spec"
+            mkdir "$receipt"
+            if [[ "$DIAGNOSTIC_MODE" == traced ]]; then
+              export WEBMUX_TEST_RECOVERY_TRACE="$receipt/syscalls"
+            fi
+            npm run test:e2e:go -- "$spec.spec.ts" --output="$receipt/browser" | tee "$receipt/test.log" || result=1
+          done
+          exit "$result"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: arm64-shell-ready-${{ matrix.mode }}
+          path: ${{ runner.temp }}/shell-ready
