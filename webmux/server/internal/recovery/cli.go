@@ -542,9 +542,25 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		codexSelection = newCodexSelectionObserver(binary, cwd, args)
 		if codexSelection != nil {
 			defer codexSelection.close()
-			codexSelection.attach(cmd)
 			codexSelections = codexSelection.observations
 		}
+	}
+	helper, _ := os.Executable()
+	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
+	var browserSource *cliBrowserSource
+	if codexSelection != nil {
+		var prefix []string
+		browserSource, prefix = prepareCLIBrowserSource(event, helper, args)
+		defer browserSource.close()
+		launchArgs = append(prefix, launchArgs...)
+	}
+	cmd := exec.Command(binary, launchArgs...)
+	cmd.Dir = cwd
+	// Commands launched by a coding CLI do not own its terminal's foreground
+	// recovery identity. A new provider's distinct instance remains independent.
+	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), instance)
+	if codexSelection != nil {
+		codexSelection.attach(cmd)
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	var completed <-chan error
