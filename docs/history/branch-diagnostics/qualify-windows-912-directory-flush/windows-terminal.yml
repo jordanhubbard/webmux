@@ -1,0 +1,169 @@
+# Opt-in diagnostic on this branch.
+name: Native Windows directory flush qualification
+on:
+  workflow_dispatch:
+    inputs:
+      suite_only:
+        description: Run only the native recovery package suite
+        type: boolean
+        default: false
+      restart_only:
+        description: Run only the two-process restart fixture control
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  publication:
+    name: Native Windows publication (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, arch: amd64, setup_arch: x64, os_arch: X64 }
+          - { runner: windows-11-arm, arch: arm64, setup_arch: arm64, os_arch: Arm64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: webmux/server/go.mod
+          architecture: ${{ matrix.setup_arch }}
+          cache-dependency-path: webmux/server/go.sum
+      - name: Run native file and directory flush controls
+        shell: pwsh
+        working-directory: webmux/server
+        env:
+          WEBMUX_TEST_WIN_PUBLICATION: '1'
+          EXPECTED_GO_ARCH: ${{ matrix.arch }}
+          EXPECTED_OS_ARCH: ${{ matrix.os_arch }}
+          SUITE_ONLY: ${{ inputs.suite_only }}
+          RESTART_ONLY: ${{ inputs.restart_only }}
+        run: |
+          $env:GOFLAGS = '-buildvcs=false'
+          if ($env:SUITE_ONLY -eq 'true' -and $env:RESTART_ONLY -eq 'true') {
+            throw 'Choose either the suite or the restart fixture.'
+          }
+          $receipt = Join-Path $env:RUNNER_TEMP 'webmux-publication'
+          New-Item -ItemType Directory -Path $receipt -ErrorAction Stop | Out-Null
+          $candidate = 'fa6aa5b9873838d23ca5fded2c314b103597c553'
+          git -C ../.. diff --exit-code $candidate HEAD -- webmux/server ':!webmux/server/internal/recovery/publication_native_diagnostic_windows_test.go'
+          if ($LASTEXITCODE -ne 0) { throw 'The test fixture changes the tested server source.' }
+          $platform = go env -json GOOS GOHOSTOS GOARCH GOHOSTARCH GOVERSION | ConvertFrom-Json
+          $os = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+          if ($os -ne $env:EXPECTED_OS_ARCH -or $platform.GOOS -ne 'windows' -or $platform.GOHOSTOS -ne 'windows' -or
+              $platform.GOARCH -ne $env:EXPECTED_GO_ARCH -or $platform.GOHOSTARCH -ne $env:EXPECTED_GO_ARCH) {
+            throw 'The diagnostic requires the specified native Windows host.'
+          }
+          @{ source = $candidate; osArchitecture = $os; platform = $platform } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $receipt 'source.json')
+          if ($env:SUITE_ONLY -eq 'true' -or $env:RESTART_ONLY -eq 'true') { return }
+          $log = Join-Path $receipt 'publication.jsonl'
+          go test -json -count=1 -timeout=45s -run '^TestWindowsPublicationDirectoryDiagnostic$' ./internal/recovery | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          $events = @(Get-Content $log | ConvertFrom-Json)
+          if ($code -ne 0 -or @($events | Where-Object { $_.Action -eq 'pass' -and $_.Test -eq 'TestWindowsPublicationDirectoryDiagnostic' }).Count -ne 1) {
+            throw 'Native publication diagnostic did not pass its control.'
+          }
+      - name: Verify the restart fixture across separate processes on the same boot
+        if: ${{ !inputs.suite_only }}
+        shell: pwsh
+        working-directory: webmux/server
+        env:
+          RESTART_ONLY: ${{ inputs.restart_only }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GOFLAGS = '-buildvcs=false'
+          $receipt = Join-Path $env:RUNNER_TEMP 'webmux-publication'
+          $fixture = Join-Path $env:RUNNER_TEMP ('webmux-restart-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          $env:WEBMUX_TEST_PUBLICATION_RESTART_CACHE = Join-Path $fixture 'cache'
+          $binary = Join-Path $fixture 'recovery.test.exe'
+          go test -c -o $binary ./internal/recovery
+          if ($LASTEXITCODE -ne 0) { throw 'Could not compile the restart fixture.' }
+          $witnesses = foreach ($phase in @('prepare', 'verify')) {
+            $env:WEBMUX_TEST_PUBLICATION_RESTART_MODE = $phase
+            $log = Join-Path $receipt "restart-$phase.txt"
+            & $binary '-test.v' '-test.run=^TestWindowsPublicationRestart$' | Tee-Object -FilePath $log | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Restart fixture $phase failed." }
+            $match = @(Select-String -Path $log -Pattern 'restart fixture revision=\d+ sha256=[0-9a-f]{64}')
+            if ($match.Count -ne 1) { throw "Restart fixture $phase did not emit exactly one witness." }
+            $match[0].Matches[0].Value
+          }
+          if ($witnesses[0] -ne $witnesses[1]) { throw 'The fresh process found different published state.' }
+          if ($env:RESTART_ONLY -eq 'true') {
+            $destination = Join-Path $receipt 'recovery.test.exe'
+            Copy-Item -LiteralPath $binary -Destination $destination
+            $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  recovery.test.exe" | Set-Content -Encoding ascii (Join-Path $receipt 'recovery.test.exe.sha256')
+          }
+      - name: Compare directory flushes on disposable exFAT
+        if: ${{ matrix.arch == 'amd64' && !inputs.suite_only && !inputs.restart_only }}
+        shell: pwsh
+        working-directory: webmux/server
+        env:
+          WEBMUX_TEST_WIN_PUBLICATION: '1'
+          WEBMUX_TEST_WIN_PUBLICATION_FS: exFAT
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:GOFLAGS = '-buildvcs=false'
+          $receipt = Join-Path $env:RUNNER_TEMP 'webmux-publication'
+          $fixture = Join-Path $env:RUNNER_TEMP ('webmux-exfat-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          $image = Join-Path $fixture 'flush-control.vhd'
+          $commands = Join-Path $fixture 'diskpart.txt'
+          @(
+            "create vdisk file=`"$image`" maximum=64 type=expandable"
+            "select vdisk file=`"$image`""
+            'attach vdisk'
+          ) | Set-Content -Encoding ascii $commands
+          try {
+            diskpart /s $commands
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the disposable comparison disk.' }
+            $mounted = Get-DiskImage -ImagePath $image
+            if (!$mounted.Attached) { throw 'The comparison VHD is not attached.' }
+            $disk = $mounted | Get-Disk
+            if ($disk.IsBoot -or $disk.IsSystem -or $disk.Size -ne 64MB -or $disk.PartitionStyle -ne 'RAW') {
+              throw 'Disk identity or initial state differs from the new comparison VHD.'
+            }
+            $partition = $disk | Initialize-Disk -PartitionStyle MBR -PassThru |
+              New-Partition -UseMaximumSize -AssignDriveLetter
+            $volume = $partition | Format-Volume -FileSystem exFAT -NewFileSystemLabel WM912EXFAT -Confirm:$false
+            if (!$volume.DriveLetter -or $volume.FileSystem -ne 'exFAT') {
+              throw 'The owned comparison partition did not mount as exFAT.'
+            }
+            $tempPath = Join-Path "$($volume.DriveLetter):\" 'webmux-publication'
+            New-Item -ItemType Directory -Path $tempPath | Out-Null
+            $env:TMP = $tempPath
+            $env:TEMP = $tempPath
+            $log = Join-Path $receipt 'publication-exfat.jsonl'
+            go test -json -count=1 -timeout=45s -run '^TestWindowsPublicationDirectoryDiagnostic$' ./internal/recovery | Tee-Object -FilePath $log
+            if ($LASTEXITCODE -ne 0) { throw 'The exFAT comparison did not complete.' }
+          } finally {
+            if (Test-Path -LiteralPath $image) {
+              $mounted = Get-DiskImage -ImagePath $image
+              if ($mounted.Attached) { $mounted | Dismount-DiskImage | Out-Null }
+            }
+          }
+      - name: Run the native recovery regression suite
+        if: ${{ !inputs.restart_only }}
+        shell: pwsh
+        working-directory: webmux/server
+        env:
+          WEBMUX_TEST_WIN_PUBLICATION: '0'
+          EXPECTED_GO_ARCH: ${{ matrix.arch }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'webmux-publication/recovery-suite.jsonl'
+          $race = @()
+          if ($env:EXPECTED_GO_ARCH -eq 'amd64') { $race += '-race' }
+          go test @race -json -count=1 -timeout=6m ./internal/recovery | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -ne 0) { throw 'The native recovery regression suite failed.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: windows-publication-${{ matrix.arch }}
+          path: ${{ runner.temp }}/webmux-publication
