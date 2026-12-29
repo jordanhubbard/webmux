@@ -90,6 +90,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Publish verified managed Codex peers without a viewer (#1499)
 - Retain the original project on managed Codex executions (#1499)
 - Verify the managed Codex source project before launch (#1499)
+### Other
+- Attribute Windows Git witness deadlines to process creation, repository reads, or live job members in coordination inspection traces (#1528)
 
 ## [1.9.20] - 2026-12-14
 
@@ -1436,3 +1438,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-29T01:35:28Z] Verify the managed shell exit status before closing a tmux-backed window (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
 - [2026-12-17T13:22:03Z] Publish verified OpenCode continuation qualification commits (#1225/#1231/#1233/#1538) to draft PR #1229 (task:01a27d98, by:Software Engineer/software_engineer)
 - [2026-12-17T06:18:34Z] Windows cancellation control (#715) now records Node fixture admission counters (TCP accepts, parsed requests by path, hit-line write/flush) before navigation and at hit-wait end, classifying a missing fixture hit as no_browser_connection / connection_without_request / hit_not_flushed / hit_flushed_not_scanned; assertions and deadlines unchanged (task:01a27d97, by:Software Engineer/software_engineer)
+- [2026-12-17T15:46:09Z] Attribute Windows AMD64 repository witness timeouts to launch, job reads, or live members in the coordination refusal trace; fixture assertions, timeouts and retries unchanged (#1528) (task:01a27d96, by:Software Engineer/software_engineer)
