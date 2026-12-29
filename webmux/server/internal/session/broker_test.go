@@ -25,6 +25,7 @@ type fakeProcess struct {
 	once       sync.Once
 	input      chan string
 	delayClose bool
+	exitResult *terminal.Exit
 }
 
 func fake() *fakeProcess {
@@ -41,8 +42,14 @@ func (p *fakeProcess) Write(data []byte) (int, error) {
 	}
 }
 func (p *fakeProcess) Resize(int, int) error { return nil }
-func (p *fakeProcess) Wait() terminal.Exit   { <-p.done; return terminal.Exit{Code: 7} }
-func (p *fakeProcess) exit()                 { p.once.Do(func() { _ = p.writer.Close(); close(p.done) }) }
+func (p *fakeProcess) Wait() terminal.Exit {
+	<-p.done
+	if p.exitResult != nil {
+		return *p.exitResult
+	}
+	return terminal.Exit{Code: 7}
+}
+func (p *fakeProcess) exit() { p.once.Do(func() { _ = p.writer.Close(); close(p.done) }) }
 func (p *fakeProcess) Close() error {
 	if !p.delayClose {
 		p.exit()
@@ -99,10 +106,89 @@ func eventually(t *testing.T, check func() bool) {
 	}
 }
 
+func TestSuccessfulExitClosesWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		exit   terminal.Exit
+		closed bool
+	}{
+		{"success", terminal.Exit{Code: 0}, true},
+		{"failure", terminal.Exit{Code: 7}, false},
+		{"signal", terminal.Exit{Code: -1}, false},
+		{"wait error", terminal.Exit{Code: 0, Err: errors.New("wait failed")}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, store, launched := fixture(t)
+			s := create(t, b, "owner")
+			p := <-launched
+			p.exitResult = &tc.exit
+			sibling := create(t, b, "owner")
+			<-launched
+			sub, _, _, _, err := b.SubscribeEvents("owner", 0, "", EventFilter{Session: s.ID, Types: []string{"session.exited"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sub.Close()
+			viewer, err := b.Join("owner", s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer b.Leave("owner", s.ID, viewer.ID)
+			p.exit()
+			recvEvent(t, sub)
+			got, err := b.Get("owner", s.ID)
+			if err != nil || got.State != "disconnected" || got.Minimized != tc.closed {
+				t.Fatalf("exited session: %+v, %v", got, err)
+			}
+			other, err := b.Get("owner", sibling.ID)
+			if err != nil || other.Minimized {
+				t.Fatalf("sibling changed: %+v, %v", other, err)
+			}
+			var saved document
+			if err := store.ReadSessions(&saved); err != nil {
+				t.Fatal(err)
+			}
+			if len(saved.Sessions) != 2 {
+				t.Fatalf("lost registrations: %+v", saved)
+			}
+			for _, value := range saved.Sessions {
+				if value.ID == s.ID && value.Minimized != tc.closed {
+					t.Fatalf("visibility was not persisted: %+v", value)
+				}
+			}
+			// A viewer that missed the exit notification gets the current visibility on join.
+			lateViewer, err := b.Join("owner", s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer b.Leave("owner", s.ID, lateViewer.ID)
+			event(t, lateViewer, "viewer_join")
+			if status := event(t, lateViewer, "status"); status["state"] != "disconnected" || status["minimized"] != tc.closed {
+				t.Fatalf("late viewer status: %+v", status)
+			}
+			for {
+				select {
+				case <-viewer.Ready():
+					ev := viewer.Take()
+					if ev["type"] == "status" && ev["state"] == "disconnected" {
+						if ev["minimized"] != tc.closed {
+							t.Fatalf("exit status: %+v", ev)
+						}
+						return
+					}
+				case <-time.After(10 * time.Second):
+					t.Fatal("missing exit status")
+				}
+			}
+		})
+	}
+}
+
 func TestSessionLifecycleAndStaleGeneration(t *testing.T) {
 	b, store, launched := fixture(t)
 	s := create(t, b, "owner")
 	first := <-launched
+	first.exitResult = &terminal.Exit{Code: 0}
 	first.delayClose = true // Let old output/exit arrive after a successful reconnect.
 	first.output(t, "first λ\n")
 	eventually(t, func() bool { value, _ := b.Get("owner", s.ID); return value.State == "connected" })
@@ -127,6 +213,9 @@ func TestSessionLifecycleAndStaleGeneration(t *testing.T) {
 	value, _ := b.Get("owner", s.ID)
 	if value.State != "connected" {
 		t.Fatalf("old exit changed new state: %s", value.State)
+	}
+	if value.Minimized {
+		t.Fatal("old successful exit closed the new window")
 	}
 	if err := b.Input("owner", s.ID, "hello\r"); err != nil {
 		t.Fatal(err)

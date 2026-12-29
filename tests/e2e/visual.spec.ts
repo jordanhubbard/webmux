@@ -90,7 +90,7 @@ for (const { width, height, suffix } of [
     page.on('pageerror', error => errors.push(error.message));
     try {
       await page.goto('/');
-      const tile = page.getByTestId(`tile-cell-${session.id}`);
+      const tile = page.getByTestId(`tile-cell-${session.id}`).filter({ visible: true });
       const rows = tile.locator('.xterm-rows');
       const input = tile.locator('.xterm-helper-textarea');
       if (suffix) {
@@ -120,7 +120,8 @@ for (const { width, height, suffix } of [
       await search.press('Escape');
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '0');
       await input.focus();
-      await page.keyboard.type('exit');
+      // Failed exits remain visible for inspection and reconnect.
+      await page.keyboard.type('fail');
       await page.keyboard.press('Enter');
       const reconnect = tile.getByRole('button', { name: 'Reconnect', exact: true }).last();
       await expect(reconnect).toBeVisible();
@@ -153,7 +154,23 @@ for (const { width, height, suffix } of [
         await expect(search).toHaveValue('needle');
         await expect(tile.getByText('1/1', { exact: true })).toBeVisible();
         await expect(canvas).toHaveAttribute('data-rendered-search-matches', '1');
+        await page.setViewportSize({ width, height });
+        await expect.poll(async () => Number(await surface.getAttribute('data-terminal-columns'))).toBe(wideColumns);
       }
+      // A subsequent successful exit closes the window and survives reload,
+      // while retaining its registration for inspection through Sessions.
+      await input.focus();
+      await page.keyboard.type('exit');
+      await page.keyboard.press('Enter');
+      await expect(tile).toHaveCount(0);
+      const saved = await request.get('/api/sessions');
+      expect(saved.ok()).toBe(true);
+      expect((await saved.json()).find((value: { id: string }) => value.id === session.id))
+        .toMatchObject({ state: 'disconnected', minimized: true });
+      await page.reload();
+      await page.getByRole('button', { name: 'Go to session', exact: true }).click();
+      await expect(page.getByTestId(`session-option-${session.id}`)).toContainText('minimized');
+      await expect(tile).toHaveCount(0);
       expect(errors).toEqual([]);
     } finally {
       expect((await request.delete(`/api/sessions/${session.id}`)).ok()).toBe(true);

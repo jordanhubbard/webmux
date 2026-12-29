@@ -279,6 +279,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
         }
         break;
       case 'status':
+        if (msg.minimized === true) window.dispatchEvent(new Event('webmux-sessions-changed'));
         if (msg.cols && msg.rows && termRef.current) {
           remoteSizeRef.current = { cols: msg.cols, rows: msg.rows };
           const term = termRef.current;

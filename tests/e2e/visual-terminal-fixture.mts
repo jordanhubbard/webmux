@@ -18,8 +18,8 @@ process.stdin.on('data', (data: Buffer) => {
   while ((end = pending.indexOf('\r')) >= 0) {
     const line = pending.slice(0, end);
     pending = pending.slice(end + 1);
-    if (line === 'exit') {
-      process.stdout.write('fixture stopped\r\n', () => process.exit(0));
+    if (line === 'exit' || line === 'fail') {
+      process.stdout.write('fixture stopped\r\n', () => process.exit(line === 'fail' ? 7 : 0));
       return;
     }
     if (line === 'redraw') {

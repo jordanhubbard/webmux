@@ -1366,10 +1366,15 @@ func (b *Broker) read(id string, r *run) {
 	}
 	e.value.State = "disconnected"
 	e.value.UpdatedAt = now()
-	b.broadcastLocked(e, Event{"type": "status", "session_id": id, "state": "disconnected", "message": fmt.Sprintf("Process exited with code %d", exit.Code), "transcript_enabled": false})
+	// Close the window without deleting its registration or recovery evidence.
+	// A failed wait cannot establish that the process exited successfully.
+	if exit.Code == 0 && exit.Err == nil {
+		e.value.Minimized = true
+	}
 	if err := b.persistLocked(); err != nil {
 		b.logger.Error("save terminal exit", "error", err)
 	}
+	b.broadcastLocked(e, Event{"type": "status", "session_id": id, "state": "disconnected", "message": fmt.Sprintf("Process exited with code %d", exit.Code), "transcript_enabled": false, "minimized": e.value.Minimized})
 	b.audit(map[string]any{"type": "session_exited", "session_id": id, "exit_code": exit.Code})
 	b.emitLocked(e, "session.exited", map[string]any{"state": "disconnected", "exit_code": exit.Code})
 }
