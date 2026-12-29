@@ -11,9 +11,10 @@ import (
 
 // Event deliberately contains no argv, paths, environment, output or error text.
 // Prepare includes executable lookup and command setup. Start includes OS
-// process creation; Wait includes Git work and scheduling.
-// These timings alone cannot distinguish CPU scheduling from Git execution.
+// process creation; Wait includes Git work, scheduling, and command I/O cleanup.
 type Event struct {
+	ProcessCPU           *ProcessCPU           `json:"process_cpu,omitempty"`
+	WaitAfterProcessExit *time.Duration        `json:"wait_after_process_exit_ns,omitempty"`
 	ExecutableResolution string                `json:"executable_resolution,omitempty"`
 	Prepare              time.Duration         `json:"prepare_ns"`
 	Phase                string                `json:"phase"`
@@ -89,6 +90,12 @@ type WindowsJobProcess struct {
 	ReadBytes        uint64        `json:"read_bytes"`
 }
 
+// ProcessCPU reports operating-system accounting for the reaped command.
+type ProcessCPU struct {
+	User   time.Duration `json:"user_ns"`
+	System time.Duration `json:"system_ns"`
+}
+
 type traceKey struct{}
 
 // WithTrace scopes a synchronous observer to an explicit qualification context.
@@ -154,6 +161,10 @@ func Start(ctx context.Context, phase string, preparedAt time.Time, command *exe
 			finished := time.Now()
 			event.Wait = finished.Sub(waiting)
 			event.WindowsProcess = windowsProcessTiming(command.ProcessState, finished)
+			if state := command.ProcessState; state != nil {
+				event.ProcessCPU = &ProcessCPU{User: state.UserTime(), System: state.SystemTime()}
+				event.WaitAfterProcessExit = waitAfterProcessExit(state, started, finished)
+			}
 		}
 		if command.ProcessState != nil {
 			event.ExitCode = command.ProcessState.ExitCode()
