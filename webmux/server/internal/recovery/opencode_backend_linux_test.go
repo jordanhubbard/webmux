@@ -13,6 +13,15 @@ import (
 )
 
 func TestOpenCodeBackendDiesWithLinuxSupervisor(t *testing.T) {
+	testLinuxOpenCodeSupervisorExit(t, "--recovery-opencode-backend", "/bin/sh")
+}
+
+func TestOpenCodeSnapshotGuardStopsGroupOnSupervisorExit(t *testing.T) {
+	testLinuxOpenCodeSupervisorExit(t, "--test-opencode-snapshot-guard")
+}
+
+func testLinuxOpenCodeSupervisorExit(t *testing.T, args ...string) {
+	t.Helper()
 	directory := t.TempDir()
 	if err := os.WriteFile(filepath.Join(directory, "serve"), []byte("echo \"$$\"\nexec /bin/sleep 60\n"), 0600); err != nil {
 		t.Fatal(err)
@@ -28,14 +37,15 @@ func TestOpenCodeBackendDiesWithLinuxSupervisor(t *testing.T) {
 	}
 	ownerReader, _ := pipe()
 	_, readyWriter := pipe()
+	_, drainWriter := pipe()
 	report, reportWriter := pipe()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	supervisor := exec.Command(executable, "--recovery-opencode-backend", "/bin/sh")
+	supervisor := exec.Command(executable, args...)
 	supervisor.Dir = directory
-	supervisor.ExtraFiles = []*os.File{ownerReader, readyWriter}
+	supervisor.ExtraFiles = []*os.File{ownerReader, readyWriter, drainWriter}
 	supervisor.Stdout, supervisor.Stderr = reportWriter, os.Stderr
 	supervisor.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := supervisor.Start(); err != nil {

@@ -76,16 +76,18 @@ func (w *openCodeStartup) Write(raw []byte) (int, error) {
 }
 
 type openCodeObserver struct {
-	generation string
-	password   string
-	base       string
-	session    string
-	directory  string
-	owner      *os.File
-	done       <-chan struct{}
-	once       sync.Once
-	client     *http.Client
-	advice     *openCodeAdviceWatches
+	generation   string
+	password     string
+	base         string
+	session      string
+	directory    string
+	env          []string
+	owner        *os.File
+	startupGrant *os.File
+	done         <-chan struct{}
+	once         sync.Once
+	client       *http.Client
+	advice       *openCodeAdviceWatches
 }
 
 func (s OpenCodeStatus) valid() bool {
@@ -159,7 +161,23 @@ func openCodePrivateEnvironment(environment []string, password string) []string 
 	return append(out, "OPENCODE_PASSWORD="+password, "OPENCODE_SERVER_PASSWORD="+password)
 }
 
-func newOpenCodeObserver(binary, version, cwd string, args, environment []string) (*openCodeObserver, []string, error) {
+type openCodeSnapshotAdmission struct {
+	gate                *os.File
+	receiveReady        func() error
+	connectExited       <-chan struct{}
+	prepare             func() error
+	beforeGrant         func() error
+	grantStartupEffects func() error
+	close               func()
+	exited              <-chan struct{}
+}
+
+type openCodeBackendLaunch struct {
+	snapshots  *openCodeSnapshotLaunch
+	executable *os.File
+}
+
+func newOpenCodeObserver(binary, version, cwd string, args, environment []string, waitForOwner bool, backendLaunch *openCodeBackendLaunch) (*openCodeObserver, []string, error) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" || !openCodeObserverEligible(version, args) {
 		return nil, args, nil
 	}
@@ -177,13 +195,26 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	}
 	transport := &http.Transport{Proxy: nil, DisableKeepAlives: true}
 	o := &openCodeObserver{generation: generation, password: left + right, directory: cwd, advice: &openCodeAdviceWatches{}, client: &http.Client{Transport: transport, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	o.env = openCodePrivateEnvironment(environment, o.password)
 	output := &openCodeStartup{url: make(chan string, 1)}
+	id := SelectedNativeID("opencode", args)
+	claimBeforeStart := id != ""
 	var ready *os.File
-	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, openCodePrivateEnvironment(environment, o.password), output)
+	o.owner, ready, o.done, err = launchOpenCodeBackend(binary, cwd, o.env, output, backendLaunch, claimBeforeStart)
 	if err != nil {
 		return nil, args, err
 	}
-	defer ready.Close()
+	defer func() {
+		if o.startupGrant == nil {
+			ready.Close()
+		}
+	}()
+	if claimBeforeStart {
+		if err := assignOpenCodeConversation(o.owner, ready, id, waitForOwner); err != nil {
+			o.close()
+			return nil, args, err
+		}
+	}
 	fail := func() (*openCodeObserver, []string, error) {
 		o.close()
 		return nil, args, errors.New("private native OpenCode server could not prepare the selected conversation")
@@ -197,7 +228,6 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	id := SelectedNativeID("opencode", args)
 	var native openCodeSessionState
 	if id == "" {
 		if _, err = o.request(ctx, "POST", "/api/session", map[string]any{}, &native); err != nil {
@@ -210,13 +240,19 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	if !ValidNativeID("opencode", id) || native.ID != id || !sameDirectory(native.Location.Directory, cwd) {
 		return fail()
 	}
-	if err := assignOpenCodeConversation(o.owner, ready, id); err != nil {
-		o.close()
-		return nil, args, err
+	if !claimBeforeStart {
+		if err := assignOpenCodeConversation(o.owner, ready, id, waitForOwner); err != nil {
+			o.close()
+			return nil, args, err
+		}
 	}
 	o.session = id
+	if backendLaunch != nil && backendLaunch.snapshots != nil &&
+		(backendLaunch.snapshots.Git.ConfigWriteKey != "" || backendLaunch.snapshots.GateStartupConnect) {
+		o.startupGrant = ready
+	}
 	launch := []string{"--server", o.base}
-	if SelectedNativeID("opencode", args) == "" {
+	if !claimBeforeStart {
 		launch = append(launch, "--session", id)
 	}
 	for _, arg := range args {
@@ -227,9 +263,39 @@ func newOpenCodeObserver(binary, version, cwd string, args, environment []string
 	return o, launch, nil
 }
 
-func assignOpenCodeConversation(owner, ready *os.File, id string) error {
+const openCodeWaitForOwnerPrefix = "wait "
+const openCodeConfigWriteGrant byte = 2
+
+func (o *openCodeObserver) grantStartupEffects(ctx context.Context) error {
+	if o.startupGrant == nil {
+		return nil
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || ctx.Err() != nil {
+		return errOpenCodeConversationOwner
+	}
+	if err := o.startupGrant.SetReadDeadline(deadline); err != nil {
+		return err
+	}
+	if err := o.owner.SetWriteDeadline(deadline); err != nil {
+		return err
+	}
+	if _, err := o.owner.Write([]byte{openCodeConfigWriteGrant}); err != nil {
+		return err
+	}
+	var response [1]byte
+	if _, err := io.ReadFull(o.startupGrant, response[:]); err != nil || response[0] != openCodeConfigWriteGrant {
+		return errOpenCodeConversationOwner
+	}
+	return nil
+}
+
+func assignOpenCodeConversation(owner, ready *os.File, id string, waitForOwner bool) error {
 	if err := ready.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		return errOpenCodeConversationOwner
+	}
+	if waitForOwner {
+		id = openCodeWaitForOwnerPrefix + id
 	}
 	if _, err := io.WriteString(owner, id+"\n"); err != nil {
 		return errOpenCodeConversationOwner
@@ -250,6 +316,9 @@ func (o *openCodeObserver) close() {
 			o.advice.close()
 		}
 		_ = o.owner.Close()
+		if o.startupGrant != nil {
+			o.startupGrant.Close()
+		}
 		select {
 		case <-o.done:
 		case <-time.After(4 * time.Second):
@@ -259,37 +328,58 @@ func (o *openCodeObserver) close() {
 }
 
 type openCodeSessionState struct {
-	ID       string `json:"id"`
-	Location struct {
+	ID        string `json:"id"`
+	ProjectID string `json:"projectID"`
+	Location  struct {
 		Directory string `json:"directory"`
 	} `json:"location"`
 }
 
-func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+func (o *openCodeObserver) openRequest(parent context.Context, method, path string, input any) (*http.Response, error) {
 	select {
 	case <-o.done:
-		return 0, ErrOpenCodeNotDispatched
+		return nil, ErrOpenCodeNotDispatched
 	default:
 	}
 	var body io.Reader
 	if input != nil {
 		raw, err := json.Marshal(input)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		body = bytes.NewReader(raw)
 	}
 	req, err := http.NewRequestWithContext(parent, method, o.base+path, body)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	req.SetBasicAuth("opencode", o.password)
 	req.Header.Set("Content-Type", "application/json")
+	if o.directory != "" {
+		// Location-scoped routes otherwise infer the project from the server's
+		// working directory, which can differ from the selected conversation.
+		req.Header.Set("X-OpenCode-Directory", url.PathEscape(o.directory))
+	}
 	response, err := o.client.Do(req)
 	if err != nil {
-		return 0, ErrOpenCodeDeliveryUnknown
+		return nil, ErrOpenCodeDeliveryUnknown
+	}
+	return response, nil
+}
+
+func (o *openCodeObserver) request(parent context.Context, method, path string, input, output any) (int, error) {
+	return o.requestJSON(parent, method, path, input, output, true)
+}
+
+func (o *openCodeObserver) requestJSON(parent context.Context, method, path string, input, output any, enveloped bool) (int, error) {
+	response, err := o.openRequest(parent, method, path, input)
+	if err != nil {
+		return 0, err
 	}
 	defer response.Body.Close()
+	if output == nil && response.StatusCode == http.StatusNoContent {
+		return response.StatusCode, nil
+	}
 	if response.StatusCode != 200 {
 		return response.StatusCode, ErrOpenCodeNotDispatched
 	}
@@ -297,16 +387,22 @@ func (o *openCodeObserver) request(parent context.Context, method, path string, 
 	if err != nil || len(raw) > 128<<10 {
 		return 200, ErrOpenCodeDeliveryUnknown
 	}
-	var envelope struct {
-		Data json.RawMessage `json:"data"`
+	if enveloped {
+		var envelope struct {
+			Data json.RawMessage `json:"data"`
+		}
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&envelope) != nil || len(envelope.Data) == 0 || bytes.Equal(envelope.Data, []byte("null")) {
+			return 200, ErrOpenCodeDeliveryUnknown
+		}
+		var extra any
+		if decoder.Decode(&extra) != io.EOF {
+			return 200, ErrOpenCodeDeliveryUnknown
+		}
+		raw = envelope.Data
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&envelope) != nil || len(envelope.Data) == 0 || bytes.Equal(envelope.Data, []byte("null")) {
-		return 200, ErrOpenCodeDeliveryUnknown
-	}
-	var extra any
-	if decoder.Decode(&extra) != io.EOF || json.Unmarshal(envelope.Data, output) != nil {
+	if json.Unmarshal(raw, output) != nil {
 		return 200, ErrOpenCodeDeliveryUnknown
 	}
 	select {
@@ -318,12 +414,32 @@ func (o *openCodeObserver) request(parent context.Context, method, path string, 
 }
 
 func (o *openCodeObserver) read(ctx context.Context) (OpenCodeStatus, error) {
+	return o.readStatus(ctx, false)
+}
+
+func (o *openCodeObserver) readStatus(ctx context.Context, verifyProject bool) (OpenCodeStatus, error) {
 	var native openCodeSessionState
 	if _, err := o.request(ctx, "GET", "/api/session/"+url.PathEscape(o.session), nil, &native); err != nil {
 		return OpenCodeStatus{}, err
 	}
 	if native.ID != o.session || !sameDirectory(native.Location.Directory, o.directory) {
 		return OpenCodeStatus{}, ErrOpenCodeNotDispatched
+	}
+	if verifyProject {
+		// The session lookup can return the original ID and directory even
+		// when Git discovery supplies a different project for scoped routes.
+		var live struct {
+			Directory string `json:"directory"`
+			Project   struct {
+				ID string `json:"id"`
+			} `json:"project"`
+		}
+		if _, err := o.requestJSON(ctx, http.MethodGet, "/api/location", nil, &live, false); err != nil {
+			return OpenCodeStatus{}, err
+		}
+		if native.ProjectID == "" || native.ProjectID != live.Project.ID || !sameDirectory(live.Directory, o.directory) {
+			return OpenCodeStatus{}, errOpenCodeRecoveryProjectChanged
+		}
 	}
 	var active map[string]struct {
 		Type string `json:"type"`
