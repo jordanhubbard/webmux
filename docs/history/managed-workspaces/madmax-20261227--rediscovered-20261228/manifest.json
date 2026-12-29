@@ -1,0 +1,490 @@
+{
+  "format": 1,
+  "purpose": "Exact recovery data for quiescent managed workspaces; no implementation integration claim",
+  "host": "madmax",
+  "repository": "jordanhubbard/webmux",
+  "bundle_sha256": "2858963f7ae90e9488be060747d6380974b0ca6c6a084c39a3b5f80a5f3296ef",
+  "contexts": [
+    {
+      "identity": "5c154b852697",
+      "head": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "index_sha256": "177ae1874902c3d3322eec96f801135f7ed743cbb50f594aa6343cee65563eaf",
+      "index_tree": "d3be48f75a3b69a0ab69c00e32627c6c562eb9cd",
+      "working_tree": "d3be48f75a3b69a0ab69c00e32627c6c562eb9cd",
+      "status_z": "",
+      "head_publicly_retained": true,
+      "index_public_commit": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "working_public_commit": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "files": [],
+      "deleted": []
+    },
+    {
+      "identity": "50271f66a711",
+      "head": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "index_sha256": "16cfce52be4e88d6fee877407654cf71d7970ae3030fff5af981c6688a19ecae",
+      "index_tree": "d3be48f75a3b69a0ab69c00e32627c6c562eb9cd",
+      "working_tree": "f8d104ea19648aee2ed11534c7e19831d2aa3e5c",
+      "status_z": "?? .local/qualification/codexruntime-linux-amd64.test\u0000?? .local/qualification/idle-notifications-before.log\u0000?? .local/qualification/native-candidate-metadata-probe.log\u0000?? .local/qualification/native-codexruntime-amd64.log\u0000?? webmux/server/internal/codexruntime/idle_notifications_unix_test.go\u0000",
+      "head_publicly_retained": true,
+      "index_public_commit": "14dcd1fd389a5231d7d89d872e5d1a1b36444d7a",
+      "working_public_commit": null,
+      "files": [
+        {
+          "path": ".local/qualification/codexruntime-linux-amd64.test",
+          "mode": "100755",
+          "blob": "3f6ae2f3e84f33fec8bfb3849e1689fa44b4775d",
+          "sha256": "33ac1af5a5f9f03bdc15f057f5328cd51e44ed3ef1f7ef9a5b4b1852c19a5821",
+          "size": 12338136
+        },
+        {
+          "path": ".local/qualification/idle-notifications-before.log",
+          "mode": "100644",
+          "blob": "ba3cf18cf4e6837a96112be9951575a8903f4169",
+          "sha256": "401c099e62bea82f14e1776140d4c4f93011200d3ff094963c1752bac26d19da",
+          "size": 36
+        },
+        {
+          "path": ".local/qualification/native-candidate-metadata-probe.log",
+          "mode": "100644",
+          "blob": "da6e4afa4dcdb528efdb74cff138eff71c1d564c",
+          "sha256": "459a0bb5544694393bca6d1df66836f54181ae238d401a0b38dc9ed3b6531125",
+          "size": 259
+        },
+        {
+          "path": ".local/qualification/native-codexruntime-amd64.log",
+          "mode": "100644",
+          "blob": "3cdfb99e210fa28bdba73f789e53248ea61fa8ba",
+          "sha256": "32cea6190187d2872d87a50889578ecee23409904393a6c5d0a2eece7772790b",
+          "size": 12941
+        },
+        {
+          "path": "webmux/server/internal/codexruntime/idle_notifications_unix_test.go",
+          "mode": "100644",
+          "blob": "464eeac686113f4120f13178712a1ff2f956a1b2",
+          "sha256": "1434fedd465c97e78ff83b3594ce9466604e40e1acc31b6f9e702c16f6bd1031",
+          "size": 2602
+        }
+      ],
+      "deleted": [],
+      "working_recovery_commit": "f78644149d2a345ee9a9de56e0e43d7d08c8706c"
+    },
+    {
+      "identity": "64eb68d78330",
+      "head": "9b00f667c0023f36ce799db61e1cbe5e3087e39c",
+      "index_sha256": "73d99c0223d5be9f1a5b4ae1cc44231e02c9dc88a2e75152ac527bfbbb55795d",
+      "index_tree": "1efaa2c5dbb63df3fd22bf5c0e2763c65191f78f",
+      "working_tree": "9502fe2d559e20969d003ca867152db87ddb2b98",
+      "status_z": " M .github/workflows/source-observation-native.yml\u0000 M .github/workflows/windows-arm-native.yml\u0000 M docs/native-components.md\u0000 M scripts/native-components.py\u0000 M scripts/test_native_components.py\u0000 M webmux/server/internal/coordination/repository_test.go\u0000 M webmux/server/internal/recovery/codex_process_windows.go\u0000 M webmux/server/internal/recovery/codex_process_windows_test.go\u0000?? .github/workflows/windows-owned-journal.yml\u0000?? docs/investigations/windows-descendant-ownership-837.md\u0000?? docs/investigations/windows-repository-witness-855.md\u0000?? docs/validation/homebrew-native-components-2026-11-30/README.md\u0000?? docs/validation/homebrew-native-components-2026-11-30/receipt.json\u0000?? webmux/frontend/node_modules\u0000?? webmux/node_modules\u0000?? webmux/server/internal/recovery/codex_process_foreign_driver_native_windows_test.go\u0000?? webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go\u0000",
+      "head_publicly_retained": true,
+      "index_public_commit": "9b00f667c0023f36ce799db61e1cbe5e3087e39c",
+      "working_public_commit": null,
+      "files": [
+        {
+          "path": ".github/workflows/source-observation-native.yml",
+          "mode": "100644",
+          "blob": "1e3324ba6169fcce4485c726f51b437ec21351b5",
+          "sha256": "23c14029034ebd9c9aadb1a813a0006c3e42128fc961480f79a1347ce53ba1a7",
+          "size": 7100
+        },
+        {
+          "path": ".github/workflows/windows-arm-native.yml",
+          "mode": "100644",
+          "blob": "cc9b9e62976e506c839f7c2297bd38d3203cd83c",
+          "sha256": "32315d63a29266b269e8a857dd664e9ecf9bc2fbf1ae0ff5a598ea7de284bab8",
+          "size": 9843
+        },
+        {
+          "path": ".github/workflows/windows-owned-journal.yml",
+          "mode": "100644",
+          "blob": "9922656dfe70ce3f6a2b1ec0459e29e661790387",
+          "sha256": "6fcfc8f1748b53d794c9c9f41a0de9522fd74b04e303d741acad3990d7253234",
+          "size": 10322
+        },
+        {
+          "path": "docs/investigations/windows-descendant-ownership-837.md",
+          "mode": "100644",
+          "blob": "f856e90c394e9ca0bb20bc6f28b92e0a760411eb",
+          "sha256": "a72bcce3883510607fcd8f356f52ce7ec800961b8a5a06cb61bef6a8fe55985b",
+          "size": 5726
+        },
+        {
+          "path": "docs/investigations/windows-repository-witness-855.md",
+          "mode": "100644",
+          "blob": "aa5053fb8075662f675ed531bb60786cf6d46ea2",
+          "sha256": "32cf88b37e16fe7d672c6ae5361e5132433b43020fde650507cadb1799b3e821",
+          "size": 2532
+        },
+        {
+          "path": "docs/native-components.md",
+          "mode": "100644",
+          "blob": "d16709290dadc1e6fef1b38b62d3c0cd40eb509d",
+          "sha256": "8a444a08acd2536d5f36180eaf2f289cab36003c33455d6d779a557fcb661794",
+          "size": 6532
+        },
+        {
+          "path": "docs/validation/homebrew-native-components-2026-11-30/README.md",
+          "mode": "100644",
+          "blob": "e5b69e58007b6dc70c12344dee5083e5455f728a",
+          "sha256": "4bf28c7f19196317cfdf657972a41f344280b5a1b8a0e95745c2304ac259c949",
+          "size": 2244
+        },
+        {
+          "path": "docs/validation/homebrew-native-components-2026-11-30/receipt.json",
+          "mode": "100644",
+          "blob": "2c197880e2c516367d99a500a3cdb99735246826",
+          "sha256": "d0bae74d7fd503c580320efdd5dc12a992cc7149b234a3a5f5f59432bd856f63",
+          "size": 1923
+        },
+        {
+          "path": "scripts/native-components.py",
+          "mode": "100644",
+          "blob": "31ae28fe0bb3307b3eb0e53155db9f44c6369099",
+          "sha256": "82098cd674cc5469fe91a478765e32be5d95b9cd0be093429d80b706f8a8bcfc",
+          "size": 21761
+        },
+        {
+          "path": "scripts/test_native_components.py",
+          "mode": "100644",
+          "blob": "cefc1cc9b25feef1f2084f7f3dae2ea8c8fafef7",
+          "sha256": "ce493d2f4b5e0dfabd7ed9874362806000dd666dfd55cc5f3222ad1b7c59be1b",
+          "size": 19215
+        },
+        {
+          "path": "webmux/frontend/node_modules",
+          "mode": "120000",
+          "blob": "98af15ddba3f8fa480ea5241d93ba4e3ff5bbbf0",
+          "sha256": "83f5bd734c094c75a1cd1441f18cdc6b0f9c96407f8a78261b59ce5ac4950bab",
+          "size": 49
+        },
+        {
+          "path": "webmux/node_modules",
+          "mode": "120000",
+          "blob": "55c4d6587a8fa20ab730c032264e7b15823ec613",
+          "sha256": "763e17503cb10457f55d6d78eb173aed71ca20a2ae90fa8efd1f00098e5febaf",
+          "size": 40
+        },
+        {
+          "path": "webmux/server/internal/coordination/repository_test.go",
+          "mode": "100644",
+          "blob": "1805a1911829934f0111ff096bd13e22aaad75a2",
+          "sha256": "84bf80dc66f2b1f4a33638489138d769cd49e8168220a480f51fd3b1a66e9f5d",
+          "size": 9870
+        },
+        {
+          "path": "webmux/server/internal/recovery/codex_process_foreign_driver_native_windows_test.go",
+          "mode": "100644",
+          "blob": "e7a14ecd5fdf69b80c968deb64b965ee951d5c8b",
+          "sha256": "d6baecea716a5b7b5fdf6dc667eeaa494871fb73fdaaf172cf9dc4b71224a3e3",
+          "size": 2490
+        },
+        {
+          "path": "webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go",
+          "mode": "100644",
+          "blob": "d6993b3b67c4f0e5bff66993903078d9abafdeb2",
+          "sha256": "fb89016abf84dd6ef260f2ade8f60c46ead52e729812d61f5059ab4ee404d3bf",
+          "size": 15553
+        },
+        {
+          "path": "webmux/server/internal/recovery/codex_process_windows.go",
+          "mode": "100644",
+          "blob": "8b3c0b2f1f5711acd4e920e4838e1085a74d8811",
+          "sha256": "c7dc1a3916778592eeef69df24d6463f6a63deb8560e40b584b7cbf5a74c1600",
+          "size": 15943
+        },
+        {
+          "path": "webmux/server/internal/recovery/codex_process_windows_test.go",
+          "mode": "100644",
+          "blob": "f037acf0b12693bd6fabc4dd2c8789da5cbd80d1",
+          "sha256": "8f3a92e9ced4eac07784ae749a3d65fd129d318ee7cccb4ccba2fdc76fa269d2",
+          "size": 12413
+        }
+      ],
+      "deleted": [],
+      "working_recovery_commit": "745192afb59d14d887043fa20545200373bdf21d"
+    },
+    {
+      "identity": "d3558a811a2a",
+      "head": "fc75e0cb6b32f5bc6a761e91656036d2186890d9",
+      "index_sha256": "7a93e1dbe87068abefdaac95e89fe42afba74a0bec1dac548ec5686302d36055",
+      "index_tree": "7fed34b8b3caebdecc54b15ffc762ab30da4cdcb",
+      "working_tree": "7fed34b8b3caebdecc54b15ffc762ab30da4cdcb",
+      "status_z": "",
+      "head_publicly_retained": true,
+      "index_public_commit": "7f51cea9af1e3d74de1aa12b2789e713b1b832e9",
+      "working_public_commit": "7f51cea9af1e3d74de1aa12b2789e713b1b832e9",
+      "files": [],
+      "deleted": []
+    },
+    {
+      "identity": "b492f89a3b4f",
+      "head": "e90e6fa5d8273efbd5d4f3cb8eee8159d661507e",
+      "index_sha256": "c107e176dfe5af92ba8be42733777b3aec84d9c8bda2ed0ba27eeaf1ab7c2188",
+      "index_tree": "8b6bf7b219d0ca7146959bb0b01341faec8778e5",
+      "working_tree": "8b6bf7b219d0ca7146959bb0b01341faec8778e5",
+      "status_z": "",
+      "head_publicly_retained": false,
+      "index_public_commit": null,
+      "working_public_commit": null,
+      "files": [],
+      "deleted": [],
+      "index_recovery_commit": "2a5ea1e6219b02e8d9338b44cee84ad2498f8d34",
+      "working_recovery_commit": "2a5ea1e6219b02e8d9338b44cee84ad2498f8d34"
+    },
+    {
+      "identity": "60dd0afdd0bb",
+      "head": "9b4d836e93fda59e55632479b23000c84717e9d5",
+      "index_sha256": "31ca915e4322570bbe33bb8ff7ae6cce59296c9012a0031e4a731b44bb0659d4",
+      "index_tree": "6d863324d3f2358aa59746de3ccb63cfc42f1acb",
+      "working_tree": "6d863324d3f2358aa59746de3ccb63cfc42f1acb",
+      "status_z": "",
+      "head_publicly_retained": true,
+      "index_public_commit": "9b4d836e93fda59e55632479b23000c84717e9d5",
+      "working_public_commit": "9b4d836e93fda59e55632479b23000c84717e9d5",
+      "files": [],
+      "deleted": []
+    },
+    {
+      "identity": "3971ad1fef65",
+      "head": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "index_sha256": "19da3cc26c7891281afb681d1f569f7e4f7775cd0f179ad478d1cf5ac60c14dc",
+      "index_tree": "2830a2374724062fec4dbfea6228eb0a8dee19b9",
+      "working_tree": "7e26b3f6b9c89fda9548789728f45b7610cb6cef",
+      "status_z": " M webmux/server/internal/recovery/codex_process_windows.go\u0000 M webmux/server/internal/recovery/codex_process_windows_test.go\u0000?? webmux/frontend/node_modules\u0000?? webmux/node_modules\u0000?? webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go\u0000",
+      "head_publicly_retained": true,
+      "index_public_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "working_public_commit": null,
+      "files": [
+        {
+          "path": "webmux/frontend/node_modules",
+          "mode": "120000",
+          "blob": "98af15ddba3f8fa480ea5241d93ba4e3ff5bbbf0",
+          "sha256": "83f5bd734c094c75a1cd1441f18cdc6b0f9c96407f8a78261b59ce5ac4950bab",
+          "size": 49
+        },
+        {
+          "path": "webmux/node_modules",
+          "mode": "120000",
+          "blob": "55c4d6587a8fa20ab730c032264e7b15823ec613",
+          "sha256": "763e17503cb10457f55d6d78eb173aed71ca20a2ae90fa8efd1f00098e5febaf",
+          "size": 40
+        },
+        {
+          "path": "webmux/server/internal/recovery/codex_process_foreign_native_windows_test.go",
+          "mode": "100644",
+          "blob": "52b0d32a39812f44bc805182b89fac4bf7a07fc0",
+          "sha256": "2c6f0dcc87986c8344cf9f3746bfbee54c3a217dc174283f75030cbb6a5793f2",
+          "size": 15171
+        },
+        {
+          "path": "webmux/server/internal/recovery/codex_process_windows.go",
+          "mode": "100644",
+          "blob": "8b3c0b2f1f5711acd4e920e4838e1085a74d8811",
+          "sha256": "c7dc1a3916778592eeef69df24d6463f6a63deb8560e40b584b7cbf5a74c1600",
+          "size": 15943
+        },
+        {
+          "path": "webmux/server/internal/recovery/codex_process_windows_test.go",
+          "mode": "100644",
+          "blob": "f037acf0b12693bd6fabc4dd2c8789da5cbd80d1",
+          "sha256": "8f3a92e9ced4eac07784ae749a3d65fd129d318ee7cccb4ccba2fdc76fa269d2",
+          "size": 12413
+        }
+      ],
+      "deleted": [],
+      "working_recovery_commit": "cd1c776d899a71ff3aa010ebcc8cf1ed02bedbee"
+    },
+    {
+      "identity": "1b3a970f0cab",
+      "head": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "index_sha256": "bb5ceb6d2804bcb8f5e6837449e2a9d6dc2db85a2cf2381108cc1abfabc2651f",
+      "index_tree": "2830a2374724062fec4dbfea6228eb0a8dee19b9",
+      "working_tree": "2e55d64f54a20dbd1c38e74be5b1bf214b5497ea",
+      "status_z": " M .github/workflows/windows-arm-native.yml\u0000 M webmux/server/internal/coordination/repository_test.go\u0000?? webmux/frontend/node_modules\u0000?? webmux/node_modules\u0000",
+      "head_publicly_retained": true,
+      "index_public_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "working_public_commit": null,
+      "files": [
+        {
+          "path": ".github/workflows/windows-arm-native.yml",
+          "mode": "100644",
+          "blob": "cc9b9e62976e506c839f7c2297bd38d3203cd83c",
+          "sha256": "32315d63a29266b269e8a857dd664e9ecf9bc2fbf1ae0ff5a598ea7de284bab8",
+          "size": 9843
+        },
+        {
+          "path": "webmux/frontend/node_modules",
+          "mode": "120000",
+          "blob": "98af15ddba3f8fa480ea5241d93ba4e3ff5bbbf0",
+          "sha256": "83f5bd734c094c75a1cd1441f18cdc6b0f9c96407f8a78261b59ce5ac4950bab",
+          "size": 49
+        },
+        {
+          "path": "webmux/node_modules",
+          "mode": "120000",
+          "blob": "55c4d6587a8fa20ab730c032264e7b15823ec613",
+          "sha256": "763e17503cb10457f55d6d78eb173aed71ca20a2ae90fa8efd1f00098e5febaf",
+          "size": 40
+        },
+        {
+          "path": "webmux/server/internal/coordination/repository_test.go",
+          "mode": "100644",
+          "blob": "1805a1911829934f0111ff096bd13e22aaad75a2",
+          "sha256": "84bf80dc66f2b1f4a33638489138d769cd49e8168220a480f51fd3b1a66e9f5d",
+          "size": 9870
+        }
+      ],
+      "deleted": [],
+      "working_recovery_commit": "5999e3023b324973d73aa671e5b039f494e36674"
+    },
+    {
+      "identity": "2afedbdd439f",
+      "head": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "index_sha256": "4871206980f1dd0fd8b72f15019a99e8f0a212d85973b33d2f3c64a2c15faec3",
+      "index_tree": "2830a2374724062fec4dbfea6228eb0a8dee19b9",
+      "working_tree": "ba2fa058ddc4638002603ec599e702d973abcd63",
+      "status_z": " M docs/mac-bridge.md\u0000 M tests/frontend/MacBridgePanel.test.tsx\u0000 M webmux/frontend/src/utils/macSession.ts\u0000 M webmux/server/internal/coordinationclient/client_test.go\u0000 M webmux/server/internal/httpapi/mac_bridge.go\u0000 M webmux/server/internal/httpapi/mac_bridge_test.go\u0000 M webmux/server/internal/macbridge/bridge.go\u0000?? webmux/frontend/node_modules\u0000?? webmux/node_modules\u0000?? webmux/server/.build/848-probe/main.go\u0000?? webmux/server/internal/macbridge/worker.go\u0000?? webmux/server/internal/macbridge/worker_config_other.go\u0000?? webmux/server/internal/macbridge/worker_config_other_test.go\u0000?? webmux/server/internal/macbridge/worker_config_unix.go\u0000?? webmux/server/internal/macbridge/worker_test.go\u0000?? webmux/server/internal/maccoord/worker_status.go\u0000?? webmux/server/internal/maccoord/worker_status_test.go\u0000",
+      "head_publicly_retained": true,
+      "index_public_commit": "df3c9d8174ade78f71f0998707251ea90300f825",
+      "working_public_commit": null,
+      "files": [
+        {
+          "path": "docs/mac-bridge.md",
+          "mode": "100644",
+          "blob": "910b41ff072fbdb86fbef3a14ccaadbbd10d4616",
+          "sha256": "a05075d834b559d737aaddbf823be0d1ad587b9f4f5f7af039ceb0742a2da2d4",
+          "size": 6416
+        },
+        {
+          "path": "tests/frontend/MacBridgePanel.test.tsx",
+          "mode": "100644",
+          "blob": "f2c18a88aacb7566bd01ed00571c6f0b2c5d8ef0",
+          "sha256": "8fde5532b990db57d2e01e4edf930ff40f768710d0598ae76c25f37e8f60de18",
+          "size": 6108
+        },
+        {
+          "path": "webmux/frontend/node_modules",
+          "mode": "120000",
+          "blob": "98af15ddba3f8fa480ea5241d93ba4e3ff5bbbf0",
+          "sha256": "83f5bd734c094c75a1cd1441f18cdc6b0f9c96407f8a78261b59ce5ac4950bab",
+          "size": 49
+        },
+        {
+          "path": "webmux/frontend/src/utils/macSession.ts",
+          "mode": "100644",
+          "blob": "8b28b8ce51a855e587bfc248ab7bc699e7224322",
+          "sha256": "ab7b30b4ba0a2eb8f95832cad49fd150a6c3b26de9cfd7dadbc8ec61c67fd39d",
+          "size": 1554
+        },
+        {
+          "path": "webmux/node_modules",
+          "mode": "120000",
+          "blob": "55c4d6587a8fa20ab730c032264e7b15823ec613",
+          "sha256": "763e17503cb10457f55d6d78eb173aed71ca20a2ae90fa8efd1f00098e5febaf",
+          "size": 40
+        },
+        {
+          "path": "webmux/server/.build/848-probe/main.go",
+          "mode": "100644",
+          "blob": "5fed973462e289d40667a4d0d8cb903ddb1fcd3f",
+          "sha256": "46aeeb3fc2b56cac0ccea1a476367239e19f8a0d22816ecbe3e9d9f0faa6fedd",
+          "size": 321
+        },
+        {
+          "path": "webmux/server/internal/coordinationclient/client_test.go",
+          "mode": "100644",
+          "blob": "4ae94acdab1e63db1d7a57208d2018f5942da867",
+          "sha256": "b445a1cedb187b3f801e038a507f5845e9117f98c060e38d7816cb188dc72b0f",
+          "size": 7214
+        },
+        {
+          "path": "webmux/server/internal/httpapi/mac_bridge.go",
+          "mode": "100644",
+          "blob": "8e2724001f95af136636308e2f5e7a9b25acdc94",
+          "sha256": "6763949f5188ebb27f734caf83b921552322f36bb606c3dfd5de8a4953f8afce",
+          "size": 5007
+        },
+        {
+          "path": "webmux/server/internal/httpapi/mac_bridge_test.go",
+          "mode": "100644",
+          "blob": "3101726d66e6224c7863058f1c3f750bb4d58589",
+          "sha256": "b7154d34a7c20ed769b3cc5d4e1347c4111c707f7583d06abfe0f9015d7defb5",
+          "size": 4042
+        },
+        {
+          "path": "webmux/server/internal/macbridge/bridge.go",
+          "mode": "100644",
+          "blob": "d52c5a2893870b6de2bdb62db980c8debb441544",
+          "sha256": "55c8c8e5ad5cca84371ea1de48ce9073233f3d66c66e33ff7aa344eb22416c20",
+          "size": 7713
+        },
+        {
+          "path": "webmux/server/internal/macbridge/worker.go",
+          "mode": "100644",
+          "blob": "d7b540f1fed91c5eb6ea0697aabdfaf76c0a190b",
+          "sha256": "fc1990e0d3eefa781ca6f20d8d7d7f883abb1f4055537b9872553bc6d55cda30",
+          "size": 3535
+        },
+        {
+          "path": "webmux/server/internal/macbridge/worker_config_other.go",
+          "mode": "100644",
+          "blob": "02bad24cfc7742bec9042a726a94765c08b668f6",
+          "sha256": "88a913cc3eee6691d35c459dce9e2cb4e493c5ed7d2ee786cf4901a6f5b114df",
+          "size": 351
+        },
+        {
+          "path": "webmux/server/internal/macbridge/worker_config_other_test.go",
+          "mode": "100644",
+          "blob": "0ac2dd0929241dcb16ed26f99f72cb9009b4c541",
+          "sha256": "f3b1fedf906daea55a5f52f60751cf7796f6e858ad33fd12d1e63fe812bf1519",
+          "size": 519
+        },
+        {
+          "path": "webmux/server/internal/macbridge/worker_config_unix.go",
+          "mode": "100644",
+          "blob": "5fe645a3e12fab68a5187fb3183743f3dee99201",
+          "sha256": "36954b622232f73f67cd26924a4526da45722a913538bd410fefe957b390e633",
+          "size": 934
+        },
+        {
+          "path": "webmux/server/internal/macbridge/worker_test.go",
+          "mode": "100644",
+          "blob": "3f0c6550bff67dc391e31143add2993bb421d71f",
+          "sha256": "be6fb1dcdce9ae93afee2e3d3067b12d1e0f00f6486b62d79ddf26319159dce4",
+          "size": 3367
+        },
+        {
+          "path": "webmux/server/internal/maccoord/worker_status.go",
+          "mode": "100644",
+          "blob": "bfd095fe8bd59a52472cfa6bc88b64abceaffeaa",
+          "sha256": "b235843d20ba9a05ef2f5dbd570fc23563c1b9c6f9bf84d1f7a78a43f84ff700",
+          "size": 3301
+        },
+        {
+          "path": "webmux/server/internal/maccoord/worker_status_test.go",
+          "mode": "100644",
+          "blob": "f099e7065cf95c6a8dfd044be6ccf5f9f6f93277",
+          "sha256": "dec520ec9be9aa97623b48df3f88e7fa136d94335544acd7815b958f2e134870",
+          "size": 5183
+        }
+      ],
+      "deleted": [],
+      "working_recovery_commit": "5cc52798bc905b2deb22b7ffe658618a44815ace"
+    }
+  ],
+  "new_refs": [
+    "refs/recovery/madmax/50271f66a711/working",
+    "refs/recovery/madmax/64eb68d78330/working",
+    "refs/recovery/madmax/b492f89a3b4f/original-head",
+    "refs/recovery/madmax/b492f89a3b4f/index",
+    "refs/recovery/madmax/3971ad1fef65/working",
+    "refs/recovery/madmax/1b3a970f0cab/working",
+    "refs/recovery/madmax/2afedbdd439f/working"
+  ],
+  "bundle_parts": [
+    {
+      "name": "recovered.bundle",
+      "bytes": 7335271,
+      "sha256": "2858963f7ae90e9488be060747d6380974b0ca6c6a084c39a3b5f80a5f3296ef"
+    }
+  ]
+}
