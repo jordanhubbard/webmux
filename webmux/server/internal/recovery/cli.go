@@ -523,6 +523,22 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		// takes the original project as a positional directory argument.
 		launchArgs = append(launchArgs, cwd)
 	}
+	var codexSelection *codexSelectionObserver
+	var codexSelections <-chan codexSelectionObservation
+	if cli == "codex" && codexNativeLaunches == nil {
+		codexSelection = newCodexSelectionObserver(binary, cwd, args)
+		if codexSelection != nil {
+			defer codexSelection.close()
+			codexSelections = codexSelection.observations
+		}
+	}
+	var browserSource *cliBrowserSource
+	if codexSelection != nil {
+		var prefix []string
+		browserSource, prefix = prepareCLIBrowserSource(event, helper, args)
+		defer browserSource.close()
+		launchArgs = append(prefix, launchArgs...)
+	}
 	cmd := exec.Command(binary, launchArgs...)
 	if !protectViewer {
 		if err := pinOpenCodeCommand(cmd, executable); err != nil {
@@ -536,29 +552,6 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	if openCode != nil {
 		cmd.Env = openCodePrivateEnvironment(cmd.Env, openCode.password)
 	}
-	var codexSelection *codexSelectionObserver
-	var codexSelections <-chan codexSelectionObservation
-	if cli == "codex" && codexNativeLaunches == nil {
-		codexSelection = newCodexSelectionObserver(binary, cwd, args)
-		if codexSelection != nil {
-			defer codexSelection.close()
-			codexSelections = codexSelection.observations
-		}
-	}
-	helper, _ := os.Executable()
-	launchArgs, event.Coordination = coordinationclient.NativeLaunch(cli, version, helper, launchArgs)
-	var browserSource *cliBrowserSource
-	if codexSelection != nil {
-		var prefix []string
-		browserSource, prefix = prepareCLIBrowserSource(event, helper, args)
-		defer browserSource.close()
-		launchArgs = append(prefix, launchArgs...)
-	}
-	cmd := exec.Command(binary, launchArgs...)
-	cmd.Dir = cwd
-	// Commands launched by a coding CLI do not own its terminal's foreground
-	// recovery identity. A new provider's distinct instance remains independent.
-	cmd.Env = cliProcessEnvironment(cli, cmd.Environ(), instance)
 	if codexSelection != nil {
 		codexSelection.attach(cmd)
 	}
@@ -574,6 +567,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 	} else if err := cmd.Start(); err != nil {
 		return err
 	}
+	browserSource.activate()
 	if observer != nil && observer.pin != nil {
 		observer.pin(cmd.Process.Pid)
 	}
@@ -600,6 +594,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		exited := make(chan error, 1)
 		go func() {
 			err := cmd.Wait()
+			browserSource.close()
 			workSource.close()
 			exited <- err
 		}()
@@ -655,6 +650,7 @@ func runNativeCLI(name string, args []string, binary string, recovering bool, co
 		claudeReviewDeadline = claudeReviewTimer.C
 	}
 	emit := func() {
+		browserSource.update(event)
 		// Retain the interrupted conversation until the exact restoration is
 		// confirmed. In particular, do not publish the transient startup.
 		if claudeReviewDeadline != nil {
