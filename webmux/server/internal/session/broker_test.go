@@ -156,6 +156,16 @@ func TestSuccessfulExitClosesWindow(t *testing.T) {
 					t.Fatalf("visibility was not persisted: %+v", value)
 				}
 			}
+			// A viewer that missed the exit notification gets the current visibility on join.
+			lateViewer, err := b.Join("owner", s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer b.Leave("owner", s.ID, lateViewer.ID)
+			event(t, lateViewer, "viewer_join")
+			if status := event(t, lateViewer, "status"); status["state"] != "disconnected" || status["minimized"] != tc.closed {
+				t.Fatalf("late viewer status: %+v", status)
+			}
 			for {
 				select {
 				case <-viewer.Ready():

@@ -1431,3 +1431,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-28T17:39:42Z] Bump frontend Vite from 8.4.0 to 8.4.6 (#1640) (task:01a2bdb8, by:Software Engineer/software_engineer)
 - [2026-12-28T18:39:14Z] Resolve Guacamole declarations in frontend tests when Git symlinks are disabled (task:01a2bdf1, by:Software Engineer/software_engineer)
 - [2026-12-29T01:18:03Z] Hide terminal windows after successful exits while preserving session registrations and recovery evidence (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
+- [2026-12-29T01:25:35Z] Replay saved shell window visibility to late viewers and stabilize closure checks at both viewport widths (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
