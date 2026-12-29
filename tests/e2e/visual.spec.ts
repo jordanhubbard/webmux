@@ -120,7 +120,8 @@ for (const { width, height, suffix } of [
       await search.press('Escape');
       await expect(canvas).toHaveAttribute('data-rendered-search-matches', '0');
       await input.focus();
-      await page.keyboard.type('exit');
+      // Failed exits remain visible for inspection and reconnect.
+      await page.keyboard.type('fail');
       await page.keyboard.press('Enter');
       const reconnect = tile.getByRole('button', { name: 'Reconnect', exact: true }).last();
       await expect(reconnect).toBeVisible();
@@ -154,6 +155,19 @@ for (const { width, height, suffix } of [
         await expect(tile.getByText('1/1', { exact: true })).toBeVisible();
         await expect(canvas).toHaveAttribute('data-rendered-search-matches', '1');
       }
+      // A subsequent successful exit closes the window and survives reload,
+      // while retaining its registration for inspection through Sessions.
+      await input.focus();
+      await page.keyboard.type('exit');
+      await page.keyboard.press('Enter');
+      await expect(tile).toBeHidden();
+      const saved = await request.get('/api/sessions');
+      expect(saved.ok()).toBe(true);
+      expect((await saved.json()).find((value: { id: string }) => value.id === session.id))
+        .toMatchObject({ state: 'disconnected', minimized: true });
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Go to session', exact: true })).toBeVisible();
+      await expect(tile).toBeHidden();
       expect(errors).toEqual([]);
     } finally {
       expect((await request.delete(`/api/sessions/${session.id}`)).ok()).toBe(true);
