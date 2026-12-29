@@ -156,6 +156,16 @@ func TestSuccessfulExitClosesWindow(t *testing.T) {
 					t.Fatalf("visibility was not persisted: %+v", value)
 				}
 			}
+			// A browser which missed the exit event learns the saved visibility on join.
+			rejoined, err := b.Join("owner", s.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer b.Leave("owner", s.ID, rejoined.ID)
+			event(t, rejoined, "viewer_join")
+			if status := event(t, rejoined, "status"); status["state"] != "disconnected" || status["minimized"] != tc.closed {
+				t.Fatalf("rejoin status: %+v", status)
+			}
 			for {
 				select {
 				case <-viewer.Ready():
