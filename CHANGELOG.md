@@ -1434,3 +1434,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-29T01:19:02Z] Close shell windows after verified successful exits, including when a viewer reconnects (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
 - [2026-12-29T01:25:35Z] Replay saved shell window visibility to late viewers and stabilize closure checks at both viewport widths (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
 - [2026-12-29T01:35:28Z] Verify the managed shell exit status before closing a tmux-backed window (#1648) (task:01a2bf5f, by:Software Engineer/software_engineer)
+- [2026-12-29T23:03:52Z] Install Linux source builds into a versioned runtime before registering systemd and verify migration and uninstall preservation (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
