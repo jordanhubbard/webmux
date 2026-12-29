@@ -218,6 +218,15 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
       route.send(message);
     });
   });
+  // Successful exits refresh inventory as well as sending WebSocket status.
+  // Keep this viewer's recovery metadata stale across both delivery paths.
+  await page.route(url => url.pathname === '/api/sessions', async route => {
+    if (!holdRecoveryUpdates || route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const sessions = await response.json();
+    await route.fulfill({ response, json: sessions.map((value: { id: string }) =>
+      value.id === session.id ? { ...value, recovery: undefined } : value) });
+  });
   try {
     await page.goto('/');
     // A minimized terminal stays mounted offscreen to preserve its scrollback.
@@ -244,7 +253,8 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
 
     // Destroy only this test's provider. Reconnect must wait for a choice.
     execFileSync('tmux', ['kill-session', '-t', target]);
-    await expect.poll(async () => (await (await request.get(`/api/sessions/${session.id}`)).json()).state).toBe('disconnected');
+    await expect.poll(async () => (await request.get(`/api/sessions/${session.id}`)).json())
+      .toMatchObject({ state: 'disconnected', minimized: false });
     expect((await request.post(`/api/sessions/${session.id}/reconnect`, { data: {} })).ok()).toBe(true);
     await expect.poll(async () => (await recovery()).waiting).toBe(true);
     await expect.poll(async () => (await recovery()).history).toContain(marker);
@@ -276,7 +286,7 @@ test('local recovery keeps surviving jobs, requires explicit replay, and restore
     const blocked = await request.delete(`/api/sessions/${session.id}?preserve_recovery=true`);
     expect(blocked.status()).toBe(409);
     expect((await blocked.json()).code).toBe('session-recovery-waiting');
-    await hideWindow(true);
+    await hideWindow(process.platform === 'linux');
 
     // A fresh view can hide the same waiting session without disturbing recovery.
     holdRecoveryUpdates = false;

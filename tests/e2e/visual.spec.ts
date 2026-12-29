@@ -166,7 +166,8 @@ for (const { width, height, suffix } of [
       expect((await saved.json()).find((value: { id: string }) => value.id === session.id))
         .toMatchObject({ state: 'disconnected', minimized: true });
       await page.reload();
-      await expect(page.getByRole('button', { name: 'Go to session', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Go to session', exact: true }).click();
+      await expect(page.getByTestId(`session-option-${session.id}`)).toContainText('minimized');
       await expect(tile.filter({ visible: true })).toHaveCount(0);
       expect(errors).toEqual([]);
     } finally {
