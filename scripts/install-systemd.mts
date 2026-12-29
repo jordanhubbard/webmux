@@ -42,8 +42,8 @@ function verifyExecStart(service: string, expected: string): void {
   throw new Error(`Cannot verify ${service}: effective ExecStart selects ${executable ? JSON.stringify(executable) : 'no single executable'}, expected ${JSON.stringify(expected)}.\n` +
     `${sources}\n` +
     `Inspect the unit and overrides with: systemctl --user cat ${service}\n` +
-    'Update the effective ExecStart to use the built executable, or deploy the new build to your versioned location and update the override as part of that deployment. ' +
-    'The installer leaves drop-ins untouched. If you keep a versioned path, reload and restart through your deployment process.');
+    'Update the effective ExecStart to use the installed executable. ' +
+    'A later override is superseding the installer runtime drop-in; inspect its ordering before retrying.');
 }
 
 async function install(service: string, binary: string): Promise<void> {

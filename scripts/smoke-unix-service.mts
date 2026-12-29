@@ -51,7 +51,7 @@ function makeControl(action: 'install-server' | 'install-all' | 'start' | 'stop'
   assert(makeMode && (!darwin || [`gui/${uid}`, `user/${uid}`].includes(domain)), 'Make fixture requires an isolated service');
   const result = spawnSync('make', ['--no-print-directory', '-o', 'build-server', '-o', 'build-client', action,
     'MAKE=make -o build-server -o build-client', `NODE=${process.execPath}`, `WEBMUX_DIR=${root}`, `WEBMUX_HOME=${home}`,
-    `CLIENT_BINDIR=${path.join(temporary, 'client bin')}`,
+    `CLIENT_BINDIR=${path.join(temporary, 'client bin')}`, `SERVER_INSTALL_ROOT=${path.join(temporary, 'installed %h')}`,
     ...(darwin ? [`PLIST=${definition}`, `LAUNCHD_SVC=${target}`, `MACOS_APP=${path.join(temporary, 'WebMux.app')}`] : [`UNIT=${definition}`])], {
     cwd: path.dirname(sourceRoot), encoding: 'utf8', timeout: 30000,
     env: { ...process.env, JWT_SECRET: '', WEBMUX_SLAVE_HOST: '', WEBMUX_SLAVE_PORT: '' },
@@ -127,7 +127,8 @@ try {
   } else {
     // Appending a Service section overrides inherited manager environment.
     // Identity overrides adapt the user-service template to the system manager.
-    template += '\n[Service]\n' + (makeMode ? '' : `User=${uid}\nGroup=${process.getgid!()}\n`) +
+    if (makeMode) template = await fs.readFile(path.join(sourceRoot, 'service', templateName), 'utf8');
+    template += '\n[Unit]\nStartLimitIntervalSec=0\n[Service]\n' + (makeMode ? '' : `User=${uid}\nGroup=${process.getgid!()}\n`) +
       Object.entries(environment).map(([key, value]) => `Environment="${key}=${value}"`).join('\n') + '\n';
     await fs.writeFile(definition, template, { mode: 0o600, flag: 'wx' });
     definitionCreated = true;
@@ -154,7 +155,8 @@ try {
       const oldBinary = path.join(temporary, 'webmux-previous');
       const releasePolicy = `[Service]\nExecStart=\nExecStart="${oldBinary}"\n`;
       await fs.copyFile(path.join(root, 'bin/webmux'), oldBinary);
-      await fs.mkdir(dropIns);
+      await fs.mkdir(dropIns, { recursive: true });
+      await fs.rm(path.join(dropIns, '~webmux-install.conf'));
       try {
         await fs.writeFile(releaseOverride, releasePolicy);
         systemctl(['daemon-reload']);
@@ -162,14 +164,23 @@ try {
         await waitFor(healthy, 'startup under the versioned override');
         const oldPID = property('MainPID');
         assert.equal(await fs.readlink(`/proc/${oldPID}/exe`), oldBinary);
-        const refused = makeControl('install-server', false);
-        assert.match(refused, /effective ExecStart selects/);
-        for (const detail of [oldBinary, releaseOverride, `systemctl --user cat ${label}`]) assert(refused.includes(detail), refused);
+        const upgraded = makeControl('install-server');
+        await waitFor(healthy, 'startup after migrating the stale override');
         assert.equal(await fs.readFile(releaseOverride, 'utf8'), releasePolicy);
-        assert.equal(property('MainPID'), oldPID, 'installer interrupted the existing service');
-      } finally { await fs.rm(dropIns, { recursive: true, force: true }); }
+        assert.notEqual(property('MainPID'), oldPID);
+        const installed = await fs.readlink(`/proc/${property('MainPID')}/exe`);
+        assert(installed.startsWith(path.join(temporary, 'installed %h/releases/')), installed);
+        // Removing the build location must not affect service restart or UI.
+        await fs.rename(root, `${root}.hidden`);
+        try {
+          systemctl(['restart', label]);
+          await waitFor(healthy, 'startup without the build location');
+          assert.equal((await fetch(`${base}/`)).status, 200);
+        } finally { await fs.rename(`${root}.hidden`, root); }
+        assert.match(upgraded, /Verified .*source revision:/);
+      } finally { await fs.rm(releaseOverride, { force: true }); }
       const upgraded = makeControl('install-server');
-      await waitFor(healthy, 'startup after removing the stale override');
+      await waitFor(healthy, 'repeat installation');
       const candidate = spawnSync(path.join(root, 'bin/webmux'), ['--build-info'], { encoding: 'utf8', timeout: 5000 });
       assert.equal(candidate.status, 0, candidate.stderr);
       const build = JSON.parse(candidate.stdout);
