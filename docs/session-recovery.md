@@ -179,6 +179,40 @@ keeps running providers in place. The click authorizes session recovery and
 starts it immediately. The toolbar shows a short status message while the
 terminal opens. The toolbar reads `?view=summary`, which omits transcript excerpts.
 
+Claude Code 2.1.358 supports this explicit recovery path on Linux ARM64. Recover
+opens the exact saved conversation for review, with interrupted-turn continuation
+disabled. It does not send a new prompt or replay the earlier command. The
+original native executable and project-bound conversation must still exist.
+
+A rejected native recovery displays its reason in a dialog. If the execution
+host confirms that the terminal is still waiting, the dialog offers **Open a
+shell instead** as a separate choice. This reads a fresh preview and submits a
+new, explicitly confirmed shell action. An uncertain or in-flight native action
+does not offer the shell choice. Missing native conversations are never replaced
+with a guessed or newly created conversation.
+
+Late prompt events from the original provider cannot replace the recovery
+worker's waiting state or make its terminal appear ready for input. This applies
+both to the host's saved state and to terminal-stream observations.
+
+The opt-in native check uses the official Claude CLI with an isolated HOME,
+configuration, tmux server, WebMux controller and loopback model. It checks a
+committed tool result followed by provider loss, idle exact-conversation review,
+duplicate requests, controller restart, a fresh native assistant reply, missing
+conversation refusal and explicit shell recovery. With `--browser`, it drives
+the actual browser buttons. `--baseline-binary` also checks migration of an older
+waiting helper. It does not qualify automatic Claude task continuation or
+unlisted platform/version combinations; those retain their existing guards.
+
+```sh
+python3 scripts/qualify-claude-recovery.py \
+  --binary /absolute/path/to/webmux \
+  --claude /absolute/path/to/official/claude \
+  --output /absolute/path/to/new-private-evidence-directory \
+  --node /absolute/path/to/node24 \
+  --browser /absolute/path/to/chromium
+```
+
 `POST` on the same path submits a preview-bound native resume, approved command
 replay or new-shell choice. It binds the owner, broker revision, execution-host
 revision, waiting-worker instance and action UUID. The controller saves intent

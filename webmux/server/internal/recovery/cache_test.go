@@ -37,6 +37,41 @@ func hostSnapshot(t *testing.T) HostState {
 	return state
 }
 
+func TestWaitingWorkerRetainsOwnershipAfterLateOriginalShellEvents(t *testing.T) {
+	hostFixture(t)
+	original := Event{Kind: "command", Instance: "original-shell", Cwd: "/project", Command: "claude"}
+	if err := RecordHostEvent(original); err != nil {
+		t.Fatal(err)
+	}
+	waiting := Event{Kind: "control", Mode: "waiting", Instance: "replacement-worker", Endpoint: "/private/waiting-socket"}
+	if err := RecordHostEvent(waiting); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := json.Marshal(hostSnapshot(t))
+	for _, instance := range []string{"original-shell", ""} {
+		if err := RecordHostEvent(Event{Kind: "shell", Instance: instance, Cwd: "/old-shell"}); err != nil {
+			t.Fatal(err)
+		}
+		after, _ := json.Marshal(hostSnapshot(t))
+		if !bytes.Equal(before, after) {
+			t.Fatalf("late shell from %q replaced the waiting worker or its retained activity", instance)
+		}
+	}
+	// Once that exact worker consumes the explicit shell action, its prompt
+	// is authoritative again. Refusing stale output must not strand the shell.
+	waiting.Mode = "consumed"
+	if err := RecordHostEvent(waiting); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordHostEvent(Event{Kind: "shell", Instance: waiting.Instance, Cwd: "/project"}); err != nil {
+		t.Fatal(err)
+	}
+	state := hostSnapshot(t)
+	if state.Control.Mode != "active" || !state.Control.Ready || state.Control.Instance != waiting.Instance {
+		t.Fatal("the consumed worker could not return to its shell", state.Control)
+	}
+}
+
 func TestHostCapturePauseRetainsEvidenceAndSuppressesNewActivity(t *testing.T) {
 	hostFixture(t)
 	command := Event{Kind: "command", Instance: "old", Cwd: "/project", Command: "git status"}

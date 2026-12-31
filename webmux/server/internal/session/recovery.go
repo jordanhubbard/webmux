@@ -221,6 +221,11 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 	if !recovery.Verify(event, e.value.RecoveryKey) {
 		return
 	}
+	// A dying provider can deliver its last prompt after a replacement worker
+	// has published waiting control. Only that worker can make its shell ready.
+	if control := r.recoveryControl; event.Kind == "shell" && control != nil && control.Mode == "waiting" && event.Instance != control.Instance {
+		return
+	}
 	if event.Kind == "shell-exit" {
 		if event.SessionID == e.value.ID && !e.value.Agent() && !e.value.HasSavedFields() {
 			switch event.Mode {

@@ -1,0 +1,129 @@
+{
+  "schema": "webmux.claude-recovery-qualification/v1",
+  "date": "2026-12-30",
+  "issue": 1303,
+  "scope": "Explicit native conversation review on Linux ARM64 using official Claude Code 2.1.358; automatic task continuation is not qualified.",
+  "webmux_binary_sha256": "05ad2554a370c6c9d18f8a965e9c7aaef3578cedf6660cb3103a0163e0c09322",
+  "build_metadata": {
+    "version": "1.9.22",
+    "revision": "e8bb843d241e98e14d36d98807c95f42f84cee0d",
+    "modified": true,
+    "provenance": "build-producer-self-report",
+    "attested": false
+  },
+  "runtime_sources_sha256": {
+    "webmux/server/internal/recovery/claude_hook.go": "6b04a1faa1801e899169752a1e73a74c49883f5250f68d30c5c82e580ed55ed1",
+    "webmux/server/internal/recovery/cache.go": "a74352e4475fa802974f4fc5c4e95c69bb94fdf266b3280d5d58a7afb7067522",
+    "webmux/server/internal/session/recovery.go": "547b467ae597383d24607d2d1aecaff9277a4146b0fe09fd761adec13449117a",
+    "webmux/frontend/src/components/RecoveryButton.tsx": "8ca26daa54607cbb848d215712fc2d8b5c4de96348d7cb8c3e23fe75bebd6172"
+  },
+  "results": [
+    {
+      "platform": "linux",
+      "architecture": "aarch64",
+      "claude_version": "2.1.358 (Claude Code)",
+      "claude_sha256": "8e28298e689f84b8fbe66f09ecf9acade601a50383a2bf4631bb33dd1c21c401",
+      "passed": true,
+      "session_id": "fc69cf45-4bc3-492f-9304-aac19ae9cd59",
+      "native_session_id": "2f579b34-beab-4426-aa81-08bc2f8ea185",
+      "committed_tool_result": true,
+      "original_native_hook": "native-hook",
+      "idle_review_seconds": 8,
+      "idle_model_requests": 0,
+      "committed_effect_count": 1,
+      "exact_conversation_reopened": true,
+      "duplicate_consumed_once": true,
+      "controller_restart_preserved_process": true,
+      "explicit_recall_retained_tool_result": true,
+      "fresh_native_assistant_record": true,
+      "native_settings_unchanged": true,
+      "missing_conversation_refused": true,
+      "explicit_shell_recovery": true,
+      "missing_conversation_started_no_model": true,
+      "retained_journal_unchanged": true,
+      "actual_browser_buttons": true,
+      "private_receipt_sha256": "edb1e5cf71b8b4c6e98aa1005f29bc3406015722e0c2ec011ddda484031e2b07",
+      "model_requests_sha256": "2a3eb191d8af290d4b8cf03a2fa1af8920cc3c9488a8e0680de3c23e3a2233da",
+      "browser_controls": {
+        "native": {
+          "passed": true,
+          "mode": "native",
+          "browser": "161.0.8219.4",
+          "chromiumSandbox": true,
+          "posts": [
+            {
+              "id": "ea0a7b52-f055-4707-af9a-ee8d35a3e5e1",
+              "kind": "native",
+              "revision": 7,
+              "host_revision": 16,
+              "instance": "b61fef857dd09907136fd0c31c39a74a",
+              "confirm": true
+            }
+          ]
+        },
+        "shell": {
+          "passed": true,
+          "mode": "shell",
+          "browser": "161.0.8219.4",
+          "chromiumSandbox": true,
+          "posts": [
+            {
+              "id": "f6b45f9b-2ee2-4c3c-8350-a422c2ea2c5b",
+              "kind": "native",
+              "revision": 16,
+              "host_revision": 24,
+              "instance": "255e369aac74a66bb2eb282320a2bb6f",
+              "confirm": true
+            },
+            {
+              "id": "214aae37-a7a5-4a7b-be62-2ec851bd8f32",
+              "kind": "shell",
+              "revision": 18,
+              "host_revision": 24,
+              "instance": "255e369aac74a66bb2eb282320a2bb6f",
+              "confirm": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "platform": "linux",
+      "architecture": "aarch64",
+      "claude_version": "2.1.358 (Claude Code)",
+      "claude_sha256": "8e28298e689f84b8fbe66f09ecf9acade601a50383a2bf4631bb33dd1c21c401",
+      "passed": true,
+      "session_id": "d225efa0-d51d-46c5-ade1-e5117ca59f1e",
+      "native_session_id": "7a6e5fbe-9b5f-4eb2-a003-0baf61a8029b",
+      "committed_tool_result": true,
+      "original_native_hook": "launch-selector",
+      "waiting_provider_upgraded": true,
+      "idle_review_seconds": 8,
+      "idle_model_requests": 0,
+      "committed_effect_count": 1,
+      "exact_conversation_reopened": true,
+      "duplicate_consumed_once": true,
+      "controller_restart_preserved_process": true,
+      "explicit_recall_retained_tool_result": true,
+      "fresh_native_assistant_record": true,
+      "native_settings_unchanged": true,
+      "missing_conversation_refused": true,
+      "explicit_shell_recovery": true,
+      "missing_conversation_started_no_model": true,
+      "retained_journal_unchanged": true,
+      "actual_browser_buttons": false,
+      "private_receipt_sha256": "6c616afc644b12b2a334c73603a676ed7a714f83312fb18cf0c210a188c693a5",
+      "model_requests_sha256": "7e23015eac004d029d16bc16674f8fd9e465d7f3220beba4a0bcf36faf4c23e0"
+    }
+  ],
+  "focused_regressions": {
+    "go_race": [
+      "internal/recovery: Claude, Recovery, NativeResume, Waiting, HostCapture",
+      "internal/session: Claude, Recovery, NativeResume, Waiting, HostCapture"
+    ],
+    "frontend_recovery_tests": 24,
+    "strict_typescript": true,
+    "targeted_frontend_eslint": true
+  },
+  "retained_evidence": "Private fixture homes, native journals, model requests, screenshots and failed diagnostic attempts retained in the operator qualification directory."
+}

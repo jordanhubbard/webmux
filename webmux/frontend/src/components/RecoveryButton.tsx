@@ -8,9 +8,19 @@ function recoveryKind(view: SessionRecovery): RecoveryRequest['kind'] {
   return view.can_resume_cli ? 'native' : view.can_choose_native ? 'native-picker' : 'shell';
 }
 
-async function recover(sessionId: string, signal: AbortSignal, showReview: (review: SessionRecovery) => void): Promise<string> {
+class ManualRecoveryUnavailable extends Error {}
+
+function shellAvailable(view: SessionRecovery): boolean {
+  const outcome = view.state?.intent?.outcome;
+  return view.lifecycle_owner === 'webmux' && !!view.live && !!view.waiting &&
+    !!view.instance && !!view.state && view.host_revision != null &&
+    (!outcome || outcome === 'rejected');
+}
+
+async function recover(sessionId: string, signal: AbortSignal, showReview: (review: SessionRecovery) => void, shellOnly = false): Promise<string> {
   let view = await api.getSessionRecovery(sessionId);
   if (signal.aborted) return '';
+  if (shellOnly && !shellAvailable(view)) throw new Error('The waiting terminal changed. Review its recovery state before opening a shell.');
   if (view.managed_review) {
     const review = await api.getSessionRecoveryHistory(sessionId, signal);
     if (signal.aborted) return '';
@@ -47,11 +57,11 @@ async function recover(sessionId: string, signal: AbortSignal, showReview: (revi
     return reconnected ? 'Terminal reconnected.' : 'Terminal is already connected.';
   }
 
-  const kind = recoveryKind(view);
+  const kind = shellOnly ? 'shell' : recoveryKind(view);
   const activity = view.state.activity;
-  if (kind === 'shell' && activity?.cli) {
+  if (kind === 'shell' && activity?.cli && !shellOnly) {
     const reason = activity.configuration?.manual_reason || 'WebMux could not reopen the saved conversation.';
-    throw new Error(`${reason} The terminal is still waiting.`);
+    throw new ManualRecoveryUnavailable(`${reason} The terminal is still waiting.`);
   }
   const input = {
     id: recoveryID(), kind, revision: view.state.revision, host_revision: view.host_revision,
@@ -69,7 +79,7 @@ async function recover(sessionId: string, signal: AbortSignal, showReview: (revi
     if (signal.aborted) return '';
     if (!fresh.waiting || !fresh.state || fresh.state.revision <= input.revision ||
       fresh.instance !== input.instance || fresh.host_revision !== input.host_revision ||
-      fresh.lifecycle_owner !== view.lifecycle_owner || recoveryKind(fresh) !== kind ||
+      fresh.lifecycle_owner !== view.lifecycle_owner || (shellOnly ? !shellAvailable(fresh) : recoveryKind(fresh) !== kind) ||
       JSON.stringify(fresh.state.activity) !== JSON.stringify(view.state.activity) ||
       JSON.stringify(fresh.state.intent) !== JSON.stringify(view.state.intent)) throw error;
     const updated = { ...input, revision: fresh.state.revision };
@@ -90,24 +100,34 @@ export function RecoveryButton({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
+  const [offerShell, setOfferShell] = useState(false);
   const [review, setReview] = useState<SessionRecovery>();
   const remote = sessionId.startsWith('@');
   useEffect(() => () => action.current?.abort(), []);
 
-  const start = async () => {
+  const start = async (shellOnly = false) => {
     if (action.current) return;
     const controller = new AbortController();
     action.current = controller;
     setBusy(true);
     setMessage('');
     setFailed(false);
+    setOfferShell(false);
     try {
-      const result = await recover(sessionId, controller.signal, setReview);
+      const result = await recover(sessionId, controller.signal, setReview, shellOnly);
       if (!controller.signal.aborted) setMessage(result);
     } catch (cause) {
       if (!controller.signal.aborted) {
         setFailed(true);
         setMessage(cause instanceof Error ? cause.message : 'Recovery failed. Try Recover again.');
+        if (!shellOnly && (cause instanceof ManualRecoveryUnavailable || cause instanceof ApiError && cause.status === 400)) {
+          const fresh = await api.getSessionRecovery(sessionId).catch(() => null);
+          if (!controller.signal.aborted && fresh && shellAvailable(fresh)) {
+            // A native refusal can be uncertain even when returned as HTTP 400.
+            // Offer a distinct user choice only after reading a settled worker.
+            setOfferShell(cause instanceof ManualRecoveryUnavailable || fresh.state?.intent?.outcome === 'rejected');
+          }
+        }
       }
     } finally {
       action.current = null;
@@ -127,6 +147,7 @@ export function RecoveryButton({ sessionId }: { sessionId: string }) {
     </Dialog>}
     {failed && message && <Dialog title="Could not recover work" onClose={() => { setFailed(false); setMessage(''); }}>
       <p role="alert">{message}</p>
+      {offerShell && <button type="button" disabled={busy} onClick={() => { void start(true); }}>Open a shell instead</button>}
     </Dialog>}
     {!failed && message && <span id={messageId} className="terminal-recovery-message" role="status">{message}</span>}
   </div>;

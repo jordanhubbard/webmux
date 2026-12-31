@@ -84,6 +84,56 @@ it('keeps a recorded coding conversation waiting when Recover cannot reopen it',
   expect(recover).not.toHaveBeenCalled();
 });
 
+it('offers a separate shell choice after a rejected native recovery and binds it to a fresh preview', async () => {
+  const message = 'the native Claude conversation is missing or belongs to a different project';
+  const rejected = waiting({ state: { ...waiting().state!, revision: 6, intent: { id: 'native-request', outcome: 'rejected' } } });
+  const fresh = waiting({ ...rejected, host_revision: 11, state: { ...rejected.state!, revision: 8 } });
+  const preview = vi.spyOn(api, 'getSessionRecovery')
+    .mockResolvedValueOnce(waiting()).mockResolvedValueOnce(rejected).mockResolvedValueOnce(fresh);
+  const recover = vi.spyOn(api, 'recoverSession')
+    .mockRejectedValueOnce(new ApiError(message, 400, { error: message }))
+    .mockResolvedValueOnce({ outcome: 'consumed' });
+  render(<RecoveryButton sessionId="one" />);
+  expect(screen.queryByRole('button', { name: 'Open a shell instead' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  const fallback = await screen.findByRole('button', { name: 'Open a shell instead' });
+  expect(screen.getByRole('alert')).toHaveTextContent(message);
+  expect(recover).toHaveBeenCalledTimes(1);
+  fireEvent.click(fallback);
+  expect(await screen.findByRole('status')).toHaveTextContent('Opening a shell in the terminal.');
+  expect(preview).toHaveBeenCalledTimes(3);
+  expect(recover).toHaveBeenNthCalledWith(2, 'one', {
+    id: expect.any(String), kind: 'shell', confirm: true, revision: 8, host_revision: 11, instance: 'instance',
+  });
+  expect(recover.mock.calls[1][1].id).not.toBe(recover.mock.calls[0][1].id);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it.each(['requested', 'uncertain', 'consumed'])('does not offer a shell after a native error with a %s receipt', async (outcome) => {
+  const message = 'Native recovery could not finish.';
+  const preview = vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(waiting())
+    .mockResolvedValueOnce(waiting({ state: { ...waiting().state!, intent: { outcome } } }));
+  const recover = vi.spyOn(api, 'recoverSession').mockRejectedValueOnce(new ApiError(message, 400, { error: message }));
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  await vi.waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole('button', { name: 'Open a shell instead' })).not.toBeInTheDocument();
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
+it('rechecks shell availability when a waiting terminal changed after the refusal', async () => {
+  const rejected = waiting({ state: { ...waiting().state!, intent: { outcome: 'rejected' } } });
+  vi.spyOn(api, 'getSessionRecovery').mockResolvedValueOnce(waiting()).mockResolvedValueOnce(rejected)
+    .mockResolvedValueOnce(waiting({ state: { ...waiting().state!, intent: { outcome: 'uncertain' } } }));
+  const recover = vi.spyOn(api, 'recoverSession').mockRejectedValueOnce(new ApiError('Missing native conversation', 400, { error: 'Missing native conversation' }));
+  render(<RecoveryButton sessionId="one" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Recover work' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open a shell instead' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The waiting terminal changed.');
+  expect(recover).toHaveBeenCalledTimes(1);
+});
+
 it('retries a refused broker revision once on the same waiting worker', async () => {
   const view = waiting();
   vi.spyOn(api, 'getSessionRecovery')
