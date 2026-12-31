@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.23] - 2026-12-31
+
+### Fixed
+- Restore Claude session recovery and waiting worker ownership (#1303).
+- Update `ws`, `minimatch` and their glob dependencies to compatible patched releases; the npm dependency audit reports no vulnerabilities (#1660).
+
 ## [1.9.22] - 2026-12-29
 
 ### Fixed
