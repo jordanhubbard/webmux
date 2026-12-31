@@ -316,6 +316,12 @@ func RecordHostEvent(event Event) error {
 		return err
 	}
 	_, err := updateHostState(id, key, false, func(state *HostState) error {
+		// The old login shell can finish after its tmux provider is replaced.
+		// Its final prompt must not turn the new waiting worker into an active
+		// provider or overwrite the activity that worker is about to recover.
+		if control := state.Control; event.Kind == "shell" && control != nil && control.Mode == "waiting" && event.Instance != control.Instance {
+			return nil
+		}
 		event.Signature = ""
 		writer := event.codexWriter
 		event.codexWriter = nil

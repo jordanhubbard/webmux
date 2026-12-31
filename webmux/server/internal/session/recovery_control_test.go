@@ -210,6 +210,28 @@ func controlFixture(t *testing.T, logging bool) (*Broker, *controlProcess, Sessi
 	return b, p, s
 }
 
+func TestRecoveryIgnoresLateOriginalPromptWhileReplacementWaits(t *testing.T) {
+	b, _, s := controlFixture(t, true)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	e := b.entries[s.ID]
+	r := e.run
+	oldHelper := e.shellHelper
+	packet, err := recovery.SignedPacket(recovery.Event{Kind: "shell", Instance: "original-shell", Helper: "/old/webmux", Platform: "linux", Cwd: "/old-project"}, e.value.RecoveryKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoder recovery.Decoder
+	_, events := decoder.Feed(packet)
+	if len(events) != 1 {
+		t.Fatal("missing authenticated shell event")
+	}
+	b.recoveryEventLocked(e, r, events[0])
+	if e.shellReady || e.shellHelper != oldHelper || r.recoveryControl.Mode != "waiting" || r.recoveryControl.Instance != "waiting-worker" {
+		t.Fatal("the old provider's prompt changed the replacement worker", e.shellReady, e.shellHelper, r.recoveryControl)
+	}
+}
+
 func previewAction(t *testing.T, b *Broker, id, kind string) RecoveryRequest {
 	t.Helper()
 	view, err := b.Recovery("owner", id)
