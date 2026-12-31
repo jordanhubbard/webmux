@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.23] - 2026-12-31
+
+### Fixed
+- restore Claude session recovery and waiting worker ownership (#1303)
+
 ## [1.9.22] - 2026-12-29
 
 ### Fixed
