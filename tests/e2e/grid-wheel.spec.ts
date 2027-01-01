@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
+import { writeFileSync } from 'node:fs';
 import { arrangeWheelGrid } from './wheel-grid-fixture';
 
 test('wheel stays with the selected terminal; Shift pans both grid axes without scrolling either terminal', async ({ page, request }) => {
@@ -153,7 +154,8 @@ test('wheel scrolls alternate-screen output without sending shell history keys',
 test.describe('terminal touch scroll buttons', () => {
   test.use({ hasTouch: true });
 
-  test('retained alternate-screen output scrolls locally', async ({ page, request }) => {
+  test('retained alternate-screen output scrolls locally', async ({ page, request }, info) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
     const response = await request.post('/api/sessions', { data: {
       hostname: 'localhost', username: 'touch-scroll-test', transport: 'exec',
       exec_command: `"${process.execPath}" "${path.resolve(__dirname, 'scroll-terminal-fixture.mts')}" alternate`,
@@ -161,6 +163,7 @@ test.describe('terminal touch scroll buttons', () => {
     expect(response.ok()).toBe(true);
     const { id } = await response.json();
     const pageKeys: string[] = [];
+    let geometry: number[][] = [];
     page.on('websocket', socket => socket.on('framesent', frame => {
       const message = JSON.parse(frame.payload.toString());
       if (socket.url().includes(id) && message.type === 'input' && /\x1b\[[56]~/.test(message.data)) {
@@ -174,6 +177,22 @@ test.describe('terminal touch scroll buttons', () => {
       const up = tile.getByRole('button', { name: 'Scroll up', exact: true });
       const down = tile.getByRole('button', { name: 'Scroll down', exact: true });
       await expect(rows).toContainText('ALT FIXTURE READY');
+      // The inline overview must not resize its own source viewport each frame.
+      // Sample real layout rather than bypassing tap's normal stability checks.
+      await expect.poll(async () => {
+        geometry = await up.evaluate(async button => {
+          const viewport = button.closest<HTMLElement>('[data-testid="workspace-scroll"]')!;
+          const samples: number[][] = [];
+          for (let frame = 0; frame < 8; frame++) {
+            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+            const bounds = button.getBoundingClientRect();
+            samples.push([viewport.clientWidth, viewport.clientHeight, bounds.x, bounds.y, bounds.width, bounds.height]);
+          }
+          return samples;
+        });
+        return new Set(geometry.map(sample => JSON.stringify(sample))).size;
+      }).toBe(1);
+
       await up.tap();
       await expect(rows).toContainText('INPUT:1b5b357e;');
       await tile.locator('.xterm-helper-textarea').focus();
@@ -187,6 +206,11 @@ test.describe('terminal touch scroll buttons', () => {
       await expect(rows).toHaveText(liveRows, { useInnerText: true });
       expect(pageKeys).toEqual(['\x1b[5~']);
     } finally {
+      if (geometry.length) {
+        const evidence = info.outputPath('touch-workspace-geometry.json');
+        writeFileSync(evidence, JSON.stringify(geometry));
+        await info.attach('touch-workspace-geometry', { path: evidence, contentType: 'application/json' });
+      }
       expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true);
     }
   });

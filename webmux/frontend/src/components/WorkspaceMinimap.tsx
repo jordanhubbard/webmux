@@ -23,6 +23,7 @@ interface WorkspaceMinimapProps {
 }
 
 const MINIMAP_W = 180;
+const MINIMAP_H_MIN = 50;
 const MINIMAP_H_MAX = 140;
 const PAD = 12;
 
@@ -68,7 +69,9 @@ export function WorkspaceOverview({ scrollRef, tiles, gridW, gridH, alwaysShow =
   // Derive minimap pixel size: preserve grid aspect ratio, cap dimensions.
   const aspect = gridH / Math.max(1, gridW);
   const mmW = MINIMAP_W;
-  const mmH = Math.max(50, Math.min(MINIMAP_H_MAX, Math.round(MINIMAP_W * aspect)));
+  // The inline touch map shares height with the viewport that sizes the grid.
+  // Keep its height independent of grid aspect to avoid a resize feedback loop.
+  const mmH = inline ? MINIMAP_H_MIN : Math.max(MINIMAP_H_MIN, Math.min(MINIMAP_H_MAX, Math.round(MINIMAP_W * aspect)));
   const scaleX = mmW / Math.max(1, gridW);
   const scaleY = mmH / Math.max(1, gridH);
 
