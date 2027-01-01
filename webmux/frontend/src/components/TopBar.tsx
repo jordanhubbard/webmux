@@ -478,7 +478,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    height: 44,
+    minHeight: 44,
     background: '#12122a',
     borderBottom: '1px solid #333366',
     padding: '0 16px',
