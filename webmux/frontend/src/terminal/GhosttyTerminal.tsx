@@ -447,7 +447,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     try {
       const content = await readDesktopClipboard();
       if (!isCurrent()) return;
-      if (content.kind === 'files') await transferRef.current(content.files);
+      if (content.kind === 'files') await transferRef.current(content.files, activeElement);
       else pasteText(content.text);
     } catch {
       if (!isCurrent()) return;

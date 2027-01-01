@@ -110,7 +110,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     try {
       const content = await readDesktopClipboard();
       if (!isCurrent()) return;
-      if (content.kind === 'files') await transferRef.current(content.files);
+      if (content.kind === 'files') await transferRef.current(content.files, activeElement);
       else {
         if (new TextEncoder().encode(content.text).length > MAX_TERMINAL_PASTE_BYTES) throw new Error('Paste at most 128 KiB of text at a time.');
         termRef.current?.paste(content.text);

@@ -163,6 +163,7 @@ test(`${renderer}: image drop and clipboard paste deliver exact bytes into the l
   const toolbarImage = await toolbarResponse.json(); paths.push(toolbarImage.path);
   expect(readFileSync(toolbarImage.path)).toEqual(Buffer.from(clipboardBytes));
   await expect.poll(() => inputs.get(id)!.join('')).toContain(quote(toolbarImage.path));
+  await expect(input).toBeFocused();
   expect(inputs.get(peer.id)).toEqual([]);
 
   // While an image upload is pending, switch focus to the other terminal.
@@ -184,6 +185,30 @@ test(`${renderer}: image drop and clipboard paste deliver exact bytes into the l
    finishUpload();
   }
   await expect.poll(() => inputs.get(id)!.join('')).toContain(quote(pendingPath));
+  await expect(tile.getByRole('status')).toContainText('Delivered');
+  await expect(peerInput).toBeFocused();
+  expect(inputs.get(peer.id)).toEqual([]);
+
+  // Switch terminals while the toolbar is still decoding the clipboard image.
+  await page.evaluate(base64 => {
+   const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+   Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: async () => [{
+    types: ['image/png'],
+    getType: () => new Promise<Blob>(resolve => {
+     Reflect.set(window, 'finishImageDecode', () => resolve(new Blob([bytes], { type: 'image/png' })));
+    }),
+   }] });
+  }, png.toString('base64'));
+  const decodedUpload = page.waitForResponse(reply => reply.url().endsWith(`/api/sessions/${id}/files`) && reply.request().method() === 'POST');
+  await tile.getByRole('button', { name: 'Paste into terminal' }).click();
+  await expect.poll(() => page.evaluate(() => typeof Reflect.get(window, 'finishImageDecode'))).toBe('function');
+  await peerInput.focus();
+  await expect(peerInput).toBeFocused();
+  await page.evaluate(() => { Reflect.get(window, 'finishImageDecode')(); });
+  const decodedResponse = await decodedUpload; expect(decodedResponse.ok()).toBe(true);
+  const decodedImage = await decodedResponse.json(); paths.push(decodedImage.path);
+  expect(readFileSync(decodedImage.path)).toEqual(png);
+  await expect.poll(() => inputs.get(id)!.join('')).toContain(quote(decodedImage.path));
   await expect(tile.getByRole('status')).toContainText('Delivered');
   await expect(peerInput).toBeFocused();
   expect(inputs.get(peer.id)).toEqual([]);

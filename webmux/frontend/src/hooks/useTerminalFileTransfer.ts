@@ -36,7 +36,8 @@ export function useTerminalFileTransfer(options: TerminalFileTransferOptions) {
     };
   }, [options.sessionId, options.presentationOperation, dismissTransfers]);
 
-  const transferFiles = useCallback(async (files: File[]) => {
+  // Toolbar paste supplies the focus from before asynchronous clipboard decoding.
+  const transferFiles = useCallback(async (files: File[], focusAtStart = document.activeElement) => {
     if (!files.length || !mounted.current) return;
     const { sessionId, connected, getInputTarget, pasteLocal, onError } = current.current;
     if (sessionId.startsWith('@')) { onError('File transfer is available in the owning server’s focused workspace.'); return; }
@@ -47,7 +48,6 @@ export function useTerminalFileTransfer(options: TerminalFileTransferOptions) {
 
     const controller = new AbortController();
     const inputTarget = getInputTarget();
-    const activeElement = document.activeElement;
     active.current = controller;
     const isCurrent = () => mounted.current && !controller.signal.aborted
       && active.current === controller && current.current.sessionId === sessionId;
@@ -67,7 +67,7 @@ export function useTerminalFileTransfer(options: TerminalFileTransferOptions) {
         if (currentTarget !== inputTarget) {
           throw new Error('File delivered, but the terminal changed. Paste the displayed path manually.');
         }
-        pasteLocal(quoteTerminalPath(result.path) + ' ', inputTarget, document.activeElement === activeElement);
+        pasteLocal(quoteTerminalPath(result.path) + ' ', inputTarget, document.activeElement === focusAtStart);
         setUploadNotice(`Delivered ${index + 1}/${files.length} to this terminal’s host.`);
       }
     } catch (error) {
