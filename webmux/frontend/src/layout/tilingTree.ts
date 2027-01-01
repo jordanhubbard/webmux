@@ -419,24 +419,31 @@ export function findDirectionalNeighbor(
 
 // --- Persistence (localStorage, strictly validated) ---
 
-function isValidNode(value: unknown, depth = 0): value is LayoutNode {
-  if (depth > 32 || !value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  if (v.kind === 'empty') return typeof v.id === 'string' && v.id.length > 0;
-  if (v.kind === 'leaf') {
-    return typeof v.sessionId === 'string' && v.sessionId.length > 0;
+function isValidNode(value: unknown): value is LayoutNode {
+  // Each workspace extension can add another root split.
+  const pending = [value];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (!node || typeof node !== 'object') return false;
+    const v = node as Record<string, unknown>;
+    switch (v.kind) {
+      case 'empty':
+        if (typeof v.id !== 'string' || !v.id) return false;
+        break;
+      case 'leaf':
+        if (typeof v.sessionId !== 'string' || !v.sessionId) return false;
+        break;
+      case 'split':
+        if (typeof v.id !== 'string' ||
+            (v.direction !== 'horizontal' && v.direction !== 'vertical') ||
+            typeof v.ratio !== 'number' || !Number.isFinite(v.ratio)) return false;
+        pending.push(v.second, v.first);
+        break;
+      default:
+        return false;
+    }
   }
-  if (v.kind === 'split') {
-    return (
-      typeof v.id === 'string' &&
-      (v.direction === 'horizontal' || v.direction === 'vertical') &&
-      typeof v.ratio === 'number' &&
-      Number.isFinite(v.ratio) &&
-      isValidNode(v.first, depth + 1) &&
-      isValidNode(v.second, depth + 1)
-    );
-  }
-  return false;
+  return true;
 }
 
 export function loadSavedTilingTree(): LayoutNode | null {

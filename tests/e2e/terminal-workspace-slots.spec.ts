@@ -65,13 +65,16 @@ test('one-click localhost terminals fill empty slots and the workspace keeps roo
     await expect(firstTile).toBeVisible();
     expect(await readLayout()).toEqual(moved);
 
+    await firstTile.getByRole('button', { name: 'Zoom pane' }).click();
+    await expect(page.getByRole('button', { name: 'Exit zoom' })).toBeVisible();
     const createdAgain = page.waitForResponse(reply => reply.url().endsWith('/api/sessions') && reply.request().method() === 'POST');
     await page.getByRole('button', { name: '+ New Terminal' }).click();
     const secondResponse = await createdAgain;
     expect(secondResponse.ok(), await secondResponse.text()).toBe(true);
     const second = await secondResponse.json() as { id: string };
     ids.push(second.id);
-    await expect(page.getByTestId(`tile-cell-${second.id}`)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Exit zoom' })).toHaveCount(0);
+    await expect(page.getByTestId(`tile-cell-${second.id}`)).toBeInViewport();
     const filled = await readLayout();
     expect(filled.first.sessionId).toBe(second.id);
     expect(filled.second.sessionId).toBe(first.id);

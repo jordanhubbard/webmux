@@ -244,6 +244,9 @@ export function Workspace({
             }
             setFocusedSessionId(target.id);
             if (!target.minimized) {
+              if (requestedSessionId) {
+                setZoomedSessionId(previous => previous === target.id ? previous : null);
+              }
               const seq = ++focusSeqRef.current;
               setFocusRequest({ id: target.id, seq });
               setSessionToReveal({ id: target.id, seq });

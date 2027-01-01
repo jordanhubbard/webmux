@@ -1477,3 +1477,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-29T23:03:52Z] Install Linux source builds into a versioned runtime before registering systemd and verify migration and uninstall preservation (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2026-12-29T23:12:29Z] Keep the installed Linux runtime root when legacy systemd environment files set WEBMUX_ROOT (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2027-01-01T06:35:04Z] Keep New Terminal and Settings visible when the toolbar wraps (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
+- [2027-01-01T06:45:14Z] Preserve terminal layouts after repeated extension moves and reveal new toolbar terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)

@@ -44,6 +44,22 @@ describe('tilingTree BSP window manager', () => {
     localStorage.clear();
   });
 
+  it('restores all positions after repeated moves into new rows and columns', () => {
+    let tree = splitRoot({ kind: 'leaf', sessionId: 'a' }, 'horizontal', 'b');
+    for (let i = 0; i < 40; i++) {
+      tree = appendWorkspaceSlot(vacateSession(tree, 'b'),
+        i % 2 === 0 ? 'horizontal' : 'vertical', 1, 2, 'b', 0.75);
+    }
+
+    saveTilingTree(tree);
+    try {
+      const restored = reconcileTree(loadSavedTilingTree(), ['a', 'b']);
+      expect(restored).toEqual(tree);
+    } finally {
+      localStorage.clear();
+    }
+  });
+
   it('splits, resizes, equalizes, and closes panes cleanly', () => {
     let tree: LayoutNode | null = reconcileTree(null, ['s1']);
     expect(tree).toEqual({ kind: 'leaf', sessionId: 's1' });
