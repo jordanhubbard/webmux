@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -80,6 +81,43 @@ func TestRequestJSONEndpointErrorContracts(t *testing.T) {
 						t.Fatalf("got %d %q, want %d %q", w.Code, w.Body.String(), tc.status, expected)
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestReadRequestJSONKeepsSchemaAndDecodeStage(t *testing.T) {
+	for _, tc := range []struct {
+		name, body                            string
+		strict, wantError, trailing, tooLarge bool
+	}{
+		{name: "trailing whitespace", body: "{\"value\":\"ok\"} \n\t", strict: true},
+		{name: "exact size limit", body: "{}" + strings.Repeat(" ", 1022), strict: true},
+		{name: "null remains accepted", body: "null", strict: true},
+		{name: "legacy unknown fields", body: `{"unknown":true}`},
+		{name: "strict unknown fields", body: `{"unknown":true}`, strict: true, wantError: true},
+		{name: "first value too large", body: `{"value":"` + strings.Repeat("x", 1025) + `"}`, strict: true, wantError: true, tooLarge: true},
+		{name: "trailing data too large", body: "{}" + strings.Repeat(" ", 1025), strict: true, wantError: true, trailing: true, tooLarge: true},
+		{name: "second value", body: "{}{}", strict: true, wantError: true, trailing: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest("POST", "/", strings.NewReader(tc.body))
+			var out struct {
+				Value string `json:"value"`
+			}
+			err := readRequestJSON(w, r, &out, 1024, tc.strict)
+			if (err != nil) != tc.wantError {
+				t.Fatalf("error=%v, wantError=%v", err, tc.wantError)
+			}
+			if err != nil {
+				var maxBytes *http.MaxBytesError
+				if err.trailing != tc.trailing || errors.As(err, &maxBytes) != tc.tooLarge {
+					t.Fatalf("decode stage or wrapped size error changed: %#v", err)
+				}
+			}
+			if w.Body.Len() != 0 {
+				t.Fatal("parsing helper wrote an HTTP response")
 			}
 		})
 	}

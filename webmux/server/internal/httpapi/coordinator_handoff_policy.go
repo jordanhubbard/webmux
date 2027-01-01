@@ -1,9 +1,7 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"runtime"
 
@@ -43,16 +41,13 @@ func (s *Server) putHandoffPolicy(w http.ResponseWriter, r *http.Request, owner 
 		writeError(w, 400, "Unexpected migration policy query")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 160<<10)
 	var input handoffpolicy.View
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&input); err != nil {
-		jsonError(w, err)
-		return
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		writeError(w, 400, "Invalid JSON request body")
+	if err := readRequestJSON(w, r, &input, 160<<10, true); err != nil {
+		if err.trailing {
+			writeError(w, 400, "Invalid JSON request body")
+		} else {
+			jsonError(w, err)
+		}
 		return
 	}
 	s.operation.effects.Lock()

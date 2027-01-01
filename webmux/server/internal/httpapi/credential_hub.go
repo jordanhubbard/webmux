@@ -121,10 +121,7 @@ func credentialGrantReady(g serverGrant) bool {
 	return g.CredentialSharing && validNodeHex(g.CredentialEpoch, 32) && discovery.ValidNodeID(g.SourceNode) && validNodeOwner(g.SourceOwner)
 }
 func credentialDecode(w http.ResponseWriter, r *http.Request, out any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 8192)
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
-	if d.Decode(out) != nil || d.Decode(new(any)) != io.EOF {
+	if readRequestJSON(w, r, out, 8192, true) != nil {
 		writeError(w, 400, "Invalid credential request")
 		return false
 	}
