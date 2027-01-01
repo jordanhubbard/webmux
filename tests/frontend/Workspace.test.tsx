@@ -168,6 +168,7 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
     vi.mocked(api.getSessions).mockResolvedValue([makeSession()]);
     renderWorkspace();
     const outer = await screen.findByTestId('workspace-scroll');
+    await screen.findByTestId('tiling-workspace');
     outer.scrollBy = vi.fn();
     fireEvent.click(screen.getByRole('button', { name: 'Pan workspace right' }));
     expect(outer.scrollBy).toHaveBeenLastCalledWith(expect.objectContaining({ left: expect.any(Number), top: 0 }));

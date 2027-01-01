@@ -88,6 +88,18 @@ Closing a tile removes its WebMux record and detaches its tmux client; the shell
 
 ### Adding terminals
 
+Click **+ New Terminal** in the top bar to open a localhost terminal immediately,
+without a connection dialog. It fills the first empty slot in reading order, or
+starts another row when the occupied layout has no empty slots. The button also
+returns you to local terminals from another workspace or connected-server view.
+
+The virtual workspace always includes at least one pane-sized column to the
+right and one pane-sized row below the current layout. Use the arrow buttons
+above the workspace, Shift+scroll, scrollbars, or the overview to reach them.
+Click an empty slot to choose a connection, or drag a terminal title bar into it
+to move the pane. Moving leaves an empty slot behind; these positions survive
+page reloads.
+
 Click **+** in an empty slot, then press Enter or choose **Localhost · tmux**
 for a persistent terminal on the WebMux server. Saved remote hosts appear directly
 below it; click a saved username/host/port entry to reconnect without retyping.

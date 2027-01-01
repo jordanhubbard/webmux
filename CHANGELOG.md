@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Open a localhost terminal in the next available workspace slot with the top-bar **New Terminal** button (#1663).
+- Pan the terminal workspace with arrow buttons, and use a full extra row and column of empty slots to open or move panes. Moving a pane preserves its empty source position across reloads (#1663).
+
 ## [1.9.23] - 2026-12-31
 
 ### Fixed

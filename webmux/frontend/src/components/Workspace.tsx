@@ -67,6 +67,7 @@ interface PendingSplitRequest {
   slotId?: string;
   index?: number;
   count?: number;
+  ratio?: number;
 }
 
 const CHAR_W_RATIO = 0.602;
@@ -351,7 +352,7 @@ export function Workspace({
             : Math.max(outerRef.current?.clientHeight || 0, size.height);
           const extra = horizontal ? pane.w : pane.h;
           return appendWorkspaceSlot(prev, splitReq.direction, splitReq.index ?? 0, splitReq.count ?? 1,
-            session.id, length / (length + extra + TILING_DIVIDER_SIZE));
+            session.id, splitReq.ratio ?? length / (length + extra + TILING_DIVIDER_SIZE));
         });
       } else if (splitReq?.targetSessionId) {
         setLayoutTree(prev => splitSession(prev, splitReq.targetSessionId!, splitReq.direction, session.id, 'after', 0.5));
@@ -552,6 +553,7 @@ export function Workspace({
   const handleDropPane = useCallback((sourceId: string, targetId: string, zone: DropZone) => {
     setDraggingId(null);
     suppressSlotClick.current = true;
+    window.setTimeout(() => { suppressSlotClick.current = false; }, 0);
     setLayoutTree(prev => {
       if (!prev) return prev;
       if (!containsSession(prev, targetId)) return fillEmptySlot(vacateSession(prev, sourceId), targetId, sourceId);
@@ -600,6 +602,7 @@ export function Workspace({
     if (!draggingId) return;
     const id = draggingId;
     suppressSlotClick.current = true;
+    window.setTimeout(() => { suppressSlotClick.current = false; }, 0);
     setDraggingId(null);
     setLayoutTree(prev => prev ? appendWorkspaceSlot(vacateSession(prev, id), direction, index, count, id,
       direction === 'horizontal' ? canvasWidth / (canvasWidth + extraWidth) : canvasHeight / (canvasHeight + extraHeight)) : prev);
@@ -876,7 +879,7 @@ export function Workspace({
                   style={{ ...styles.addCell, left: canvasWidth, top: TILING_PADDING + index * (canvasHeight - TILING_PADDING * 2) / rightSlotCount,
                     width: extraWidth, height: (canvasHeight - TILING_PADDING * 2) / rightSlotCount }}
                   onMouseUp={() => handleDropInExtension('horizontal', index, rightSlotCount)}
-                  onClick={() => openSlot({ direction: 'horizontal', atRoot: true, index, count: rightSlotCount })}>
+                  onClick={() => openSlot({ direction: 'horizontal', atRoot: true, index, count: rightSlotCount, ratio: canvasWidth / (canvasWidth + extraWidth) })}>
                   {draggingId ? 'Drop terminal here' : '+ Open Terminal'}
                 </button>
               ))}
@@ -886,7 +889,7 @@ export function Workspace({
                   style={{ ...styles.addCell, left: TILING_PADDING + index * (canvasWidth - TILING_PADDING * 2) / belowSlotCount, top: canvasHeight,
                     width: (canvasWidth - TILING_PADDING * 2) / belowSlotCount, height: extraHeight }}
                   onMouseUp={() => handleDropInExtension('vertical', index, belowSlotCount)}
-                  onClick={() => openSlot({ direction: 'vertical', atRoot: true, index, count: belowSlotCount })}>
+                  onClick={() => openSlot({ direction: 'vertical', atRoot: true, index, count: belowSlotCount, ratio: canvasHeight / (canvasHeight + extraHeight) })}>
                   {draggingId ? 'Drop terminal here' : '+ Open Terminal'}
                 </button>
               ))}

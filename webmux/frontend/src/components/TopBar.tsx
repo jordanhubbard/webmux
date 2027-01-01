@@ -353,7 +353,7 @@ export function TopBar({
                 .finally(() => { creatingTerminalRef.current = false; setCreatingTerminal(false); });
             }}>{creatingTerminal ? 'Opening terminal…' : '+ New Terminal'}</button>
           {terminalError && <span role="alert">{terminalError} <button type="button" onClick={() => setTerminalError('')}>Dismiss</button></span>}
-          <div id="webmux-session-navigation"  style={{ display: 'contents' }} />
+          <div id="webmux-session-navigation" style={{ display: 'contents' }} />
           {onToggleStatistics && <button type="button" className="panel-toggle" aria-pressed={statisticsVisible} aria-expanded={statisticsVisible} aria-controls="webmux-statistics" onClick={onToggleStatistics} title={statisticsVisible ? 'Hide resources' : 'Show resources'}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 14V8h3v6M7 14V3h3v11M12 14V6h3v8" /></svg> Resources
           </button>}
