@@ -120,22 +120,48 @@ func observeSource(module string) (sourceObservation, error) {
 	// Source archives and module-only copies do not invent a revision. Require
 	// the module itself to be tracked, rather than accepting an unrelated outer
 	// repository or caller-supplied GIT_DIR/GIT_WORK_TREE.
-	if _, ok := observeGit(module, "ls-files", "--error-unmatch", "--", "go.mod"); !ok {
-		return result, nil
-	}
-	if revision, ok := observeGit(module, "rev-parse", "HEAD"); ok && buildinfo.ValidRevision(revision) {
-		result.revision = revision
-		if status, ok := observeGit(module, "status", "--porcelain", "--untracked-files=normal"); ok {
-			result.modified = "false"
-			if status != "" {
-				result.modified = "true"
-			}
+	if _, err := observeGit(module, "ls-files", "--error-unmatch", "--", "go.mod"); err != nil {
+		// No tracked module has been established for archives, untracked copies,
+		// or environments without Git. Preserve their unknown Git metadata.
+		var exit *exec.ExitError
+		if errors.Is(err, exec.ErrNotFound) || errors.As(err, &exit) && (exit.ExitCode() == 1 || exit.ExitCode() == 128) {
+			return result, nil
 		}
+		return result, err
+	}
+	revision, err := observeGit(module, "rev-parse", "HEAD")
+	if err != nil {
+		return result, err
+	}
+	if !buildinfo.ValidRevision(revision) {
+		return result, errors.New("invalid build source revision")
+	}
+	result.revision = revision
+	status, err := observeGit(module, "status", "--porcelain", "--untracked-files=normal")
+	if err != nil {
+		return result, err
+	}
+	result.modified = "false"
+	if status != "" {
+		result.modified = "true"
 	}
 	return result, nil
 }
 
-func observeGit(module string, arguments ...string) (string, bool) {
+func observeGit(module string, arguments ...string) (string, error) {
+	// A cold checkout can exceed one observation deadline. Retry that read once,
+	// but never turn an unavailable observation into a clean or changed identity.
+	output, err := observeGitOnce(module, arguments...)
+	if errors.Is(err, context.DeadlineExceeded) {
+		output, err = observeGitOnce(module, arguments...)
+	}
+	if err != nil {
+		return "", fmt.Errorf("git %s build metadata observation failed: %w", arguments[0], err)
+	}
+	return output, nil
+}
+
+func observeGitOnce(module string, arguments ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-C", module}, arguments...)...)
@@ -146,10 +172,16 @@ func observeGit(module string, arguments ...string) (string, bool) {
 		}
 	}
 	output, err := command.Output()
-	if err != nil || len(output) > 1<<20 {
-		return "", false
+	if ctx.Err() != nil {
+		return "", ctx.Err()
 	}
-	return strings.TrimSpace(string(output)), true
+	if err != nil {
+		return "", err
+	}
+	if len(output) > 1<<20 {
+		return "", errors.New("Git observation exceeds size limit")
+	}
+	return strings.TrimSpace(string(output)), nil
 }
 
 func (s sourceObservation) linkerFlags() string {
