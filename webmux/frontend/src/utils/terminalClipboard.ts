@@ -29,6 +29,36 @@ export function clipboardFiles(data: DataTransfer | null): File[] {
     .filter((file): file is File => file !== null);
 }
 
+export type DesktopClipboardContent =
+  | { kind: 'files'; files: File[] }
+  | { kind: 'text'; text: string };
+
+/** Decode browser clipboard formats; text validation/encoding stays with the renderer. */
+export async function readDesktopClipboard(): Promise<DesktopClipboardContent> {
+  const clipboard = navigator.clipboard;
+  if (clipboard?.read) {
+    const items = await clipboard.read();
+    const files: File[] = [];
+    let text = '';
+    for (const item of items) {
+      const imageType = item.types.find(type => type.startsWith('image/'));
+      if (imageType) {
+        const blob = await item.getType(imageType);
+        files.push(new File(
+          [blob],
+          `clipboard-${Date.now()}.${imageType === 'image/jpeg' ? 'jpg' : imageType.split('/')[1]}`,
+          { type: imageType },
+        ));
+      } else if (item.types.includes('text/plain')) {
+        text += await (await item.getType('text/plain')).text();
+      }
+    }
+    return files.length ? { kind: 'files', files } : { kind: 'text', text };
+  }
+  if (clipboard?.readText) return { kind: 'text', text: await clipboard.readText() };
+  throw new Error('Clipboard API unavailable');
+}
+
 export function quoteTerminalPath(path: string): string {
   if (!path || Array.from(path).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
     throw new Error('The host returned an invalid file path.');
