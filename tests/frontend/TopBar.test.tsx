@@ -7,8 +7,8 @@ import { InputBroadcastProvider } from '@frontend/contexts/InputBroadcastContext
 import type { AuthState } from '@frontend/hooks/useAuth';
 import type { ReactNode } from 'react';
 
-const apiMocks = vi.hoisted(() => ({ getCoordination: vi.fn(), updateConfig: vi.fn() }));
-vi.mock('@frontend/utils/api', () => ({ api: { getCoordination: apiMocks.getCoordination, updateConfig: apiMocks.updateConfig, getMacSetup: () => Promise.resolve({ status: { supported: false } }) } }));
+const apiMocks = vi.hoisted(() => ({ getCoordination: vi.fn(), updateConfig: vi.fn(), createSession: vi.fn() }));
+vi.mock('@frontend/utils/api', () => ({ api: { createSession: apiMocks.createSession, getCoordination: apiMocks.getCoordination, updateConfig: apiMocks.updateConfig, getMacSetup: () => Promise.resolve({ status: { supported: false } }) } }));
 
 beforeEach(() => {
   apiMocks.getCoordination.mockReset();
@@ -58,6 +58,30 @@ describe('TopBar', () => {
     onGlobalAutoScrollChange: vi.fn(),
     globalLock: false,
     onGlobalLockChange: vi.fn(),
+  });
+
+  it('creates a localhost terminal with one click and announces it for navigation', async () => {
+    let finish!: (value: { id: string }) => void;
+    apiMocks.createSession.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const changed = vi.fn();
+    window.addEventListener('webmux-sessions-changed', changed);
+    render(<TopBar {...defaultTopBarProps()} />, { wrapper });
+    fireEvent.click(screen.getByRole('button', { name: '+ New Terminal' }));
+    expect(screen.getByRole('button', { name: 'Opening terminal…' })).toBeDisabled();
+    expect(apiMocks.createSession).toHaveBeenCalledWith({ transport: 'local', hostname: 'localhost', username: '', row: 0, col: 0 });
+    finish({ id: 'new-local' });
+    await waitFor(() => expect(changed).toHaveBeenCalledOnce());
+    expect(changed.mock.calls[0][0].detail.sessionId).toBe('new-local');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    window.removeEventListener('webmux-sessions-changed', changed);
+  });
+
+  it('shows localhost creation failures and allows another attempt', async () => {
+    apiMocks.createSession.mockRejectedValueOnce(new Error('tmux is unavailable'));
+    render(<TopBar {...defaultTopBarProps()} />, { wrapper });
+    fireEvent.click(screen.getByRole('button', { name: '+ New Terminal' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('tmux is unavailable');
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ New Terminal' })).toBeEnabled());
   });
 
   it('exposes cluster management without opening More or configuring a peer', async () => {

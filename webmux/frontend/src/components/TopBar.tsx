@@ -8,6 +8,7 @@ import { HelpDialog } from './HelpDialog';
 import { Dialog } from './Dialog';
 import { MacPermissions } from './MacPermissions';
 import './TopBar.css';
+import { api } from '../utils/api';
 import { USBForwardDialog } from './USBForwardDialog';
 
 function getHostSwitchContext(hostSwitcher?: HostSwitcherConfig) {
@@ -100,6 +101,9 @@ export function TopBar({
   const operating = useOperatingMode();
   const { broadcastMode, setBroadcastMode } = useInputBroadcast();
   const { activePane, setActivePane } = useWorkspacePane();
+  const [creatingTerminal, setCreatingTerminal] = useState(false);
+  const creatingTerminalRef = useRef(false);
+  const [terminalError, setTerminalError] = useState('');
   const [refreshingServers, setRefreshingServers] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showUSB, setShowUSB] = useState(false);
@@ -332,6 +336,23 @@ export function TopBar({
       <div className="webmux-topbar" style={styles.bar}>
         <div style={styles.left}>
           <span style={styles.logo}>{'\u25a6'} {appName.toLowerCase() === 'webmux' ? 'WebMux' : appName}</span>
+          <button type="button" style={styles.iconBtn} disabled={creatingTerminal}
+            title="Open a localhost terminal in the next available workspace slot"
+            onClick={() => {
+              if (creatingTerminalRef.current) return;
+              creatingTerminalRef.current = true;
+              setCreatingTerminal(true);
+              setTerminalError('');
+              void api.createSession({ transport: 'local', hostname: 'localhost', username: '', row: 0, col: 0 })
+                .then(session => {
+                  try { sessionStorage.setItem('webmux-focused-session', session.id); } catch { /* Navigation also uses the live event. */ }
+                  setActivePane('terminals');
+                  window.dispatchEvent(new CustomEvent('webmux-sessions-changed', { detail: { sessionId: session.id } }));
+                })
+                .catch(error => setTerminalError(`Could not open localhost terminal: ${String(error)}`))
+                .finally(() => { creatingTerminalRef.current = false; setCreatingTerminal(false); });
+            }}>{creatingTerminal ? 'Opening terminal…' : '+ New Terminal'}</button>
+          {terminalError && <span role="alert">{terminalError} <button type="button" onClick={() => setTerminalError('')}>Dismiss</button></span>}
           <div id="webmux-session-navigation" style={{ display: 'contents' }} />
           {onToggleStatistics && <button type="button" className="panel-toggle" aria-pressed={statisticsVisible} aria-expanded={statisticsVisible} aria-controls="webmux-statistics" onClick={onToggleStatistics} title={statisticsVisible ? 'Hide resources' : 'Show resources'}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M2 14V8h3v6M7 14V3h3v11M12 14V6h3v8" /></svg> Resources
@@ -457,7 +478,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    height: 44,
+    minHeight: 44,
     background: '#12122a',
     borderBottom: '1px solid #333366',
     padding: '0 16px',

@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
+  appendWorkspaceSlot,
+  fillEmptySlot,
+  firstEmptySlot,
+  vacateSession,
+  loadSavedTilingTree,
+  saveTilingTree,
   computeMinTreeSize,
   computeNormalizedRects,
   equalizeSplits,
@@ -15,6 +21,53 @@ import {
 } from '@frontend/layout/tilingTree';
 
 describe('tilingTree BSP window manager', () => {
+  it('keeps empty positions after a move, reloads them, and fills them in reading order', () => {
+    let tree: LayoutNode = { kind: 'leaf', sessionId: 'a' };
+    tree = appendWorkspaceSlot(tree, 'vertical', 1, 2, 'b', { current: 597, extra: 397, slotLength: 497 });
+    const before = computeNormalizedRects(tree);
+    expect(before.get('b')!.x).toBeCloseTo(0.5);
+    expect(before.get('b')!.y).toBeCloseTo(0.6);
+    const slot = firstEmptySlot(tree)!;
+    expect(slot).toBeTruthy();
+    tree = fillEmptySlot(vacateSession(tree, 'a'), slot, 'a');
+    const moved = computeNormalizedRects(tree);
+    expect(moved.get('a')!.y).toBeCloseTo(0.6);
+    expect(moved.get('a')!.x).toBe(0);
+    expect(moved.get('b')).toEqual(before.get('b'));
+    saveTilingTree(tree);
+    const restored = reconcileTree(loadSavedTilingTree(), ['a', 'b'])!;
+    expect(restored).toEqual(tree);
+    const filled = reconcileTree(restored, ['a', 'b', 'c'])!;
+    expect(computeNormalizedRects(filled).get('c')!.y).toBe(0);
+    expect(listSessionIds(filled).sort()).toEqual(['a', 'b', 'c']);
+    expect(reconcileTree(filled, [])).toBeNull();
+    localStorage.clear();
+  });
+
+  it('restores all positions after repeated moves into new rows and columns', () => {
+    let tree = splitRoot({ kind: 'leaf', sessionId: 'a' }, 'horizontal', 'b');
+    let width = 1200;
+    let height = 800;
+    for (let i = 0; i < 40; i++) {
+      const horizontal = i % 2 === 0;
+      tree = appendWorkspaceSlot(vacateSession(tree, 'b'), horizontal ? 'horizontal' : 'vertical',
+        1, 2, 'b', { current: horizontal ? width : height, extra: 500, slotLength: ((horizontal ? height : width) - 6) / 2 });
+      if (horizontal) width += 506;
+      else height += 506;
+      expect(tree.kind === 'split' && tree.ratio).toBeGreaterThan(0.5);
+    }
+
+    saveTilingTree(tree);
+    try {
+      const restored = reconcileTree(loadSavedTilingTree(), ['a', 'b']);
+      expect(restored).toEqual(tree);
+      expect(computeMinTreeSize(restored, 460, 320)).toEqual({ width, height });
+      expect(computeNormalizedRects(restored).get('b')!.h * height).toBeCloseTo(503, 6);
+    } finally {
+      localStorage.clear();
+    }
+  });
+
   it('splits, resizes, equalizes, and closes panes cleanly', () => {
     let tree: LayoutNode | null = reconcileTree(null, ['s1']);
     expect(tree).toEqual({ kind: 'leaf', sessionId: 's1' });

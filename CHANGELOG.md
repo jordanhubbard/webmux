@@ -5,6 +5,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Open a localhost terminal in the next available workspace slot with the top-bar **New Terminal** button (#1663).
+- Pan the terminal workspace with arrow buttons, and use a full extra row and column of empty slots to open or move panes. Moving a pane preserves its empty source position across reloads (#1663).
+
 ## [1.9.23] - 2026-12-31
 
 ### Fixed
@@ -1472,4 +1476,6 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-29T23:02:39Z] Install Linux source builds into a durable per-user runtime and preserve unrelated systemd overrides during upgrades (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2026-12-29T23:03:52Z] Install Linux source builds into a versioned runtime before registering systemd and verify migration and uninstall preservation (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2026-12-29T23:12:29Z] Keep the installed Linux runtime root when legacy systemd environment files set WEBMUX_ROOT (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
+- [2027-01-01T06:35:04Z] Keep New Terminal and Settings visible when the toolbar wraps (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
+- [2027-01-01T06:49:44Z] Keep terminal extension drops in their previewed positions, restore repeated moves after reload, and reveal new terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
 - [2027-01-01T07:43:14Z] Keep CLI cancellation tests pending until the client returns (#1669, #1673) (task:01a2d02a, by:Software Engineer/software_engineer)
