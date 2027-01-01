@@ -131,6 +131,54 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
     vi.mocked(api.getSessions).mockResolvedValue([]);
   });
 
+  it('places a toolbar-created terminal into the next empty position without splitting an occupied pane', async () => {
+    localStorage.setItem('webmux-tiling-layout-v1', JSON.stringify({
+      kind: 'split', id: 'row', direction: 'horizontal', ratio: 0.5,
+      first: { kind: 'leaf', sessionId: 's1' }, second: { kind: 'empty', id: 'free' },
+    }));
+    vi.mocked(api.getSessions).mockResolvedValue([makeSession()]);
+    renderWorkspace();
+    await screen.findByTestId('mock-terminal-s1');
+    vi.mocked(api.getSessions).mockResolvedValue([makeSession(), makeSession({ id: 'new' })]);
+    window.dispatchEvent(new CustomEvent('webmux-sessions-changed', { detail: { sessionId: 'new' } }));
+    await screen.findByTestId('mock-terminal-new');
+    const saved = JSON.parse(localStorage.getItem('webmux-tiling-layout-v1')!);
+    expect(saved.first.sessionId).toBe('s1');
+    expect(saved.second.sessionId).toBe('new');
+    expect(saved.ratio).toBe(0.5);
+  });
+
+  it('moves a terminal into the extension and leaves a usable empty slot behind', async () => {
+    vi.mocked(api.getSessions).mockResolvedValue([makeSession()]);
+    renderWorkspace();
+    const tile = await screen.findByTestId('tile-cell-s1');
+    const title = tile.querySelector<HTMLElement>('[data-testid="tile-title"]') || within(tile).getByText('alice@host1');
+    fireEvent.mouseDown(title, { button: 0 });
+    const right = screen.getByTestId('add-cell-right');
+    fireEvent.mouseUp(right);
+    fireEvent.click(right);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open terminal in empty slot' })).toBeDefined());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const saved = JSON.parse(localStorage.getItem('webmux-tiling-layout-v1')!);
+    expect(saved.first.kind).toBe('empty');
+    expect(saved.second.sessionId).toBe('s1');
+  });
+
+  it('provides buttons for panning a full terminal width or height', async () => {
+    vi.mocked(api.getSessions).mockResolvedValue([makeSession()]);
+    renderWorkspace();
+    const outer = await screen.findByTestId('workspace-scroll');
+    outer.scrollBy = vi.fn();
+    fireEvent.click(screen.getByRole('button', { name: 'Pan workspace right' }));
+    expect(outer.scrollBy).toHaveBeenLastCalledWith(expect.objectContaining({ left: expect.any(Number), top: 0 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pan workspace down' }));
+    expect(outer.scrollBy).toHaveBeenLastCalledWith(expect.objectContaining({ top: expect.any(Number), left: 0 }));
+    const canvas = screen.getByTestId('tiling-workspace');
+    const extension = screen.getByTestId('add-cell-right');
+    expect(parseFloat(extension.style.width)).toBeGreaterThanOrEqual(parseFloat(canvas.style.width) - 12);
+    expect(parseFloat(screen.getByTestId('add-cell-below').style.height)).toBeGreaterThanOrEqual(parseFloat(canvas.style.height) - 12);
+  });
+
   it('shows empty state and opens connection dialog on + Open Terminal', async () => {
     renderWorkspace();
     const btn = await screen.findByRole('button', { name: '+ Open Terminal' });

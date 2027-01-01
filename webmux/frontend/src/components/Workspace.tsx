@@ -17,6 +17,11 @@ import { broadcastRecipientLabels } from '../utils/broadcastProjects';
 import type { Session, CreateSessionRequest, NamedTheme, ManagedClient, HostEntry } from '../types';
 import { loadSessionThemeOverrides, saveSessionThemeOverrides } from '../utils/themes';
 import {
+  appendWorkspaceSlot,
+  containsSession,
+  fillEmptySlot,
+  firstEmptySlot,
+  vacateSession,
   computeMinTreeSize,
   computeNormalizedRects,
   equalizeSplits,
@@ -59,6 +64,9 @@ interface PendingSplitRequest {
   targetSessionId?: string;
   direction: SplitDirection;
   atRoot?: boolean;
+  slotId?: string;
+  index?: number;
+  count?: number;
 }
 
 const CHAR_W_RATIO = 0.602;
@@ -116,6 +124,7 @@ export function Workspace({
 
   const sessionRequestRef = useRef(0);
   const hasSessionInventory = useRef(false);
+  const suppressSlotClick = useRef(false);
   const focusSeqRef = useRef(0);
   const sessionsRef = useRef<Session[]>([]);
   const collapsedSessionsRef = useRef<Set<string>>(new Set());
@@ -219,6 +228,19 @@ export function Workspace({
           const targetId = requestedSessionId || remembered;
           const target = loaded.find(session => session.id === targetId);
           if (target) {
+            if (!target.minimized) {
+              setLayoutTree(previous => {
+                if (containsSession(previous, target.id)) return previous;
+                const empty = firstEmptySlot(previous);
+                if (previous && empty) return fillEmptySlot(previous, empty, target.id);
+                const pane = minPaneDimensions(termCols, termRows, fontSize);
+                const size = computeMinTreeSize(previous, pane.w, pane.h, TILING_DIVIDER_SIZE);
+                const width = Math.max(outerRef.current?.clientWidth || 0, size.width);
+                const height = Math.max(outerRef.current?.clientHeight || 0, size.height);
+                return appendWorkspaceSlot(previous, 'vertical', 0, Math.max(1, Math.round(width / pane.w)),
+                  target.id, height / (height + pane.h + TILING_DIVIDER_SIZE));
+              });
+            }
             setFocusedSessionId(target.id);
             if (!target.minimized) {
               const seq = ++focusSeqRef.current;
@@ -236,7 +258,7 @@ export function Workspace({
           if (request === sessionRequestRef.current) setLoading(false);
         });
     },
-    [setFocusedSessionId],
+    [setFocusedSessionId, termCols, termRows, fontSize],
   );
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
@@ -317,8 +339,20 @@ export function Workspace({
       const session = await api.createSession(req);
       const splitReq = pendingSplit;
       setSessions(prev => [...prev, session]);
-      if (splitReq?.atRoot) {
-        setLayoutTree(prev => splitRoot(prev, splitReq.direction, session.id, 'after', 0.5));
+      if (splitReq?.slotId) {
+        setLayoutTree(prev => prev ? fillEmptySlot(prev, splitReq.slotId!, session.id) : splitRoot(null, 'horizontal', session.id));
+      } else if (splitReq?.atRoot) {
+        setLayoutTree(prev => {
+          const pane = minPaneDimensions(termCols, termRows, fontSize);
+          const size = computeMinTreeSize(prev, pane.w, pane.h, TILING_DIVIDER_SIZE);
+          const horizontal = splitReq.direction === 'horizontal';
+          const length = horizontal
+            ? Math.max(outerRef.current?.clientWidth || 0, size.width)
+            : Math.max(outerRef.current?.clientHeight || 0, size.height);
+          const extra = horizontal ? pane.w : pane.h;
+          return appendWorkspaceSlot(prev, splitReq.direction, splitReq.index ?? 0, splitReq.count ?? 1,
+            session.id, length / (length + extra + TILING_DIVIDER_SIZE));
+        });
       } else if (splitReq?.targetSessionId) {
         setLayoutTree(prev => splitSession(prev, splitReq.targetSessionId!, splitReq.direction, session.id, 'after', 0.5));
       }
@@ -329,7 +363,7 @@ export function Workspace({
       setFocusRequest({ id: session.id, seq });
       setSessionToReveal({ id: session.id, seq });
     },
-    [pendingSplit, setFocusedSessionId],
+    [pendingSplit, setFocusedSessionId, termCols, termRows, fontSize],
   );
 
   const handleToggleCollapse = useCallback((sessionId: string, nextMinimized?: boolean) => {
@@ -517,7 +551,12 @@ export function Workspace({
 
   const handleDropPane = useCallback((sourceId: string, targetId: string, zone: DropZone) => {
     setDraggingId(null);
-    setLayoutTree(prev => moveSessionToZone(prev, sourceId, targetId, zone));
+    suppressSlotClick.current = true;
+    setLayoutTree(prev => {
+      if (!prev) return prev;
+      if (!containsSession(prev, targetId)) return fillEmptySlot(vacateSession(prev, sourceId), targetId, sourceId);
+      return moveSessionToZone(prev, sourceId, targetId, zone);
+    });
   }, []);
 
   const handleTitleMouseDown = useCallback((sessionId: string, e: React.MouseEvent) => {
@@ -548,6 +587,44 @@ export function Workspace({
   );
   const canvasWidth = Math.max(outerSize.width, minTree.width + TILING_PADDING * 2);
   const canvasHeight = Math.max(outerSize.height, minTree.height + TILING_PADDING * 2);
+
+  const paneRects = computeNormalizedRects(layoutTree);
+  const extraWidth = Math.max(minPane.w, ...[...paneRects.values()].map(rect => rect.w * (canvasWidth - TILING_PADDING * 2)));
+  const extraHeight = Math.max(minPane.h, ...[...paneRects.values()].map(rect => rect.h * (canvasHeight - TILING_PADDING * 2)));
+  const rightSlotCount = Math.max(1, Math.round(canvasHeight / extraHeight));
+  const belowSlotCount = Math.max(1, Math.round(canvasWidth / extraWidth));
+  const workspaceWidth = canvasWidth + extraWidth + TILING_PADDING;
+  const workspaceHeight = canvasHeight + extraHeight + TILING_PADDING;
+
+  const handleDropInExtension = (direction: SplitDirection, index: number, count: number) => {
+    if (!draggingId) return;
+    const id = draggingId;
+    suppressSlotClick.current = true;
+    setDraggingId(null);
+    setLayoutTree(prev => prev ? appendWorkspaceSlot(vacateSession(prev, id), direction, index, count, id,
+      direction === 'horizontal' ? canvasWidth / (canvasWidth + extraWidth) : canvasHeight / (canvasHeight + extraHeight)) : prev);
+    const seq = ++focusSeqRef.current;
+    setSessionToReveal({ id, seq });
+  };
+
+  const openSlot = (request: PendingSplitRequest) => {
+    if (suppressSlotClick.current) { suppressSlotClick.current = false; return; }
+    if (!draggingId) setPendingSplit(request);
+  };
+
+  const panWorkspace = (x: number, y: number) => {
+    const outer = outerRef.current;
+    if (!outer) return;
+    outer.scrollBy({ left: x * minPane.w, top: y * minPane.h, behavior: 'smooth' });
+  };
+
+  const renderEmptySlot = (slotId: string) => (
+    <button type="button" style={{ ...styles.addCell, position: 'relative', width: '100%', height: '100%' }}
+      aria-label="Open terminal in empty slot" data-testid={`empty-slot-${slotId}`}
+      onClick={() => openSlot({ direction: 'horizontal', slotId })}>
+      {draggingId ? 'Drop terminal here' : '+ Open Terminal'}
+    </button>
+  );
 
   // Compute live viewport rect for fixed-position zoomed pane (so zoom fills the visible
   // browser viewport even when scrolled deep into the 2D virtual canvas)
@@ -752,12 +829,18 @@ export function Workspace({
       </SessionNavigator>
 
       <div style={styles.hint}>
-        Scroll: selected pane · Shift+scroll: pan grid · Drag divider: resize · Drag titlebar: dock/swap
+        <span role="group" aria-label="Pan workspace">
+          <button type="button" aria-label="Pan workspace left" onClick={() => panWorkspace(-1, 0)}>←</button>
+          <button type="button" aria-label="Pan workspace right" onClick={() => panWorkspace(1, 0)}>→</button>
+          <button type="button" aria-label="Pan workspace up" onClick={() => panWorkspace(0, -1)}>↑</button>
+          <button type="button" aria-label="Pan workspace down" onClick={() => panWorkspace(0, 1)}>↓</button>
+        </span>{' '}
+        Scroll: selected pane · Shift+scroll: pan grid · Drag divider: resize · Drag titlebar: move to an empty slot or dock/swap
       </div>
 
       <div ref={outerRef} style={styles.outer} data-testid="workspace-scroll">
         {layoutTree ? (
-          <div style={{ position: 'relative', width: canvasWidth + minPane.w + TILING_PADDING, height: canvasHeight + minPane.h + TILING_PADDING }}>
+          <div style={{ position: 'relative', width: workspaceWidth, height: workspaceHeight }}>
             <div style={{ width: canvasWidth, height: canvasHeight }}>
               <TilingLayout
                 tree={layoutTree}
@@ -782,17 +865,31 @@ export function Workspace({
                     >
                       {renderTileForSession(session, false)}
                     </div>
-                  ) : null;
+                  ) : renderEmptySlot(sid);
                 }}
               />
             </div>
             {!zoomedSessionId && <>
-              <button type="button" data-testid="add-cell-right" aria-label="Open terminal to the right"
-                style={{ ...styles.addCell, left: canvasWidth, top: TILING_PADDING, width: minPane.w, height: canvasHeight - TILING_PADDING * 2 }}
-                onClick={() => setPendingSplit({ direction: 'horizontal', atRoot: true })}>+ Open Terminal</button>
-              <button type="button" data-testid="add-cell-below" aria-label="Open terminal below"
-                style={{ ...styles.addCell, left: TILING_PADDING, top: canvasHeight, width: canvasWidth - TILING_PADDING * 2, height: minPane.h }}
-                onClick={() => setPendingSplit({ direction: 'vertical', atRoot: true })}>+ Open Terminal</button>
+              {Array.from({ length: rightSlotCount }, (_, index) => (
+                <button key={`right-${index}`} type="button" data-testid={index === 0 ? 'add-cell-right' : `add-cell-right-${index}`}
+                  aria-label={index === 0 ? 'Open terminal to the right' : `Open terminal to the right, slot ${index + 1}`}
+                  style={{ ...styles.addCell, left: canvasWidth, top: TILING_PADDING + index * (canvasHeight - TILING_PADDING * 2) / rightSlotCount,
+                    width: extraWidth, height: (canvasHeight - TILING_PADDING * 2) / rightSlotCount }}
+                  onMouseUp={() => handleDropInExtension('horizontal', index, rightSlotCount)}
+                  onClick={() => openSlot({ direction: 'horizontal', atRoot: true, index, count: rightSlotCount })}>
+                  {draggingId ? 'Drop terminal here' : '+ Open Terminal'}
+                </button>
+              ))}
+              {Array.from({ length: belowSlotCount }, (_, index) => (
+                <button key={`below-${index}`} type="button" data-testid={index === 0 ? 'add-cell-below' : `add-cell-below-${index}`}
+                  aria-label={index === 0 ? 'Open terminal below' : `Open terminal below, slot ${index + 1}`}
+                  style={{ ...styles.addCell, left: TILING_PADDING + index * (canvasWidth - TILING_PADDING * 2) / belowSlotCount, top: canvasHeight,
+                    width: (canvasWidth - TILING_PADDING * 2) / belowSlotCount, height: extraHeight }}
+                  onMouseUp={() => handleDropInExtension('vertical', index, belowSlotCount)}
+                  onClick={() => openSlot({ direction: 'vertical', atRoot: true, index, count: belowSlotCount })}>
+                  {draggingId ? 'Drop terminal here' : '+ Open Terminal'}
+                </button>
+              ))}
             </>}
           </div>
         ) : (
@@ -840,8 +937,8 @@ export function Workspace({
         <WorkspaceOverview
           scrollRef={outerRef}
           tiles={overviewTiles}
-          gridW={layoutTree ? canvasWidth + minPane.w + TILING_PADDING : canvasWidth}
-          gridH={layoutTree ? canvasHeight + minPane.h + TILING_PADDING : canvasHeight}
+          gridW={layoutTree ? workspaceWidth : canvasWidth}
+          gridH={layoutTree ? workspaceHeight : canvasHeight}
           alwaysShow={!touchLike}
           inline={touchLike}
         />

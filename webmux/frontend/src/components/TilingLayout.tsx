@@ -224,7 +224,7 @@ function LayoutBranch({
     );
   }
 
-  const sid = node.sessionId;
+  const sid = node.kind === 'empty' ? node.id : node.sessionId;
   const isZoomed = zoomedSessionId === sid;
   const isDragTarget = Boolean(draggingSessionId && draggingSessionId !== sid && !zoomedSessionId);
   const dropZone = activeDrop?.targetId === sid ? activeDrop.zone : null;

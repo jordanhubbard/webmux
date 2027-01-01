@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
+  appendWorkspaceSlot,
+  fillEmptySlot,
+  firstEmptySlot,
+  vacateSession,
+  loadSavedTilingTree,
+  saveTilingTree,
   computeMinTreeSize,
   computeNormalizedRects,
   equalizeSplits,
@@ -15,6 +21,29 @@ import {
 } from '@frontend/layout/tilingTree';
 
 describe('tilingTree BSP window manager', () => {
+  it('keeps empty positions after a move, reloads them, and fills them in reading order', () => {
+    let tree: LayoutNode = { kind: 'leaf', sessionId: 'a' };
+    tree = appendWorkspaceSlot(tree, 'vertical', 1, 2, 'b', 0.6);
+    const before = computeNormalizedRects(tree);
+    expect(before.get('b')!.x).toBeCloseTo(0.5);
+    expect(before.get('b')!.y).toBeCloseTo(0.6);
+    const slot = firstEmptySlot(tree)!;
+    expect(slot).toBeTruthy();
+    tree = fillEmptySlot(vacateSession(tree, 'a'), slot, 'a');
+    const moved = computeNormalizedRects(tree);
+    expect(moved.get('a')!.y).toBeCloseTo(0.6);
+    expect(moved.get('a')!.x).toBe(0);
+    expect(moved.get('b')).toEqual(before.get('b'));
+    saveTilingTree(tree);
+    const restored = reconcileTree(loadSavedTilingTree(), ['a', 'b'])!;
+    expect(restored).toEqual(tree);
+    const filled = reconcileTree(restored, ['a', 'b', 'c'])!;
+    expect(computeNormalizedRects(filled).get('c')!.y).toBe(0);
+    expect(listSessionIds(filled).sort()).toEqual(['a', 'b', 'c']);
+    expect(reconcileTree(filled, [])).toBeNull();
+    localStorage.clear();
+  });
+
   it('splits, resizes, equalizes, and closes panes cleanly', () => {
     let tree: LayoutNode | null = reconcileTree(null, ['s1']);
     expect(tree).toEqual({ kind: 'leaf', sessionId: 's1' });
