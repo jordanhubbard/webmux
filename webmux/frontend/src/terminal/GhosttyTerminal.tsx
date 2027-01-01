@@ -437,11 +437,14 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       setInputError('Reconnect the terminal before pasting.');
       return;
     }
+    const send = wsHandleRef.current?.send;
     try {
       const content = await readDesktopClipboard();
+      if (wsHandleRef.current?.send !== send) return;
       if (content.kind === 'files') await transferRef.current(content.files);
       else pasteText(content.text);
     } catch {
+      if (wsHandleRef.current?.send !== send) return;
       setInputError(
         'Browser clipboard access is unavailable or denied. Focus this terminal and use Cmd+V (Mac) or Ctrl+V / Ctrl+Shift+V to paste text or images directly.',
       );
@@ -701,7 +704,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     },
   });
 
-  useLayoutEffect(() => { wsHandleRef.current = wsHandle; }, [wsHandle]);
+  useLayoutEffect(() => {
+    wsHandleRef.current = wsHandle;
+    return () => { wsHandleRef.current = null; };
+  }, [wsHandle]);
 
   // Unregister on layout teardown before another renderer claims the same session.
   useLayoutEffect(() => {

@@ -125,21 +125,28 @@ describe('terminal file transfer', () => {
   it('isolates session changes even when an aborted request ignores cancellation and settles after a new upload starts', async () => {
     const oldUpload = deferred<ReturnType<typeof uploaded>>();
     const newUpload = deferred<ReturnType<typeof uploaded>>();
-    vi.mocked(api.uploadTerminalFile).mockReturnValueOnce(oldUpload.promise).mockReturnValueOnce(newUpload.promise);
+    vi.mocked(api.uploadTerminalFile)
+      .mockResolvedValueOnce(uploaded('/tmp/first.png'))
+      .mockReturnValueOnce(oldUpload.promise)
+      .mockReturnValueOnce(newUpload.promise);
     const oldConfig = options();
     const { result, rerender } = renderHook(config => useTerminalFileTransfer(config), { initialProps: oldConfig });
     let oldTransfer!: Promise<void>, newTransfer!: Promise<void>;
-    act(() => { oldTransfer = result.current.transferFiles([file(), file()]); });
-    const oldSignal = vi.mocked(api.uploadTerminalFile).mock.calls[0][2]!;
+    await act(async () => { oldTransfer = result.current.transferFiles([file(), file(), file()]); });
+    expect(result.current.uploadedPaths).toEqual(['/tmp/first.png']);
+    expect(result.current.uploadNotice).toBe('Transferring 2/3: image.png…');
+    const oldSignal = vi.mocked(api.uploadTerminalFile).mock.calls[1][2]!;
     const newConfig = { ...options(), sessionId: 'terminal-b' };
     rerender(newConfig);
     expect(oldSignal.aborted).toBe(true);
+    expect(result.current.uploadedPaths).toEqual([]);
+    expect(result.current.uploadNotice).toBe('');
     act(() => { newTransfer = result.current.transferFiles([file()]); });
     await act(async () => { oldUpload.resolve(uploaded('/tmp/old.png')); await oldTransfer; });
-    expect(oldConfig.pasteLocal).not.toHaveBeenCalled();
+    expect(oldConfig.pasteLocal).toHaveBeenCalledExactlyOnceWith("'/tmp/first.png' ");
     expect(newConfig.pasteLocal).not.toHaveBeenCalled();
     await act(() => result.current.transferFiles([file()]));
-    expect(api.uploadTerminalFile).toHaveBeenCalledTimes(2);
+    expect(api.uploadTerminalFile).toHaveBeenCalledTimes(3);
     expect(newConfig.onError).toHaveBeenLastCalledWith('A file transfer is already running. Wait for it to finish, then retry.');
     await act(async () => { newUpload.resolve(uploaded('/tmp/new.png')); await newTransfer; });
     expect(newConfig.pasteLocal).toHaveBeenCalledExactlyOnceWith("'/tmp/new.png' ");

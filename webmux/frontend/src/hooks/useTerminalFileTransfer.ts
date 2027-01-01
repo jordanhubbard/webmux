@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../utils/api';
 import { MAX_TERMINAL_FILE_BYTES, quoteTerminalPath } from '../utils/terminalClipboard';
 
@@ -19,14 +19,20 @@ export function useTerminalFileTransfer(options: TerminalFileTransferOptions) {
   const [uploadNotice, setUploadNotice] = useState('');
   const [uploadedPaths, setUploadedPaths] = useState<string[]>([]);
 
-  useEffect(() => {
+  const dismissTransfers = useCallback(() => {
+    setUploadNotice('');
+    setUploadedPaths([]);
+  }, []);
+
+  useLayoutEffect(() => {
     mounted.current = true;
+    dismissTransfers();
     return () => {
       mounted.current = false;
       active.current?.abort();
       active.current = null;
     };
-  }, [options.sessionId]);
+  }, [options.sessionId, dismissTransfers]);
 
   const transferFiles = useCallback(async (files: File[]) => {
     if (!files.length || !mounted.current) return;
@@ -62,11 +68,6 @@ export function useTerminalFileTransfer(options: TerminalFileTransferOptions) {
       // An old upload settling must not unlock a replacement session's upload.
       if (active.current === controller) active.current = null;
     }
-  }, []);
-
-  const dismissTransfers = useCallback(() => {
-    setUploadNotice('');
-    setUploadedPaths([]);
   }, []);
 
   return { transferFiles, uploadNotice, uploadedPaths, dismissTransfers };

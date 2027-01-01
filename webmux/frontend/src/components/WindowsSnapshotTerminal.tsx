@@ -100,14 +100,17 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
 
   const pasteFromDesktop = async () => {
     if (stateRef.current !== 'connected') { setInputError('Reconnect the terminal before pasting.'); return; }
+    const send = wsHandleRef.current?.send;
     try {
       const content = await readDesktopClipboard();
+      if (wsHandleRef.current?.send !== send) return;
       if (content.kind === 'files') await transferRef.current(content.files);
       else {
         if (new TextEncoder().encode(content.text).length > MAX_TERMINAL_PASTE_BYTES) throw new Error('Paste at most 128 KiB of text at a time.');
         termRef.current?.paste(content.text);
       }
     } catch {
+      if (wsHandleRef.current?.send !== send) return;
       setInputError('Browser clipboard access is unavailable or denied. Focus this terminal and use Cmd+V (Mac) or Ctrl+V / Ctrl+Shift+V to paste text or images directly.');
     }
     termRef.current?.focus();
@@ -306,6 +309,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
 
   useLayoutEffect(() => {
     wsHandleRef.current = wsHandle;
+    return () => { wsHandleRef.current = null; };
   }, [wsHandle]);
 
   // Register input before the replacement textarea receives focus.
