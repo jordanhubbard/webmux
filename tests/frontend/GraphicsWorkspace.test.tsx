@@ -115,8 +115,13 @@ describe('GraphicsWorkspace lifecycle', () => {
     expect(cell('v1')).toHaveAttribute('data-selected', 'false');
   });
 
-  it.each(['vnc', 'rdp'] as const)('can cancel the %s dialog without creating a desktop', async kind => {
+  it.each(['vnc', 'rdp'] as const)('can dismiss the picker and cancel the %s dialog without creating a desktop', async kind => {
     render(<GraphicsWorkspace />);
+    fireEvent.click(await screen.findByTestId('add-cell-0-0'));
+    const picker = screen.getByRole('dialog', { name: 'Add Graphics Session' });
+    fireEvent.click(within(picker).getByRole('button', { name: 'Close add graphics session' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
     const dialog = await chooseProtocol(kind);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -198,6 +203,8 @@ describe('GraphicsWorkspace lifecycle', () => {
     expect(screen.getByTestId(`${kind}-fullscreen`)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(screen.queryByTestId(`${kind}-fullscreen`)).toBeNull());
+    expect(kind === 'vnc' ? api.deleteVncSession : api.deleteRdpSession).toHaveBeenCalledWith('desktop');
+    expect(screen.queryByTestId('viewer-desktop')).toBeNull();
     expect(await screen.findByTestId('add-cell-0-0')).toBeVisible();
   });
 });
@@ -205,20 +212,40 @@ describe('GraphicsWorkspace lifecycle', () => {
 describe('GraphicsWorkspace layout persistence', () => {
   it.each([['vnc', 'vnc'], ['rdp', 'rdp'], ['vnc', 'rdp'], ['rdp', 'vnc']] as const)(
     'swaps %s and %s desktops and persists both positions', async (sourceKind, targetKind) => {
-      const source = session(sourceKind, 'source');
-      const target = session(targetKind, 'target', { col: 1 });
+      const source = session(sourceKind, 'source', { row: 1, col: 2 });
+      const target = session(targetKind, 'target', { row: 3, col: 4 });
       inventory([source, target]);
       render(<GraphicsWorkspace />);
       await screen.findByTestId('viewer-source');
       dragTo('source', target);
-      await waitFor(() => expect(move(targetKind)).toHaveBeenCalledWith('target', 0, 0));
-      expect(move(sourceKind)).toHaveBeenCalledWith('source', 0, 1);
-      expectPosition('source', 0, 1);
-      expectPosition('target', 0, 0);
+      await waitFor(() => expect(move(targetKind)).toHaveBeenLastCalledWith('target', 1, 2));
+      expect(move(sourceKind)).toHaveBeenNthCalledWith(1, 'source', 3, 4);
+      expect(api.moveVncSession).toHaveBeenCalledTimes(Number(sourceKind === 'vnc') + Number(targetKind === 'vnc'));
+      expect(api.moveRdpSession).toHaveBeenCalledTimes(Number(sourceKind === 'rdp') + Number(targetKind === 'rdp'));
+      expectPosition('source', 3, 4);
+      expectPosition('target', 1, 2);
       expect(api.getVncSessions).toHaveBeenCalledTimes(1);
       expect(api.getRdpSessions).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('reloads both inventories when the first write fails without writing either desktop again', async () => {
+    const source = session('rdp', 'source');
+    const target = session('vnc', 'target', { col: 1 });
+    inventory([source, target]);
+    vi.mocked(api.moveRdpSession).mockRejectedValueOnce(new Error('source move refused'));
+    render(<GraphicsWorkspace />);
+    await screen.findByTestId('viewer-source');
+    dragTo('source', target);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save layout: Error: source move refused');
+    expect(api.getRdpSessions).toHaveBeenCalledTimes(2);
+    expect(api.getVncSessions).toHaveBeenCalledTimes(2);
+    expect(api.moveRdpSession).toHaveBeenCalledExactlyOnceWith('source', 0, 1);
+    expect(api.moveVncSession).not.toHaveBeenCalled();
+    await waitFor(() => expectPosition('source', 0, 0));
+    expectPosition('target', 0, 1);
+  });
 
   it('compensates a failed second move and reloads authoritative positions for both protocols', async () => {
     const target = session('rdp', 'target', { col: 1 });

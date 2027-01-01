@@ -8,43 +8,46 @@ import (
 	"strings"
 	"testing"
 
-	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
 	"github.com/jordanhubbard/webmux/server/internal/evaluator"
 )
 
 // These endpoint policies intentionally differ. Shared parsing must not turn
 // existing custom 400 responses into generic errors or 413 responses.
 func TestRequestJSONEndpointErrorContracts(t *testing.T) {
+	_, _, agent, _, access := coordinationAPI(t)
+	savedSSH := `{"catalog_revision":"` + strings.Repeat("a", 64) + `","host_id":"host","cols":80,"rows":24}`
 	endpoints := []struct {
-		name                                         string
-		limit                                        int
-		prefix, largeField, message, trailingMessage string
-		oversizedStatus                              int
-		decode                                       func(http.ResponseWriter, *http.Request)
+		name                                        string
+		limit                                       int
+		value, largeField, message, trailingMessage string
+		firstLimitStatus, trailingLimitStatus       int
+		unknownStatus                               int
+		decode                                      func(http.ResponseWriter, *http.Request)
 	}{
-		{"permissive", 1024, `{}`, "content", "Invalid JSON request body", "Invalid JSON request body", 413,
+		{"permissive", 1024, `{"content":"ok"}`, "content", "Invalid JSON request body", "Invalid JSON request body", 413, 413, 200,
 			func(w http.ResponseWriter, r *http.Request) {
-				var out map[string]any
+				var out struct {
+					Content string `json:"content"`
+				}
 				decodeJSONLimit(w, r, &out, 1024)
 			}},
-		{"migration-policy", 160 << 10, `{}`, "revision", "Invalid JSON request body", "Invalid JSON request body", 413,
+		{"migration-policy", 160 << 10, `{"revision":"test"}`, "revision", "Invalid JSON request body", "Invalid JSON request body", 413, 400, 400,
 			func(w http.ResponseWriter, r *http.Request) { (&Server{}).putHandoffPolicy(w, r, "owner") }},
-		{"guidance", 4*evaluator.MaxGuidanceBytes + 1024, `{"content":"ok"}`, "content", "Expected guidance content and optional current revision", "Expected guidance content and optional current revision", 400,
+		{"guidance", 4*evaluator.MaxGuidanceBytes + 1024, `{"content":"ok"}`, "content", "Expected guidance content and optional current revision", "Expected guidance content and optional current revision", 400, 400, 400,
 			func(w http.ResponseWriter, r *http.Request) { (&Server{}).putEvaluatorGuidance(w, r, "owner") }},
-		{"credential", 8192, `{}`, "value", "Invalid credential request", "Invalid credential request", 400,
+		{"credential", 8192, `{"value":"ok"}`, "value", "Invalid credential request", "Invalid credential request", 400, 400, 400,
 			func(w http.ResponseWriter, r *http.Request) {
 				var out struct {
 					Value string `json:"value"`
 				}
 				credentialDecode(w, r, &out)
 			}},
-		{"saved-ssh", 4096, `{}`, "catalog_revision", "Choose a saved SSH connection with a fresh catalog revision", "Choose a saved SSH connection with a fresh catalog revision", 400,
+		{"saved-ssh", 4096, savedSSH, "catalog_revision", "Choose a saved SSH connection with a fresh catalog revision", "Choose a saved SSH connection with a fresh catalog revision", 400, 400, 400,
 			func(w http.ResponseWriter, r *http.Request) { decodeSavedSSH(w, r) }},
-		{"worker-report", 16 << 10, `{}`, "request_id", "Invalid JSON request body", "Expected one local work report", 413,
+		{"worker-report", 16 << 10, `{"request_id":"contract-test","action":"work","text":"ok"}`, "request_id", "Invalid JSON request body", "Expected one local work report", 413, 400, 400,
 			func(w http.ResponseWriter, r *http.Request) {
-				r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-				var out plane.WorkerReport
-				decodeWorkerReport(w, r, &out)
+				r.Header.Set("Authorization", "Bearer "+access[0].Capability)
+				agent.ServeHTTP(w, r)
 			}},
 	}
 	for _, endpoint := range endpoints {
@@ -55,27 +58,27 @@ func TestRequestJSONEndpointErrorContracts(t *testing.T) {
 			}{
 				{"empty", "", endpoint.message, 400},
 				{"malformed-first", `{`, endpoint.message, 400},
-				{"second-value", endpoint.prefix + ` {}`, endpoint.trailingMessage, 400},
-				{"malformed-trailing", endpoint.prefix + ` {`, endpoint.trailingMessage, 400},
-				{"oversized-first", `{"` + endpoint.largeField + `":"` + strings.Repeat("x", endpoint.limit+1) + `"}`, endpoint.message, endpoint.oversizedStatus},
-				{"oversized-trailing", endpoint.prefix + strings.Repeat(" ", endpoint.limit+1), endpoint.trailingMessage, func() int {
-					if endpoint.name == "permissive" {
-						return 413
-					}
-					return 400
-				}()},
+				{"unknown-field", strings.TrimSuffix(endpoint.value, "}") + `,"unknown":true}`, endpoint.message, endpoint.unknownStatus},
+				{"second-value", endpoint.value + ` {}`, endpoint.trailingMessage, 400},
+				{"malformed-trailing", endpoint.value + ` {`, endpoint.trailingMessage, 400},
+				{"oversized-first", `{"` + endpoint.largeField + `":"` + strings.Repeat("x", endpoint.limit+1) + `"}`, endpoint.message, endpoint.firstLimitStatus},
+				{"oversized-trailing", endpoint.value + strings.Repeat(" ", endpoint.limit-len(endpoint.value)+1), endpoint.trailingMessage, endpoint.trailingLimitStatus},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					r := httptest.NewRequest("POST", "/", strings.NewReader(tc.body))
+					r := httptest.NewRequest("POST", "/report", strings.NewReader(tc.body))
 					w := httptest.NewRecorder()
 					endpoint.decode(w, r)
 					message := tc.message
 					if tc.status == 413 {
 						message = "Request body too large"
 					}
-					expected, _ := json.Marshal(map[string]string{"error": message})
-					if w.Code != tc.status || w.Body.String() != string(expected)+"\n" {
-						t.Fatalf("got %d %s, want %d %s", w.Code, w.Body.String(), tc.status, expected)
+					expected := ""
+					if tc.status != 200 {
+						body, _ := json.Marshal(map[string]string{"error": message})
+						expected = string(body) + "\n"
+					}
+					if w.Code != tc.status || w.Body.String() != expected {
+						t.Fatalf("got %d %q, want %d %q", w.Code, w.Body.String(), tc.status, expected)
 					}
 				})
 			}
@@ -89,6 +92,7 @@ func TestReadRequestJSONKeepsSchemaAndDecodeStage(t *testing.T) {
 		strict, wantError, trailing, tooLarge bool
 	}{
 		{name: "trailing whitespace", body: "{\"value\":\"ok\"} \n\t", strict: true},
+		{name: "exact size limit", body: "{}" + strings.Repeat(" ", 1022), strict: true},
 		{name: "null remains accepted", body: "null", strict: true},
 		{name: "legacy unknown fields", body: `{"unknown":true}`},
 		{name: "strict unknown fields", body: `{"unknown":true}`, strict: true, wantError: true},
