@@ -50,7 +50,7 @@ func TestTmuxShellExitClosesWindowOnlyOnSuccess(t *testing.T) {
 	t.Setenv("ENV", "")
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("WEBMUX_TEST_TMUX_SHELL_EXIT", "1")
-	run := func(args ...string) string {
+	run := func(t *testing.T, args ...string) string {
 		t.Helper()
 		output, err := exec.Command(tmux, args...).CombinedOutput()
 		if err != nil {
@@ -58,7 +58,7 @@ func TestTmuxShellExitClosesWindowOnlyOnSuccess(t *testing.T) {
 		}
 		return strings.TrimSpace(string(output))
 	}
-	run("-f", "/dev/null", "new-session", "-d", "-s", "keeper", "sleep 60", ";", "set-option", "-gw", "remain-on-exit", "off")
+	run(t, "-f", "/dev/null", "new-session", "-d", "-s", "keeper", "sleep 60", ";", "set-option", "-gw", "remain-on-exit", "off")
 	defer exec.Command(tmux, "kill-server").Run()
 
 	for _, tc := range []struct {
@@ -85,9 +85,9 @@ func TestTmuxShellExitClosesWindowOnlyOnSuccess(t *testing.T) {
 			target := "=webmux-" + s.ID
 			t.Cleanup(func() {
 				if t.Failed() {
-					t.Log(run("list-panes", "-a", "-F", "#{session_name} #{pane_id} #{pane_dead} #{pane_dead_status} #{remain-on-exit} #{session_attached}"))
+					t.Log(run(t, "list-panes", "-a", "-F", "#{session_name} #{pane_id} #{pane_dead} #{pane_dead_status} #{remain-on-exit} #{session_attached}"))
 					if exec.Command(tmux, "has-session", "-t", target).Run() == nil {
-						t.Log(run("capture-pane", "-p", "-t", target+":"))
+						t.Log(run(t, "capture-pane", "-p", "-t", target+":"))
 					}
 				}
 			})
@@ -97,7 +97,14 @@ func TestTmuxShellExitClosesWindowOnlyOnSuccess(t *testing.T) {
 					exec.Command(tmux, "has-session", "-t", target).Run() == nil
 			})
 			if tc.live {
-				run("detach-client", "-s", target)
+				// SessionShell can report a live provider before starting attach-session.
+				var client string
+				eventually(t, func() bool {
+					output, err := exec.Command(tmux, "list-clients", "-t", target, "-F", "#{client_name}").Output()
+					client = strings.TrimSpace(string(output))
+					return err == nil && client != ""
+				})
+				run(t, "detach-client", "-t", client)
 			} else if err := b.Input("owner", s.ID, tc.command+"\r"); err != nil {
 				t.Fatal(err)
 			}

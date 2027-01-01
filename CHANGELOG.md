@@ -5,22 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-## [1.9.24] - 2027-01-01
-
 ### Added
-- Open a localhost tmux terminal with the top-bar **New Terminal** button and place it in the next available workspace slot (#1663).
-- Pan with arrow buttons and use a full extra row and column of empty slots to open or move terminal panes (#1663).
-
-### Fixed
-- Preserve pane sizes and empty source positions when extending the workspace, including after reload; reveal newly created terminals from zoom and keep toolbar controls visible when wrapping (#1663).
-- Retain every requested terminal placement when inventory replies overlap, and keep live navigation working when browser session storage is unavailable (#1663).
-- Keep delayed file uploads bound to the original session, provider run and pane; retain delivered paths for manual paste when that target changes, and preserve focus when users switch terminals during upload or clipboard decoding (#1666, #1682).
-
-### Changed
-- Share desktop clipboard decoding and terminal file-transfer handling across renderers while preserving paste encoding, focus and broadcast isolation (#1666).
-- Retire the unused standalone VNC workspace and move its useful coverage to the active desktop workspace (#1667).
-- Reuse the CLI JSON request executor and share bounded HTTP request parsing while preserving endpoint-specific schemas, limits and errors (#1669, #1670).
-- Separate pure evaluator review parsing and intervention preparation from budget, persistence and dispatch orchestration (#1668).
+- Open a localhost terminal in the next available workspace slot with the top-bar **New Terminal** button (#1663).
+- Pan the terminal workspace with arrow buttons, and use a full extra row and column of empty slots to open or move panes. Moving a pane preserves its empty source position across reloads (#1663).
 
 ## [1.9.23] - 2026-12-31
 
@@ -1490,6 +1477,24 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-29T23:03:52Z] Install Linux source builds into a versioned runtime before registering systemd and verify migration and uninstall preservation (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2026-12-29T23:12:29Z] Keep the installed Linux runtime root when legacy systemd environment files set WEBMUX_ROOT (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2027-01-01T06:35:04Z] Keep New Terminal and Settings visible when the toolbar wraps (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
+- [2027-01-01T06:45:14Z] Preserve terminal layouts after repeated extension moves and reveal new toolbar terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
 - [2027-01-01T06:49:44Z] Keep terminal extension drops in their previewed positions, restore repeated moves after reload, and reveal new terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
+- [2027-01-01T06:55:46Z] Reconcile terminal workspace slot geometry and regression coverage with the integration branch (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
+- [2027-01-01T07:39:08Z] Share clipboard decoding and sequential file transfers across terminal renderers and cancel stale work on session changes (#1666) (task:01a2d02a, by:Software Engineer/software_engineer)
+- [2027-01-01T07:41:26Z] Retire the unused VNC workspace and cover the shipped VNC/RDP desktop workspace (#1667) (task:01a2d02a, by:Software Engineer/software_engineer)
+- [2027-01-01T07:51:43Z] Guard terminal file pastes against replacement panes and preserve focus after switching terminals (#1666) (task:01a2d02a, by:Software Engineer/software_engineer)
 - [2027-01-01T07:43:14Z] Keep CLI cancellation tests pending until the client returns (#1669, #1673) (task:01a2d02a, by:Software Engineer/software_engineer)
-- [2027-01-01T08:38:18Z] Retry initial Virtual USB APT metadata on the alternate official Ubuntu mirror (#1679) (task:01a2d064, by:Software Engineer/software_engineer)
+- [2027-01-01T08:01:41Z] Preserve terminal focus when toolbar image decoding finishes after a terminal switch (#1666) (task:01a2d02a, by:Software Engineer/software_engineer)
+- [2027-01-01T07:37:44Z] Retire the unused VNC workspace and test desktop lifecycle, browser-held VNC passwords, and layout recovery in GraphicsWorkspace (#1667) (task:01a2d02a, by:Software Engineer/software_engineer)
+- [2027-01-01T07:46:11Z] Fix strict TypeScript compatibility in the desktop workspace tests (#1667) (task:01a2d02a, by:Software Engineer/software_engineer)
+- [2027-01-01T08:38:30Z] Wait for the tmux client before testing detach and report command failures on the active subtest (#1677) (task:01a2d064, by:Software Engineer/software_engineer)
+## [1.9.24] - 2027-01-01
+- Open a localhost tmux terminal with the top-bar **New Terminal** button and place it in the next available workspace slot (#1663).
+- Pan with arrow buttons and use a full extra row and column of empty slots to open or move terminal panes (#1663).
+- Preserve pane sizes and empty source positions when extending the workspace, including after reload; reveal newly created terminals from zoom and keep toolbar controls visible when wrapping (#1663).
+- Retain every requested terminal placement when inventory replies overlap, and keep live navigation working when browser session storage is unavailable (#1663).
+- Keep delayed file uploads bound to the original session, provider run and pane; retain delivered paths for manual paste when that target changes, and preserve focus when users switch terminals during upload or clipboard decoding (#1666, #1682).
+- Share desktop clipboard decoding and terminal file-transfer handling across renderers while preserving paste encoding, focus and broadcast isolation (#1666).
+- Retire the unused standalone VNC workspace and move its useful coverage to the active desktop workspace (#1667).
+- Reuse the CLI JSON request executor and share bounded HTTP request parsing while preserving endpoint-specific schemas, limits and errors (#1669, #1670).
+- Separate pure evaluator review parsing and intervention preparation from budget, persistence and dispatch orchestration (#1668).
