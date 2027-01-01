@@ -1480,4 +1480,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2027-01-01T06:45:14Z] Preserve terminal layouts after repeated extension moves and reveal new toolbar terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
 - [2027-01-01T06:49:44Z] Keep terminal extension drops in their previewed positions, restore repeated moves after reload, and reveal new terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
 - [2027-01-01T06:55:46Z] Reconcile terminal workspace slot geometry and regression coverage with the integration branch (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
-- [2027-01-01T07:39:08Z] Share clipboard decoding and sequential file transfers across terminal renderers and cancel stale work on session changes (#1666) (task:01a2d02a, by:Software Engineer/software_engineer)
+- [2027-01-01T07:41:26Z] Retire the unused VNC workspace and cover the shipped VNC/RDP desktop workspace (#1667) (task:01a2d02a, by:Software Engineer/software_engineer)
