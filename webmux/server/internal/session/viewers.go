@@ -142,6 +142,9 @@ func (b *Broker) joinWithProfile(owner, id, renderer string, expected *uint64) (
 	b.broadcastLocked(e, b.presenceLocked(e, "viewer_join", v.ID))
 	b.emitLocked(e, "viewer.joined", map[string]any{"viewer_id": v.ID, "viewer_count": len(e.viewers)})
 	status := Event{"type": "status", "session_id": id, "state": e.value.State, "viewer_id": v.ID, "transcript_enabled": e.run != nil && e.run.log.active(), "minimized": e.value.Minimized}
+	if e.run != nil && !e.run.restarting.Load() {
+		status["input_target"] = inputTarget(e.generation, e.run.inputEpoch.Load())
+	}
 	e.snapshotMetadata(status)
 	v.send(status)
 	if e.scrollback != "" {
