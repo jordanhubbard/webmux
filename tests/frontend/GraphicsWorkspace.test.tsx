@@ -131,20 +131,20 @@ describe('GraphicsWorkspace lifecycle', () => {
     const dialog = await chooseProtocol('vnc', 0, 1);
     fireEvent.change(within(dialog).getByPlaceholderText('hostname or IP'), { target: { value: 'new-vnc.example.com' } });
     fireEvent.change(within(dialog).getByPlaceholderText('Leave blank if none'), { target: { value: 'browser-only-password' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Connect', exact: true }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Connect$/ }));
     await screen.findByTestId('viewer-new-vnc');
     expect(api.createVncSession).toHaveBeenCalledWith({ hostname: 'new-vnc.example.com', vnc_port: 5900, vnc_username: undefined, row: 0, col: 1 });
-    expect(vi.mocked(VncViewer).mock.calls.at(-1)![0]).toMatchObject({ sessionId: 'new-vnc', vncPassword: 'browser-only-password' });
+    expect(vi.mocked(VncViewer).mock.calls.slice(-1)[0][0]).toMatchObject({ sessionId: 'new-vnc', vncPassword: 'browser-only-password' });
     fireEvent.doubleClick(screen.getByTestId('viewer-new-vnc'));
     expect(screen.getByTestId('vnc-fullscreen')).toBeVisible();
-    expect(vi.mocked(VncFullscreen).mock.calls.at(-1)![0]).toMatchObject({ vncPassword: 'browser-only-password' });
+    expect(vi.mocked(VncFullscreen).mock.calls.slice(-1)[0][0]).toMatchObject({ vncPassword: 'browser-only-password' });
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByTestId('viewer-new-vnc')).toBeVisible();
     view.unmount();
     inventory([session('vnc', 'new-vnc')]);
     render(<GraphicsWorkspace />);
     await screen.findByTestId('viewer-new-vnc');
-    expect(vi.mocked(VncViewer).mock.calls.at(-1)![0].vncPassword).toBeUndefined();
+    expect(vi.mocked(VncViewer).mock.calls.slice(-1)[0][0].vncPassword).toBeUndefined();
   });
 
   it('passes an RDP password to session creation and places the returned desktop', async () => {
@@ -154,7 +154,7 @@ describe('GraphicsWorkspace lifecycle', () => {
     fireEvent.change(within(dialog).getByPlaceholderText('hostname or IP'), { target: { value: 'new-rdp.example.com' } });
     fireEvent.change(within(dialog).getByPlaceholderText('e.g. Administrator'), { target: { value: 'alice' } });
     fireEvent.change(within(dialog).getByPlaceholderText('Windows password'), { target: { value: 'rdp-password' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Connect', exact: true }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Connect$/ }));
     await screen.findByTestId('viewer-new-rdp');
     expect(api.createRdpSession).toHaveBeenCalledWith({ hostname: 'new-rdp.example.com', rdp_port: 3389, rdp_username: 'alice', rdp_domain: undefined, rdp_password: 'rdp-password', row: 0, col: 0 });
     expect(screen.queryByRole('dialog')).toBeNull();
