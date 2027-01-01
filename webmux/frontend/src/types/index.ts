@@ -177,7 +177,8 @@ export interface AuthUserInfo {
 export interface WebSocketMessage {
   snapshot_profile?: string;
   snapshot_token?: string;
-  type: 'viewer_heartbeat' | 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error' | 'program_status' | 'recovery_status';
+  type: 'viewer_heartbeat' | 'input' | 'resize' | 'output' | 'status' | 'focus' | 'viewer_join' | 'viewer_leave' | 'error' | 'transcript_toggle' | 'transcript_status' | 'browser_open' | 'browser_ack' | 'clipboard' | 'clipboard_read' | 'clipboard_reply' | 'input_error' | 'input_target' | 'program_status' | 'recovery_status';
+  input_target?: string;
   session_id?: string;
   data?: string;
   cols?: number;

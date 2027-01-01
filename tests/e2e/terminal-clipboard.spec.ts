@@ -165,6 +165,29 @@ test(`${renderer}: image drop and clipboard paste deliver exact bytes into the l
   await expect.poll(() => inputs.get(id)!.join('')).toContain(quote(toolbarImage.path));
   expect(inputs.get(peer.id)).toEqual([]);
 
+  // While an image upload is pending, switch focus to the other terminal.
+  // The delivered path still belongs to the source, and focus stays with the peer.
+  let finishUpload!: () => void;
+  const pendingUpload = new Promise<void>(resolve => { finishUpload = resolve; });
+  const pendingPath = '/tmp/delayed-toolbar-image.png';
+  await page.route(`**/api/sessions/${id}/files`, async route => {
+   await pendingUpload;
+   await route.fulfill({ status: 201, json: { path: pendingPath, name: 'image.png', size: 1 } });
+  }, { times: 1 });
+  const requested = page.waitForRequest(req => req.url().endsWith(`/api/sessions/${id}/files`) && req.method() === 'POST');
+  await tile.getByRole('button', { name: 'Paste into terminal' }).click();
+  await requested;
+  const peerInput = page.getByTestId(`tile-cell-${peer.id}`).locator('.xterm-helper-textarea');
+  try {
+   await peerInput.focus();
+  } finally {
+   finishUpload();
+  }
+  await expect.poll(() => inputs.get(id)!.join('')).toContain(quote(pendingPath));
+  await expect(tile.getByRole('status')).toContainText('Delivered');
+  await expect(peerInput).toBeFocused();
+  expect(inputs.get(peer.id)).toEqual([]);
+
  } finally {
   await request.delete(`/api/sessions/${id}`); await request.delete(`/api/sessions/${peer.id}`);
   for (const file of paths) rmSync(file, { force: true });

@@ -98,7 +98,7 @@ func rejectSocket(connection *websocket.Conn, message string) {
 
 func inputErrorMessage(err error) string {
 	switch {
-	case errors.Is(err, session.ErrRecoveryWaiting):
+	case errors.Is(err, session.ErrRecoveryWaiting), errors.Is(err, session.ErrInputTargetChanged):
 		return err.Error()
 	case errors.Is(err, session.ErrNotFound):
 		return "This terminal no longer exists. Input was not delivered."
@@ -308,11 +308,12 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		var message struct {
-			Type      string `json:"type"`
-			RequestID string `json:"request_id"`
-			Data      string `json:"data"`
-			Cols      int    `json:"cols"`
-			Rows      int    `json:"rows"`
+			Type        string `json:"type"`
+			RequestID   string `json:"request_id"`
+			Data        string `json:"data"`
+			Cols        int    `json:"cols"`
+			Rows        int    `json:"rows"`
+			InputTarget string `json:"input_target"`
 		}
 		if json.Unmarshal(payload, &message) != nil {
 			continue
@@ -327,7 +328,13 @@ func (s *Server) terminalSocket(w http.ResponseWriter, r *http.Request) {
 		case "input":
 			if message.Data != "" {
 				var err error
-				if nativeSelected {
+				if message.InputTarget != "" {
+					var generation *uint64
+					if nativeSelected {
+						generation = &nativeSelection.Generation
+					}
+					err = s.sessions.InputAtTarget(owner, id, message.Data, message.InputTarget, generation)
+				} else if nativeSelected {
 					err = s.sessions.InputAtGeneration(owner, id, message.Data, nativeSelection.Generation)
 				} else {
 					err = s.sessions.InputIfConnected(owner, id, message.Data)

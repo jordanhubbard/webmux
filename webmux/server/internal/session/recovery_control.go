@@ -211,6 +211,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	r.recoveryRevision = response.Revision
 	if r.restarting.Load() && control != nil && control.Instance != "" && control.Instance != "restart-pending" && control.Instance != r.restartOldInstance {
 		r.restarting.Store(false)
+		b.broadcastLocked(e, Event{"type": "input_target", "session_id": e.value.ID, "input_target": inputTarget(e.generation, r.inputEpoch.Load())})
 	}
 	if provider != nil {
 		r.recoveryWarning = provider.Warning
