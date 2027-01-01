@@ -114,6 +114,51 @@ test('one-click localhost terminals fill empty slots and the workspace keeps roo
     await expect.poll(() => workspaceBounds(secondTile)).toEqual(belowBounds);
     expect(await workspaceBounds(firstTile)).toEqual(firstBeforeBelow);
     await expect(vacated).toHaveCount(2);
+
+    // A second click may finish before the first inventory reply. Keep both
+    // requested placements in order, without changing either occupied pane.
+    const occupiedBefore = await Promise.all([workspaceBounds(firstTile), workspaceBounds(secondTile)]);
+    const emptyBefore = await Promise.all((await vacated.all()).map(slot => workspaceBounds(slot)));
+    emptyBefore.sort((a, b) => a.top - b.top || a.left - b.left);
+    let releaseStale!: () => void;
+    let firstInventoryStarted!: () => void;
+    const held = new Promise<void>(resolve => { releaseStale = resolve; });
+    const started = new Promise<void>(resolve => { firstInventoryStarted = resolve; });
+    let inventories = 0;
+    await page.route('**/api/sessions', async route => {
+      if (route.request().method() !== 'GET') { await route.continue(); return; }
+      const inventory = await route.fetch();
+      if (++inventories === 1) { firstInventoryStarted(); await held; }
+      await route.fulfill({ response: inventory });
+    });
+    try {
+      const createAnother = async () => {
+        const created = page.waitForResponse(reply => reply.url().endsWith('/api/sessions') && reply.request().method() === 'POST');
+        await page.getByRole('button', { name: '+ New Terminal' }).click();
+        const response = await created;
+        expect(response.ok(), await response.text()).toBe(true);
+        const session = await response.json() as { id: string };
+        ids.push(session.id);
+        return page.getByTestId(`tile-cell-${session.id}`);
+      };
+      const thirdTile = await createAnother();
+      await started;
+      const fourthTile = await createAnother();
+      await expect(thirdTile).toBeAttached();
+      await expect(fourthTile).toBeAttached();
+      expect(await workspaceBounds(thirdTile)).toEqual(emptyBefore[0]);
+      expect(await workspaceBounds(fourthTile)).toEqual(emptyBefore[1]);
+      expect(await Promise.all([workspaceBounds(firstTile), workspaceBounds(secondTile)])).toEqual(occupiedBefore);
+      const filledAll = await readLayout();
+      const staleReply = page.waitForResponse(reply => reply.url().endsWith('/api/sessions') && reply.request().method() === 'GET');
+      releaseStale();
+      await staleReply;
+      await expect(fourthTile).toBeAttached();
+      expect(await readLayout()).toEqual(filledAll);
+    } finally {
+      releaseStale();
+      await page.unroute('**/api/sessions');
+    }
   } finally {
     await page.mouse.up();
     for (const id of ids) {
