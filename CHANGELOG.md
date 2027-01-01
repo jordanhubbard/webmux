@@ -1483,3 +1483,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2027-01-01T07:39:08Z] Share clipboard decoding and sequential file transfers across terminal renderers and cancel stale work on session changes (#1666) (task:01a2d02a, by:Software Engineer/software_engineer)
 - [2027-01-01T07:41:26Z] Retire the unused VNC workspace and cover the shipped VNC/RDP desktop workspace (#1667) (task:01a2d02a, by:Software Engineer/software_engineer)
 - [2027-01-01T07:51:43Z] Guard terminal file pastes against replacement panes and preserve focus after switching terminals (#1666) (task:01a2d02a, by:Software Engineer/software_engineer)
+- [2027-01-01T07:43:14Z] Keep CLI cancellation tests pending until the client returns (#1669, #1673) (task:01a2d02a, by:Software Engineer/software_engineer)
