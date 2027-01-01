@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jordanhubbard/webmux/server/internal/storage"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -508,11 +507,9 @@ func (e *Engine) Tick(ctx context.Context) {
 		return
 	}
 
-	var decision Decision
-	d := json.NewDecoder(strings.NewReader(reply))
-	d.DisallowUnknownFields()
-	if d.Decode(&decision) != nil || d.Decode(new(any)) != io.EOF || len(decision.Actions) > 2 || len(decision.Summary) > 8000 {
-		e.block("Provider returned an invalid review. Select a compatible model/provider or retry after repair.")
+	decision, err := decodeReview(reply)
+	if err != nil {
+		e.block(err.Error())
 		return
 	}
 	if err = e.record(Entry{Kind: "review", Text: decision.Summary}); err != nil {
@@ -523,33 +520,12 @@ func (e *Engine) Tick(ctx context.Context) {
 		byID[o.ID] = o
 	}
 	for _, a := range decision.Actions {
-		o, ok := byID[a.Target]
-		instruction, known := Interventions[a.Intervention]
-		eligible := o.CanSteer && a.Intervention != "resume_goal" || o.CanResumeGoal && a.Intervention == "resume_goal"
-		if !ok || !eligible || !known || (a.Intervention == "propose_work" && !o.CanProposeWork) || (o.Kind == "work-placement") != (a.Intervention == "place_work") || (o.Kind == "migration-placement") != (a.Intervention == "migrate_work") || strings.TrimSpace(a.Reason) == "" || len(a.Reason) > 4000 {
-			_ = e.record(Entry{Kind: "refused", Target: a.Target, Text: "Unbound target, unsupported channel or intervention, or missing/bounded evidence rationale."})
+		plan, prepareErr := prepareSteering(a, byID)
+		if prepareErr != nil {
+			_ = e.record(Entry{Kind: "refused", Target: a.Target, Text: prepareErr.Error()})
 			continue
 		}
-		auditInput := instruction
-		if o.Kind == "work-placement" || o.Kind == "migration-placement" {
-			if o.ActionInput == "" {
-				_ = e.record(Entry{Kind: "refused", Target: o.ID, Text: "Exact server-authored placement input is unavailable."})
-				continue
-			}
-			auditInput = o.ActionInput
-		} else {
-			var validAdvice bool
-			instruction, validAdvice = contextualSteeringAdvice(instruction, a.Reason)
-			if !validAdvice {
-				_ = e.record(Entry{Kind: "refused", Target: a.Target, Text: "Specific finding contains control input or exceeds the native advice limit."})
-				continue
-			}
-			auditInput = instruction
-		}
-		key := o.ID + ":" + a.Intervention
-		if a.Intervention == "resume_goal" {
-			key += ":" + o.ResumeGoalBinding
-		}
+		o, instruction, auditInput, key := plan.observation, plan.instruction, plan.auditInput, plan.cooldownKey
 		e.mu.Lock()
 		last := e.state.Sent[key]
 		e.mu.Unlock()
