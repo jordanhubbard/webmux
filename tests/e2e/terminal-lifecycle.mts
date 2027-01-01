@@ -13,7 +13,7 @@ type Attachment = { attach(name: string, data: { contentType: string; body: stri
 type ObservedResponse = Reply & { url(): string; ok(): boolean; request(): { method(): string; postDataJSON(): unknown } };
 type FixturePage = { on(event: 'response', listener: (response: ObservedResponse) => void): unknown };
 type Lifecycle = { contract?: string; state?: string; selection?: string; operation_id?: string };
-type FixtureSession = { id?: string; local_lifecycle?: Lifecycle };
+type FixtureSession = { id?: string; transport?: string; persistent?: boolean; local_lifecycle?: Lifecycle };
 type BrowserFrame = { control?: { owned?: boolean; available?: boolean; token?: string } };
 
 async function browserCleanupOutcome(response: Reply): Promise<string> {
@@ -87,8 +87,7 @@ export function observeFixtureBrowser(page: FixturePage, request: FixtureRequest
   };
 }
 
-// DELETE is intentionally insufficient for durable local Windows jobs. Never
-// discard their access record after an unavailable owner or an uncertain Stop.
+// Durable local terminals keep their access records until their provider stops.
 export async function disposeFixtureTerminal(request: FixtureRequest, id: string, info: Attachment) {
   const endpoint = `/api/sessions/${id}`;
   const response = await request.get(endpoint);
@@ -105,6 +104,12 @@ export async function disposeFixtureTerminal(request: FixtureRequest, id: string
       body: JSON.stringify({ id, reason, operation, state: lifecycle?.state, savedAccessRetained: true }),
     });
   };
+  if (session.transport === 'local' && session.persistent === true && !lifecycle) {
+    // The fixture runner owns the private tmux server. Keep this terminal in
+    // Sessions and remove its pane from the workspace until runner teardown.
+    await retain('Persistent local terminal has no verified Stop contract.');
+    return;
+  }
   if (lifecycle?.contract === 'webmux-local-provider-lifecycle/v1' && lifecycle.state !== 'stopped') {
     if (!lifecycle.selection || lifecycle.state === 'unavailable') {
       await retain('Original provider is unavailable; cleanup did not dispatch Stop or discard its recovery record.');

@@ -7,14 +7,17 @@ import { disposeFixtureTerminal, observeFixtureBrowser } from '../../tests/e2e/t
 import { browserTestHome, prepareBrowserTestHome, selectBrowserTestHome } from './browser-test-home.mts';
 
 const lifecycle = { contract: 'webmux-local-provider-lifecycle/v1', state: 'running', selection: 'a'.repeat(64) };
-function fixture(options: { state?: string; operation?: string; stop?: 'uncertain' | 'lost' | 'foreign'; legacy?: boolean } = {}) {
+function fixture(options: { state?: string; operation?: string; stop?: 'uncertain' | 'lost' | 'foreign'; legacy?: boolean; transport?: string; persistent?: boolean } = {}) {
   const calls: { method: string; endpoint: string; data?: Record<string, unknown> }[] = [];
   const retained: string[] = [];
   const response = (status: number, body: unknown) => ({ status: () => status, json: async () => body });
   const request = {
     get: async (endpoint: string) => {
       calls.push({ method: 'GET', endpoint });
-      return response(200, { id: 'fixture', ...(!options.legacy ? { local_lifecycle: { ...lifecycle, state: options.state || 'running', operation_id: options.operation } } : {}) });
+      return response(200, {
+        id: 'fixture', transport: options.transport, persistent: options.persistent,
+        ...(!options.legacy ? { local_lifecycle: { ...lifecycle, state: options.state || 'running', operation_id: options.operation } } : {}),
+      });
     },
     post: async (endpoint: string, { data }: { data: Record<string, unknown> }) => {
       calls.push({ method: 'POST', endpoint, data });
@@ -69,10 +72,25 @@ test('a successful reply naming another session cannot authorize deletion', asyn
 });
 
 test('confirmed and other lifecycle owners retain their existing delete contract', async () => {
-  for (const options of [{ state: 'stopped' }, { legacy: true }]) {
+  for (const options of [
+    { state: 'stopped', transport: 'local', persistent: true },
+    { legacy: true, transport: 'exec', persistent: true },
+    { legacy: true, transport: 'local', persistent: false },
+  ]) {
     const f = fixture(options); await disposeFixtureTerminal(f.request, 'fixture', f.info);
     assert.deepEqual(f.calls.map(x => x.method), ['GET', 'DELETE']);
   }
+});
+
+test('a persistent local fixture without a Stop contract is retained outside the workspace', async () => {
+  const f = fixture({ legacy: true, transport: 'local', persistent: true });
+  await disposeFixtureTerminal(f.request, 'fixture', f.info);
+  assert.deepEqual(f.calls, [
+    { method: 'GET', endpoint: '/api/sessions/fixture' },
+    { method: 'PATCH', endpoint: '/api/sessions/fixture', data: { minimized: true } },
+  ]);
+  assert.equal(f.retained.length, 1);
+  assert.equal(JSON.parse(f.retained[0]).savedAccessRetained, true);
 });
 
 test('browser cleanup ends only the selected viewer lease and does not claim another viewer', async () => {

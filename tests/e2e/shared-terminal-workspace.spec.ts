@@ -67,6 +67,8 @@ test(`${renderer}/${transport}: different browser sizes share one terminal grid 
       expect(tmux('send-keys', '-t', target, `"${process.execPath}" "${fixture}"`, 'Enter').status).toBe(0);
     }
     await expect(tile(page).locator('.xterm-rows')).toContainText('ROW 1 /');
+    const visiblePanes = page.getByTestId('workspace-scroll').getByTestId(/^tile-cell-/).filter({ visible: true });
+    await expect(visiblePanes).toHaveCount(1);
     await waitForFit(page);
     const original = await grid(page);
     await other.goto(page.url());
