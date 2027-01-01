@@ -16,13 +16,12 @@ import {
 import type { WebSocketMessage, ConnectionState, TerminalTheme } from '../types';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useInputBroadcast } from '../contexts/InputBroadcastContext';
-import { api } from '../utils/api';
+import { useTerminalFileTransfer } from '../hooks/useTerminalFileTransfer';
 import {
   copyDesktopText,
   clipboardFiles,
-  MAX_TERMINAL_FILE_BYTES,
+  readDesktopClipboard,
   MAX_TERMINAL_PASTE_BYTES,
-  quoteTerminalPath,
 } from '../utils/terminalClipboard';
 import {
   TERMINAL_FONTS_LOADED_EVENT,
@@ -251,8 +250,6 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
   const [scrollbar, setScrollbar] = useState<ScrollbarState>({ total: 0, offset: 0, len: 0, atBottom: true });
   const [cursorStyleCss, setCursorStyleCss] = useState<string>('text');
   const [inputError, setInputError] = useState('');
-  const [uploadNotice, setUploadNotice] = useState('');
-  const [uploadedPaths, setUploadedPaths] = useState<string[]>([]);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIndex, setSearchIndex] = useState(-1);
@@ -286,9 +283,6 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
   const hoveredLinkRef = useRef<{ row: number; col: number } | null>(null);
   const composingRef = useRef(false);
   const clipboardGenerationRef = useRef(0);
-  const uploadingRef = useRef(false);
-  const uploadAbortRef = useRef<AbortController | null>(null);
-  const mountedRef = useRef(true);
   const pendingInitialViewRef = useRef(false);
 
   const { registerSend, unregisterSend, routeInput, setFocusedSessionId, broadcastMode, focusedSessionId } = useInputBroadcast();
@@ -296,14 +290,6 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
 
   useEffect(() => { autoScrollRef.current = autoScroll; }, [autoScroll]);
   useEffect(() => { onTranscriptChange?.(transcriptEnabled); }, [onTranscriptChange, transcriptEnabled]);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      uploadAbortRef.current?.abort();
-    };
-  }, [sessionId]);
-
   const scheduleRender = useCallback((forceFull = false) => {
     if (forceFull) forceFullPaintRef.current = true;
     if (rafIdRef.current !== 0) return;
@@ -435,53 +421,15 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     if (autoScrollRef.current) scrollToLiveOutput();
   }, [scrollToLiveOutput, sendDirect, sendTypedInput]);
 
-  const transferFiles = async (files: File[]) => {
-    if (!files.length) return;
-    if (sessionId.startsWith('@')) {
-      setInputError('File transfer is available in the owning server’s focused workspace.');
-      return;
-    }
-    if (uploadingRef.current) {
-      setInputError('A file transfer is already running. Wait for it to finish, then retry.');
-      return;
-    }
-    if (stateRef.current !== 'connected') {
-      setInputError('Reconnect the terminal before transferring files.');
-      return;
-    }
-    if (files.length > 16) {
-      setInputError('Drop or paste at most 16 files at a time.');
-      return;
-    }
-    if (files.some(file => file.size > MAX_TERMINAL_FILE_BYTES)) {
-      setInputError('Each file must be at most 10 MiB.');
-      return;
-    }
-    uploadingRef.current = true;
-    const controller = new AbortController();
-    uploadAbortRef.current = controller;
-    setInputError('');
-    setUploadedPaths([]);
-    try {
-      for (const [index, file] of files.entries()) {
-        if (!mountedRef.current) break;
-        setUploadNotice(`Transferring ${index + 1}/${files.length}: ${file.name || 'clipboard image'}…`);
-        const result = await api.uploadTerminalFile(sessionId, file, controller.signal);
-        if (!mountedRef.current) break;
-        setUploadedPaths(previous => [...previous, result.path]);
-        pasteText(quoteTerminalPath(result.path) + ' ', true);
-        textareaRef.current?.focus({ preventScroll: true });
-        setUploadNotice(`Delivered ${index + 1}/${files.length} to this terminal’s host.`);
-      }
-    } catch (err) {
-      if (mountedRef.current) {
-        setUploadNotice('');
-        setInputError(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      uploadingRef.current = false;
-    }
-  };
+  const { transferFiles, uploadNotice, uploadedPaths, dismissTransfers } = useTerminalFileTransfer({
+    sessionId,
+    connected: () => stateRef.current === 'connected',
+    pasteLocal: text => {
+      pasteText(text, true);
+      textareaRef.current?.focus({ preventScroll: true });
+    },
+    onError: setInputError,
+  });
   const transferRef = useRef(transferFiles); transferRef.current = transferFiles;
 
   const pasteFromDesktop = async () => {
@@ -490,33 +438,9 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       return;
     }
     try {
-      if (navigator.clipboard?.read) {
-        const items = await navigator.clipboard.read();
-        const files: File[] = [];
-        let text = '';
-        for (const item of items) {
-          const imageType = item.types.find(type => type.startsWith('image/'));
-          if (imageType) {
-            const blob = await item.getType(imageType);
-            files.push(
-              new File(
-                [blob],
-                `clipboard-${Date.now()}.${imageType === 'image/jpeg' ? 'jpg' : imageType.split('/')[1]}`,
-                { type: imageType },
-              ),
-            );
-          } else if (item.types.includes('text/plain')) {
-            text += await (await item.getType('text/plain')).text();
-          }
-        }
-        if (files.length) await transferRef.current(files);
-        else pasteText(text);
-      } else if (navigator.clipboard?.readText) {
-        const text = await navigator.clipboard.readText();
-        pasteText(text);
-      } else {
-        throw new Error('Clipboard API unavailable');
-      }
+      const content = await readDesktopClipboard();
+      if (content.kind === 'files') await transferRef.current(content.files);
+      else pasteText(content.text);
     } catch {
       setInputError(
         'Browser clipboard access is unavailable or denied. Focus this terminal and use Cmd+V (Mac) or Ctrl+V / Ctrl+Shift+V to paste text or images directly.',
@@ -1569,9 +1493,8 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
           <button
             onClick={() => {
               setEngineError('');
-              setUploadNotice('');
+              dismissTransfers();
               setInputError('');
-              setUploadedPaths([]);
             }}
           >
             Dismiss
