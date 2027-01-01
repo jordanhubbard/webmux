@@ -44,7 +44,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
   const consumeHandoffRef = useRef(consumeHandoff); consumeHandoffRef.current = consumeHandoff;
   const stateRef = useRef(state); stateRef.current = state;
   const onTransportChangeRef = useRef(onTransportChange); onTransportChangeRef.current = onTransportChange;
-  const localPasteRef = useRef(false);
+  const localPasteRef = useRef<{ inputTarget?: string } | null>(null);
   const clipboardGenerationRef = useRef(0);
   const onOpenLinkRef = useRef(onOpenLink);
   onOpenLinkRef.current = onOpenLink;
@@ -82,17 +82,19 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
 
   const { registerSend, unregisterSend, routeInput, setFocusedSessionId, broadcastMode, focusedSessionId } = useInputBroadcast();
 
-  const pasteLocalInput = (data: string) => {
+  const pasteLocalInput = (data: string, inputTarget?: string) => {
     if (stateRef.current !== 'connected' || !termRef.current) throw new Error('File delivered, but the terminal disconnected. Reconnect and paste the displayed path.');
-    localPasteRef.current = true;
-    try { termRef.current.paste(data); } finally { localPasteRef.current = false; }
+    localPasteRef.current = { inputTarget };
+    try { termRef.current.paste(data); } finally { localPasteRef.current = null; }
   };
   const { transferFiles, uploadNotice, uploadedPaths, dismissTransfers } = useTerminalFileTransfer({
     sessionId,
+    presentationOperation,
     connected: () => stateRef.current === 'connected',
-    pasteLocal: text => {
-      pasteLocalInput(text);
-      termRef.current?.focus();
+    getInputTarget: () => wsHandleRef.current?.getInputTarget(),
+    pasteLocal: (text, inputTarget, restoreFocus) => {
+      pasteLocalInput(text, inputTarget);
+      if (restoreFocus) termRef.current?.focus();
     },
     onError: setInputError,
   });
@@ -100,17 +102,24 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
 
   const pasteFromDesktop = async () => {
     if (stateRef.current !== 'connected') { setInputError('Reconnect the terminal before pasting.'); return; }
+    const socket = wsHandleRef.current;
+    if (!socket) return;
+    const inputTarget = socket.getInputTarget();
+    const activeElement = document.activeElement;
+    const isCurrent = () => wsHandleRef.current?.send === socket.send && socket.getInputTarget() === inputTarget;
     try {
       const content = await readDesktopClipboard();
-      if (content.kind === 'files') await transferRef.current(content.files);
+      if (!isCurrent()) return;
+      if (content.kind === 'files') await transferRef.current(content.files, activeElement);
       else {
         if (new TextEncoder().encode(content.text).length > MAX_TERMINAL_PASTE_BYTES) throw new Error('Paste at most 128 KiB of text at a time.');
         termRef.current?.paste(content.text);
       }
     } catch {
+      if (!isCurrent()) return;
       setInputError('Browser clipboard access is unavailable or denied. Focus this terminal and use Cmd+V (Mac) or Ctrl+V / Ctrl+Shift+V to paste text or images directly.');
     }
-    termRef.current?.focus();
+    if (isCurrent() && document.activeElement === activeElement) termRef.current?.focus();
   };
   const pasteDesktopRef = useRef(pasteFromDesktop); pasteDesktopRef.current = pasteFromDesktop;
 
@@ -306,6 +315,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
 
   useLayoutEffect(() => {
     wsHandleRef.current = wsHandle;
+    return () => { wsHandleRef.current = null; };
   }, [wsHandle]);
 
   // Register input before the replacement textarea receives focus.
@@ -416,8 +426,9 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
     });
     const dataListener = term.onData((data: string) => {
       if (shouldSuppressTerminalInput(data)) return;
-      if (localPasteRef.current || localWheelInput || isTerminalLocalInput(data)) wsHandleRef.current?.send({ type: 'input', data });
-      else routeInputRef.current(sessionId, data);
+      if (localPasteRef.current || localWheelInput || isTerminalLocalInput(data)) {
+        wsHandleRef.current?.send({ type: 'input', data, input_target: localPasteRef.current?.inputTarget });
+      } else routeInputRef.current(sessionId, data);
     });
 
     const bellListener = term.onBell(() => {

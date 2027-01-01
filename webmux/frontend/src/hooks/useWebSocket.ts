@@ -20,6 +20,7 @@ interface UseWebSocketOptions {
 export interface WebSocketHandle {
   send: (msg: WebSocketMessage) => void;
   close: () => void;
+  getInputTarget: () => string | undefined;
 }
 
 const MAX_PENDING_BYTES = 512 * 1024;
@@ -29,6 +30,7 @@ const VIEWER_TIMEOUT_MS = 20_000;
 
 export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   const wsRef = useRef<WebSocket | null>(null);
+  const inputTargetRef = useRef<string | undefined>(undefined);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heartbeatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearHeartbeat = useCallback(() => {
@@ -37,6 +39,9 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
   }, []);
   const attemptRef = useRef(0);
   const closedRef = useRef(false);
+  const getInputTarget = useCallback(() => {
+    if (!closedRef.current && wsRef.current?.readyState === WebSocket.OPEN) return inputTargetRef.current;
+  }, []);
   // Messages sent before the socket reaches OPEN (e.g. the initial terminal
   // fit/resize, which fires synchronously on mount while the handshake is
   // still in flight) are queued here and flushed in order once onopen fires,
@@ -101,6 +106,7 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
       const url = query.size ? `${base}${base.includes('?') ? '&' : '?'}${query}` : base;
       const ws = new WebSocket(url);
       wsRef.current = ws;
+      inputTargetRef.current = undefined;
 
       ws.onopen = () => {
         if (closedRef.current || wsRef.current !== ws) return;
@@ -189,6 +195,8 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
             renewHeartbeat();
             return;
           }
+          if (msg.input_target !== undefined) inputTargetRef.current = msg.input_target || undefined;
+          else if (msg.type === 'status' && (msg.state === 'disconnected' || msg.state === 'error')) inputTargetRef.current = undefined;
           if (msg.type !== 'error') {
             viewerAcceptedRef.current = true;
             unacceptedInputRef.current = [];
@@ -279,5 +287,5 @@ export function useWebSocket(options: UseWebSocketOptions): WebSocketHandle {
     wsRef.current?.close(1000);
   }, [clearHeartbeat]);
 
-  return { send, close };
+  return { send, close, getInputTarget };
 }

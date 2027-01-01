@@ -18,6 +18,7 @@ const deferred = <T,>() => {
 const options = () => ({
   sessionId: 'terminal-a',
   connected: vi.fn(() => true),
+  getInputTarget: vi.fn(() => '1:0'),
   pasteLocal: vi.fn(),
   onError: vi.fn(),
 });
@@ -38,11 +39,11 @@ describe('terminal file transfer', () => {
     expect(result.current.uploadNotice).toBe('Transferring 1/2: one.png…');
     await act(async () => { first.resolve(uploaded("/tmp/one's file.png")); await first.promise; });
     expect(api.uploadTerminalFile).toHaveBeenNthCalledWith(2, 'terminal-a', files[1], expect.any(AbortSignal));
-    expect(config.pasteLocal).toHaveBeenCalledExactlyOnceWith("'/tmp/one'\\''s file.png' ");
+    expect(config.pasteLocal).toHaveBeenCalledExactlyOnceWith("'/tmp/one'\\''s file.png' ", '1:0', true);
     expect(result.current.uploadedPaths).toEqual(["/tmp/one's file.png"]);
     expect(result.current.uploadNotice).toBe('Transferring 2/2: two.png…');
     await act(async () => { second.resolve(uploaded('/tmp/two.png')); await transfer; });
-    expect(config.pasteLocal).toHaveBeenLastCalledWith("'/tmp/two.png' ");
+    expect(config.pasteLocal).toHaveBeenLastCalledWith("'/tmp/two.png' ", '1:0', true);
     expect(result.current.uploadNotice).toBe('Delivered 2/2 to this terminal’s host.');
     expect(result.current.uploadedPaths).toEqual(["/tmp/one's file.png", '/tmp/two.png']);
     act(() => result.current.dismissTransfers());
@@ -104,6 +105,21 @@ describe('terminal file transfer', () => {
     expect(result.current.uploadNotice).toBe('');
   });
 
+  it('keeps the delivered path and stops the batch when the pane changes under the same session', async () => {
+    const pending = deferred<ReturnType<typeof uploaded>>();
+    vi.mocked(api.uploadTerminalFile).mockReturnValueOnce(pending.promise);
+    const config = options();
+    const { result } = renderHook(() => useTerminalFileTransfer(config));
+    let transfer!: Promise<void>;
+    act(() => { transfer = result.current.transferFiles([file(), file()]); });
+    config.getInputTarget.mockReturnValue('1:1');
+    await act(async () => { pending.resolve(uploaded('/tmp/old-pane.png')); await transfer; });
+    expect(config.pasteLocal).not.toHaveBeenCalled();
+    expect(api.uploadTerminalFile).toHaveBeenCalledTimes(1);
+    expect(result.current.uploadedPaths).toEqual(['/tmp/old-pane.png']);
+    expect(config.onError).toHaveBeenLastCalledWith('File delivered, but the terminal changed. Paste the displayed path manually.');
+  });
+
   it('refuses concurrent transfers and aborts on unmount without inserting late replies', async () => {
     const pending = deferred<ReturnType<typeof uploaded>>();
     vi.mocked(api.uploadTerminalFile).mockReturnValue(pending.promise);
@@ -125,24 +141,31 @@ describe('terminal file transfer', () => {
   it('isolates session changes even when an aborted request ignores cancellation and settles after a new upload starts', async () => {
     const oldUpload = deferred<ReturnType<typeof uploaded>>();
     const newUpload = deferred<ReturnType<typeof uploaded>>();
-    vi.mocked(api.uploadTerminalFile).mockReturnValueOnce(oldUpload.promise).mockReturnValueOnce(newUpload.promise);
+    vi.mocked(api.uploadTerminalFile)
+      .mockResolvedValueOnce(uploaded('/tmp/first.png'))
+      .mockReturnValueOnce(oldUpload.promise)
+      .mockReturnValueOnce(newUpload.promise);
     const oldConfig = options();
     const { result, rerender } = renderHook(config => useTerminalFileTransfer(config), { initialProps: oldConfig });
     let oldTransfer!: Promise<void>, newTransfer!: Promise<void>;
-    act(() => { oldTransfer = result.current.transferFiles([file(), file()]); });
-    const oldSignal = vi.mocked(api.uploadTerminalFile).mock.calls[0][2]!;
+    await act(async () => { oldTransfer = result.current.transferFiles([file(), file(), file()]); });
+    expect(result.current.uploadedPaths).toEqual(['/tmp/first.png']);
+    expect(result.current.uploadNotice).toBe('Transferring 2/3: image.png…');
+    const oldSignal = vi.mocked(api.uploadTerminalFile).mock.calls[1][2]!;
     const newConfig = { ...options(), sessionId: 'terminal-b' };
     rerender(newConfig);
     expect(oldSignal.aborted).toBe(true);
+    expect(result.current.uploadedPaths).toEqual([]);
+    expect(result.current.uploadNotice).toBe('');
     act(() => { newTransfer = result.current.transferFiles([file()]); });
     await act(async () => { oldUpload.resolve(uploaded('/tmp/old.png')); await oldTransfer; });
-    expect(oldConfig.pasteLocal).not.toHaveBeenCalled();
+    expect(oldConfig.pasteLocal).toHaveBeenCalledExactlyOnceWith("'/tmp/first.png' ", '1:0', true);
     expect(newConfig.pasteLocal).not.toHaveBeenCalled();
     await act(() => result.current.transferFiles([file()]));
-    expect(api.uploadTerminalFile).toHaveBeenCalledTimes(2);
+    expect(api.uploadTerminalFile).toHaveBeenCalledTimes(3);
     expect(newConfig.onError).toHaveBeenLastCalledWith('A file transfer is already running. Wait for it to finish, then retry.');
     await act(async () => { newUpload.resolve(uploaded('/tmp/new.png')); await newTransfer; });
-    expect(newConfig.pasteLocal).toHaveBeenCalledExactlyOnceWith("'/tmp/new.png' ");
+    expect(newConfig.pasteLocal).toHaveBeenCalledExactlyOnceWith("'/tmp/new.png' ", '1:0', true);
     expect(result.current.uploadedPaths).toEqual(['/tmp/new.png']);
   });
 });

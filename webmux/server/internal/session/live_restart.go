@@ -74,7 +74,7 @@ func (b *Broker) restartTerminal(owner, id string, input RecoveryRequest) (Recov
 		r.restartOldInstance = r.recoveryControl.Instance
 	}
 	r.restarting.Store(true)
-	r.inputEpoch.Add(1)
+	b.invalidateInputTargetLocked(e, r)
 	r.clipboardRead = nil
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -111,6 +111,7 @@ func (b *Broker) restartTerminal(owner, id string, input RecoveryRequest) (Recov
 		state.Disposition = previous.Disposition
 		state.Pending = previous.Pending
 		r.restarting.Store(false)
+		b.broadcastLocked(e, Event{"type": "input_target", "session_id": id, "input_target": inputTarget(r.inputNonce, r.inputEpoch.Load())})
 	} else {
 		state.Disposition = "execution-uncertain"
 	}

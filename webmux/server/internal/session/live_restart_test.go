@@ -38,7 +38,9 @@ func TestLiveTerminalRestartRejectsStaleTargetsAndDropsQueuedInput(t *testing.T)
 		t.Fatal("accepted stale state", err)
 	}
 	b.mu.Lock()
-	r := b.entries[s.ID].run
+	e := b.entries[s.ID]
+	r := e.run
+	oldTarget := inputTarget(r.inputNonce, r.inputEpoch.Load())
 	b.mu.Unlock()
 	r.inputGate <- struct{}{}
 	if err := b.Input("owner", s.ID, "old pending command\n"); err != nil {
@@ -71,7 +73,10 @@ func TestLiveTerminalRestartRejectsStaleTargetsAndDropsQueuedInput(t *testing.T)
 	// Once the replacement snapshot arrives, fresh input is admitted. It must
 	// be the first packet delivered; an old queued command must never follow it.
 	eventually(t, func() bool { return !r.restarting.Load() })
-	if err := b.Input("owner", s.ID, "fresh"); err != nil {
+	if err := b.InputAtTarget("owner", s.ID, "delayed file path", oldTarget, nil); !errors.Is(err, ErrInputTargetChanged) {
+		t.Fatal("delayed file path was admitted to the replacement pane", err)
+	}
+	if err := b.InputAtTarget("owner", s.ID, "fresh", inputTarget(r.inputNonce, r.inputEpoch.Load()), nil); err != nil {
 		t.Fatal(err)
 	}
 	select {

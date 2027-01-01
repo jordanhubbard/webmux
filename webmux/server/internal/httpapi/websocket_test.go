@@ -180,6 +180,9 @@ func TestTerminalSocketReportsUndeliverableInput(t *testing.T) {
 }
 
 func TestInputErrorMessage(t *testing.T) {
+	if got := inputErrorMessage(session.ErrInputTargetChanged); got != session.ErrInputTargetChanged.Error() {
+		t.Fatalf("input target changed: %q", got)
+	}
 	if got := inputErrorMessage(session.ErrRecoveryWaiting); got != session.ErrRecoveryWaiting.Error() {
 		t.Fatalf("recovery waiting: %q", got)
 	}

@@ -386,9 +386,9 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     });
   }, []);
 
-  const sendDirect = useCallback((data: string) => {
+  const sendDirect = useCallback((data: string, inputTarget?: string) => {
     if (!data) return;
-    wsHandleRef.current?.send({ type: 'input', data });
+    wsHandleRef.current?.send({ type: 'input', data, input_target: inputTarget });
   }, []);
 
   const sendTypedInput = useCallback((data: string) => {
@@ -403,7 +403,7 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     scheduleRender(true);
   }, [scheduleRender]);
 
-  const pasteText = useCallback((text: string, localOnly = false) => {
+  const pasteText = useCallback((text: string, localOnly = false, inputTarget?: string) => {
     const engine = engineRef.current;
     if (!engine || !text) return;
     if (new TextEncoder().encode(text).length > MAX_TERMINAL_PASTE_BYTES) {
@@ -416,17 +416,19 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       setInputError('The terminal could not encode clipboard text.');
       return;
     }
-    if (localOnly) sendDirect(encoded);
+    if (localOnly) sendDirect(encoded, inputTarget);
     else sendTypedInput(encoded);
     if (autoScrollRef.current) scrollToLiveOutput();
   }, [scrollToLiveOutput, sendDirect, sendTypedInput]);
 
   const { transferFiles, uploadNotice, uploadedPaths, dismissTransfers } = useTerminalFileTransfer({
     sessionId,
+    presentationOperation,
     connected: () => stateRef.current === 'connected',
-    pasteLocal: text => {
-      pasteText(text, true);
-      textareaRef.current?.focus({ preventScroll: true });
+    getInputTarget: () => wsHandleRef.current?.getInputTarget(),
+    pasteLocal: (text, inputTarget, restoreFocus) => {
+      pasteText(text, true, inputTarget);
+      if (restoreFocus) textareaRef.current?.focus({ preventScroll: true });
     },
     onError: setInputError,
   });
@@ -437,16 +439,23 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
       setInputError('Reconnect the terminal before pasting.');
       return;
     }
+    const socket = wsHandleRef.current;
+    if (!socket) return;
+    const inputTarget = socket.getInputTarget();
+    const activeElement = document.activeElement;
+    const isCurrent = () => wsHandleRef.current?.send === socket.send && socket.getInputTarget() === inputTarget;
     try {
       const content = await readDesktopClipboard();
-      if (content.kind === 'files') await transferRef.current(content.files);
+      if (!isCurrent()) return;
+      if (content.kind === 'files') await transferRef.current(content.files, activeElement);
       else pasteText(content.text);
     } catch {
+      if (!isCurrent()) return;
       setInputError(
         'Browser clipboard access is unavailable or denied. Focus this terminal and use Cmd+V (Mac) or Ctrl+V / Ctrl+Shift+V to paste text or images directly.',
       );
     }
-    textareaRef.current?.focus({ preventScroll: true });
+    if (isCurrent() && document.activeElement === activeElement) textareaRef.current?.focus({ preventScroll: true });
   };
   const pasteDesktopRef = useRef(pasteFromDesktop); pasteDesktopRef.current = pasteFromDesktop;
 
@@ -701,7 +710,10 @@ export const GhosttyTerminal = forwardRef<TerminalHandle, TerminalProps & { onRe
     },
   });
 
-  useLayoutEffect(() => { wsHandleRef.current = wsHandle; }, [wsHandle]);
+  useLayoutEffect(() => {
+    wsHandleRef.current = wsHandle;
+    return () => { wsHandleRef.current = null; };
+  }, [wsHandle]);
 
   // Unregister on layout teardown before another renderer claims the same session.
   useLayoutEffect(() => {

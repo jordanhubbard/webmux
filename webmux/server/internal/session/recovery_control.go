@@ -193,7 +193,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	}
 	// A terminal hint can arrive after the last host poll. Even an unchanged
 	// host revision reaffirms only the control observation in this response.
-	r.recoveryControl = control
+	b.setRecoveryControlLocked(e, r, control)
 	r.recoveryReady = true
 	e.shellReady = control != nil && control.Ready && control.Mode != "waiting"
 	if control != nil {
@@ -211,6 +211,7 @@ func (b *Broker) applyRecoverySnapshotLocked(e *entry, r *run, response recovery
 	r.recoveryRevision = response.Revision
 	if r.restarting.Load() && control != nil && control.Instance != "" && control.Instance != "restart-pending" && control.Instance != r.restartOldInstance {
 		r.restarting.Store(false)
+		b.broadcastLocked(e, Event{"type": "input_target", "session_id": e.value.ID, "input_target": inputTarget(r.inputNonce, r.inputEpoch.Load())})
 	}
 	if provider != nil {
 		r.recoveryWarning = provider.Warning
@@ -489,6 +490,11 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 		b.mu.Unlock()
 		return RecoveryResult{}, err
 	}
+	if !retry {
+		// A viewer may have joined the waiting pane while the preview was open.
+		// Its token must not survive admission of a replacement shell or CLI.
+		b.invalidateInputTargetLocked(e, r)
+	}
 	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -556,7 +562,7 @@ func (b *Broker) Recover(owner, id string, input RecoveryRequest) (RecoveryResul
 	if r.recoveryControl != nil {
 		copy := *r.recoveryControl
 		copy.Mode = "consumed"
-		r.recoveryControl = &copy
+		b.setRecoveryControlLocked(e, r, &copy)
 	}
 	if err := b.persistLocked(); err != nil {
 		return RecoveryResult{}, err
