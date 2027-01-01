@@ -1472,3 +1472,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-29T23:02:39Z] Install Linux source builds into a durable per-user runtime and preserve unrelated systemd overrides during upgrades (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2026-12-29T23:03:52Z] Install Linux source builds into a versioned runtime before registering systemd and verify migration and uninstall preservation (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2026-12-29T23:12:29Z] Keep the installed Linux runtime root when legacy systemd environment files set WEBMUX_ROOT (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
+- [2027-01-01T07:43:14Z] Keep CLI cancellation tests pending until the client returns (#1669, #1673) (task:01a2d02a, by:Software Engineer/software_engineer)
