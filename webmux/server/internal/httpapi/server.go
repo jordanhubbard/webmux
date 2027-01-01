@@ -7,7 +7,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -449,17 +448,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, out any) bool {
 	return decodeJSONLimit(w, r, out, 1<<20)
 }
 func decodeJSONLimit(w http.ResponseWriter, r *http.Request, out any, limit int64) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	decoder := json.NewDecoder(r.Body)
-	if err := decoder.Decode(out); err != nil {
-		jsonError(w, err)
-		return false
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		if err == nil {
-			err = errors.New("multiple JSON values")
-		}
+	if err := readRequestJSON(w, r, out, limit, false); err != nil {
 		jsonError(w, err)
 		return false
 	}

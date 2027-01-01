@@ -196,29 +196,10 @@ func transportError(ctx context.Context, err error) error {
 	return errf(CodeError, "request failed: %v", err)
 }
 
-func (c *Client) getJSON(ctx context.Context, path string, out any) error {
-	req, err := c.newRequest(ctx, path, nil)
-	if err != nil {
-		return errf(CodeError, "bad request: %v", err)
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return transportError(ctx, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return statusError(resp)
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(out); err != nil {
-		return errf(CodeError, "invalid server response: %v", err)
-	}
-	return nil
-}
-
 // ListSessions is GET /api/sessions.
 func (c *Client) ListSessions(ctx context.Context) ([]Session, error) {
 	var wire []wireSession
-	if err := c.getJSON(ctx, "/api/sessions", &wire); err != nil {
+	if err := c.doJSON(ctx, http.MethodGet, "/api/sessions", nil, &wire, http.StatusOK); err != nil {
 		return nil, err
 	}
 	out := make([]Session, 0, len(wire))
@@ -231,7 +212,7 @@ func (c *Client) ListSessions(ctx context.Context) ([]Session, error) {
 // GetSession is GET /api/sessions/{id}.
 func (c *Client) GetSession(ctx context.Context, id string) (Session, error) {
 	var w wireSession
-	if err := c.getJSON(ctx, "/api/sessions/"+url.PathEscape(id), &w); err != nil {
+	if err := c.doJSON(ctx, http.MethodGet, "/api/sessions/"+url.PathEscape(id), nil, &w, http.StatusOK); err != nil {
 		return Session{}, err
 	}
 	return w.view(), nil
@@ -390,7 +371,7 @@ func (c *Client) SendMessage(ctx context.Context, sessionID, kind, requestID, te
 			Present bool            `json:"present"`
 		} `json:"members"`
 	}
-	if err := c.getJSON(ctx, "/api/session-coordination", &view); err != nil {
+	if err := c.doJSON(ctx, http.MethodGet, "/api/session-coordination", nil, &view, http.StatusOK); err != nil {
 		return SendResult{}, err
 	}
 	var target json.RawMessage
@@ -406,35 +387,17 @@ func (c *Client) SendMessage(ctx context.Context, sessionID, kind, requestID, te
 	if target == nil {
 		return SendResult{}, errf(CodeNotFound, "session %s is not an active coordination member", Sanitize(sessionID))
 	}
-	body, err := json.Marshal(map[string]any{"request_id": requestID, "kind": kind, "text": text, "target": target})
-	if err != nil {
-		return SendResult{}, errf(CodeError, "bad request: %v", err)
-	}
-	req, err := c.newRequest(ctx, "/api/session-coordination/messages", nil)
-	if err != nil {
-		return SendResult{}, errf(CodeError, "bad request: %v", err)
-	}
-	req.Method = http.MethodPost
-	req.Body = io.NopCloser(strings.NewReader(string(body)))
-	req.ContentLength = int64(len(body))
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return SendResult{}, transportError(ctx, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return SendResult{}, statusError(resp)
-	}
+	body := map[string]any{"request_id": requestID, "kind": kind, "text": text, "target": target}
 	var out SendResult
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&out); err != nil {
-		return SendResult{}, errf(CodeError, "invalid server response: %v", err)
+	if err := c.doJSON(ctx, http.MethodPost, "/api/session-coordination/messages", body, &out, http.StatusOK); err != nil {
+		return SendResult{}, err
 	}
 	return out, nil
 }
 
 // doJSON sends an authenticated JSON request and decodes a JSON reply into out
-// when out is non-nil. A 204 or empty body is not an error.
+// when out is non-nil. A 204 or nil out skips response decoding; otherwise
+// an empty body remains an invalid JSON response.
 func (c *Client) doJSON(ctx context.Context, method, path string, body, out any, ok ...int) error {
 	var reader io.Reader
 	if body != nil {

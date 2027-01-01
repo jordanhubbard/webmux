@@ -1478,3 +1478,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2026-12-29T23:12:29Z] Keep the installed Linux runtime root when legacy systemd environment files set WEBMUX_ROOT (#1652) (task:01a2c409, by:Software Engineer/software_engineer)
 - [2027-01-01T06:35:04Z] Keep New Terminal and Settings visible when the toolbar wraps (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
 - [2027-01-01T06:49:44Z] Keep terminal extension drops in their previewed positions, restore repeated moves after reload, and reveal new terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
+- [2027-01-01T07:43:14Z] Keep CLI cancellation tests pending until the client returns (#1669, #1673) (task:01a2d02a, by:Software Engineer/software_engineer)
