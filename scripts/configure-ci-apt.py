@@ -174,9 +174,20 @@ def provision_usb_packages(root: Path, kernel: str) -> None:
     if not USB_KERNEL.fullmatch(kernel):
         raise ValueError("Unsupported USB fixture kernel")
     update = ["timeout", "--kill-after=5s", "45s", "apt-get", "update"]
-    configured = DEFAULT_MIRROR
-    configure(root, configured)
-    subprocess.run(update, check=True)
+
+    def refresh(mirror):
+        configure(root, mirror)
+        refreshed = subprocess.run(update)
+        if refreshed.returncode != 0:
+            print(f"Ubuntu index refresh failed on {mirror} (exit {refreshed.returncode})", flush=True)
+        return refreshed.returncode == 0
+
+    for configured in MIRRORS:
+        if refresh(configured):
+            break
+    else:
+        raise RuntimeError("USB fixture index refresh failed on both official Ubuntu mirrors")
+
     preferred = select_mirror(kernel)
     alternate = next(mirror for mirror in MIRRORS if mirror != preferred)
     packages = [
@@ -185,11 +196,8 @@ def provision_usb_packages(root: Path, kernel: str) -> None:
     ]
     for mirror, budget in ((preferred, "75s"), (alternate, "300s")):
         if configured != mirror:
-            configure(root, mirror)
             configured = mirror
-            refreshed = subprocess.run(update)
-            if refreshed.returncode != 0:
-                print(f"Ubuntu index refresh failed on {mirror} (exit {refreshed.returncode})", flush=True)
+            if not refresh(mirror):
                 continue
         # APT can accept a same-size cached archive without rehashing it. Use a
         # fresh root-owned directory so it verifies every acquired archive.

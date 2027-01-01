@@ -232,6 +232,49 @@ class AptConfigurationTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("restricted to ephemeral GitHub CI", result.stderr)
 
+    def test_usb_initial_metadata_timeout_tries_other_official_mirror(self):
+        kernel = "6.8.0-146-generic"
+        azure, central = module.MIRRORS
+        update = ["timeout", "--kill-after=5s", "45s", "apt-get", "update"]
+        for fallback_code in (0, 100):
+            with self.subTest(fallback_code=fallback_code):
+                root = self.fixture()
+                source = "deb [signed-by=/keys/ubuntu.gpg] https://{mirror}/ubuntu/ noble-updates main\n"
+                (root / "sources.list").write_text(source.format(mirror=azure))
+                selected = root / "webmux-ci-sources/ubuntu.list"
+                events = []
+
+                def run(command, *, check=False):
+                    if command == update:
+                        mirror, code = (azure, 124) if not events else (central, fallback_code)
+                        self.assertEqual(selected.read_text(), source.format(mirror=mirror))
+                        events.append(("update", mirror))
+                    else:
+                        events.append(("download" if "--download-only" in command else "install", central))
+                        self.assertEqual(selected.read_text(), source.format(mirror=central))
+                        code = 0
+                    result = subprocess.CompletedProcess(command, code)
+                    if check:
+                        result.check_returncode()
+                    return result
+
+                def select(requested_kernel):
+                    self.assertEqual(requested_kernel, kernel)
+                    events.append(("select", central))
+                    return central
+
+                with mock.patch.object(module, "select_mirror", side_effect=select), mock.patch.object(module.subprocess, "run", side_effect=run):
+                    if fallback_code:
+                        with self.assertRaisesRegex(RuntimeError, "index refresh failed on both official Ubuntu mirrors"):
+                            module.provision_usb_packages(root, kernel)
+                    else:
+                        module.provision_usb_packages(root, kernel)
+
+                expected = [("update", azure), ("update", central)]
+                if not fallback_code:
+                    expected += [("select", central), ("download", central), ("install", central)]
+                self.assertEqual(events, expected)
+
     def test_usb_acquisition_bounds_fallback_and_offline_install(self):
         kernel = "6.8.0-146-generic"
         azure, central = module.MIRRORS
