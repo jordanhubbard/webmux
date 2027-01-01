@@ -86,6 +86,7 @@ func TestJSONOperationsPreserveCancellationAndResponseBounds(t *testing.T) {
 			for _, cancelRequest := range []bool{false, true} {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
+				responseAllowed := make(chan struct{})
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.URL.Path == "/api/session-coordination" {
 						io.WriteString(w, `{"members":[{"ref":{"session_id":"s1"},"present":true}]}`)
@@ -93,11 +94,17 @@ func TestJSONOperationsPreserveCancellationAndResponseBounds(t *testing.T) {
 					}
 					if cancelRequest {
 						cancel()
+						// Keep the request pending until the client observes cancellation.
+						<-responseAllowed
 						return
 					}
 					// A JSON token exceeding the response bound must stay invalid.
 					io.WriteString(w, `"`+strings.Repeat("x", 8<<20)+`"`)
 				}))
+				t.Cleanup(func() {
+					close(responseAllowed)
+					srv.Close()
+				})
 				client, err := cli.NewClient(srv.URL, "token")
 				if err != nil {
 					t.Fatal(err)
@@ -114,7 +121,6 @@ func TestJSONOperationsPreserveCancellationAndResponseBounds(t *testing.T) {
 				} else if err == nil || !strings.HasPrefix(err.Error(), "invalid server response:") {
 					t.Fatalf("oversized response: %v", err)
 				}
-				srv.Close()
 			}
 		})
 	}
