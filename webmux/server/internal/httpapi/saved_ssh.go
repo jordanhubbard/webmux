@@ -32,9 +32,7 @@ type savedSSHReceipt struct {
 
 func decodeSavedSSH(w http.ResponseWriter, r *http.Request) (savedSSHRequest, bool) {
 	var input savedSSHRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(&struct{}{}) != io.EOF ||
+	if readRequestJSON(w, r, &input, 4096, true) != nil ||
 		len(input.CatalogRevision) != 64 || !federationID.MatchString(input.HostID) ||
 		input.KeyID != nil && *input.KeyID != "" && !federationID.MatchString(*input.KeyID) ||
 		input.Cols < 1 || input.Cols > 500 || input.Rows < 1 || input.Rows > 200 {

@@ -1480,3 +1480,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2027-01-01T06:45:14Z] Preserve terminal layouts after repeated extension moves and reveal new toolbar terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
 - [2027-01-01T06:49:44Z] Keep terminal extension drops in their previewed positions, restore repeated moves after reload, and reveal new terminals from zoom (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
 - [2027-01-01T06:55:46Z] Reconcile terminal workspace slot geometry and regression coverage with the integration branch (#1663) (task:01a2cff2, by:Software Engineer/software_engineer)
+- [2027-01-01T07:39:13Z] Share bounded request JSON parsing while preserving endpoint-specific status and error bodies (#1670) (task:01a2d02a, by:Software Engineer/software_engineer)
