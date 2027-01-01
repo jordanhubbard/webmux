@@ -230,12 +230,11 @@ BATCH=yes make release-minor  # minor version and a release PR
 BATCH=yes make release-major  # major version and a release PR
 ```
 
-Preparation updates metadata on its release branch and runs `make test` before
-pushing or opening the PR. If tests fail, the helper retains that branch and its
-uncommitted edits for inspection and repair. It does not carry those changes
-onto `main`. Fix the failure and verify the retained release work through the
-normal branch, test, commit, push and PR workflow; do not discard it blindly or
-rerun preparation on a dirty branch.
+Preparation commits version and changelog metadata on its release branch,
+pushes it, and opens the release PR. CI validates that candidate. If preparation
+fails, inspect the retained branch and any edits, then finish the normal branch,
+test, commit, push and PR workflow. Preserve useful work before retrying
+preparation from a clean, synchronized `main`.
 
 After the release PR is reviewed and merged, `BATCH=yes make release-publish`
 requires successful completion of the latest exact-main runs of **CI**,
@@ -247,17 +246,18 @@ do not start hosted qualification or bypass the owner's worker policy.
 
 The helper rechecks the clean/up-to-date main revision after validation and
 confirmation, and pins its annotated tag to the revision that was checked.
-Roadmap acceptance, release review and post-publication artifact/checksum
-verification remain separate required gates; workflow success does not prove
-all of them.
+Use the [release gate inventory](release-gates.md) for current admission and
+release review. Verify published assets and their checksums after artifact
+promotion. Workflow success does not establish acceptance of unqualified
+roadmap features.
 
 The packaging workflow tests macOS, Linux, and Windows on pull requests. It
 builds and tests extracted runtime bundles, installs and tests the Homebrew
 formula against the PR revision, and installs, tests, and removes the Windows
-MSI. The release upload job waits for both native and legacy compatibility jobs,
-downloads only native artifacts, and verifies all five platform directories
-(macOS ARM64, Linux x64/ARM64, and Windows x64/ARM64),
-exact filenames, nonempty regular files and SHA-256 checksums before uploading.
+MSI. The release upload job promotes native artifacts from the admitted
+Packaging run for the exact release revision. It verifies all five platform
+directories (macOS ARM64, Linux x64/ARM64, and Windows x64/ARM64), exact filenames,
+nonempty regular files and SHA-256 checksums before uploading.
 Linux ARM64 jobs admit the actual kernel, Node runtime and Go host/target
 architectures before building. They run the existing native server and package
 controls on a hosted ARM64 runner; cross-compilation alone is not native
