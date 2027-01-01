@@ -831,7 +831,6 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 	after := uint64(0)
 	if r.Method == "POST" {
 		phase("request-decode-begin")
-		r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 		if localWork {
 			var report plane.WorkerReport
 			if !decodeWorkerReport(w, r, &report) {
@@ -842,7 +841,7 @@ func (s *Server) coordinationAgent(w http.ResponseWriter, r *http.Request) {
 				s.coordinationError(w, err)
 				return
 			}
-		} else if !decodeJSON(w, r, &operation) {
+		} else if !decodeJSONLimit(w, r, &operation, 16<<10) {
 			return
 		}
 		phase("request-decode-end")
