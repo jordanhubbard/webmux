@@ -5,6 +5,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.9.24] - 2027-01-01
+
+### Changed
+- isolate evaluator review preparation (refs #1668)
+
+### Fixed
+- point stable Homebrew formula at v1.9.23 (#1661)
+
+### Other
+- Keep the CLI cancellation fixture pending until the client returns (#1669, #1673)
+- Keep desktop workspace tests compatible with maintained TS target (refs #1667)
+- Retain terminal placement across overlapping inventories (refs #1663)
+- Reuse the CLI JSON request executor (refs #1669)
+- Share bounded request JSON parsing with explicit endpoint policies (refs #1670)
+- Retire unused VNC workspace and cover active desktops (refs #1667)
+- Share terminal file transfer lifecycle across renderers (refs #1666)
+- Share desktop clipboard image and text decoding (refs #1666)
+- Preserve terminal workspace positions and reveal new terminals (#1663)
+- Keep workspace toolbar controls visible when wrapping (#1663)
+- Verify terminal workspace slots and document one-click creation (refs #1663)
+- WIP: add local terminal shortcut and workspace slots (refs #1663)
+
 ### Added
 - Open a localhost terminal in the next available workspace slot with the top-bar **New Terminal** button (#1663).
 - Pan the terminal workspace with arrow buttons, and use a full extra row and column of empty slots to open or move panes. Moving a pane preserves its empty source position across reloads (#1663).
