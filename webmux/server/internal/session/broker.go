@@ -1132,18 +1132,25 @@ func (b *Broker) deleteSession(owner, id string, source deleteSource, code int, 
 }
 
 func (b *Broker) Input(owner, id, data string) error {
-	return b.input(owner, id, data, false, nil)
+	return b.input(owner, id, data, false, nil, "")
 }
 
 // InputIfConnected reports stopped sessions rather than silently dropping a
 // message when the provider exits between discovery and queue admission.
 func (b *Broker) InputIfConnected(owner, id, data string) error {
-	return b.input(owner, id, data, true, nil)
+	return b.input(owner, id, data, true, nil, "")
 }
 func (b *Broker) InputAtGeneration(owner, id, data string, generation uint64) error {
-	return b.input(owner, id, data, true, &generation)
+	return b.input(owner, id, data, true, &generation, "")
 }
-func (b *Broker) input(owner, id, data string, requireConnected bool, expected *uint64) error {
+
+// InputAtTarget binds asynchronous input to the run and pane epoch observed
+// before the operation started.
+func (b *Broker) InputAtTarget(owner, id, data, target string, generation *uint64) error {
+	return b.input(owner, id, data, true, generation, target)
+}
+
+func (b *Broker) input(owner, id, data string, requireConnected bool, expected *uint64, target string) error {
 	b.mu.Lock()
 	if b.closed {
 		b.mu.Unlock()
@@ -1161,10 +1168,13 @@ func (b *Broker) input(owner, id, data string, requireConnected bool, expected *
 	if err == nil && e.run != nil {
 		current = e.run
 		epoch = current.inputEpoch.Load()
-		if current.restarting.Load() {
+		if target != "" && target != inputTarget(e.generation, epoch) {
+			err = ErrInputTargetChanged
+		}
+		if err == nil && current.restarting.Load() {
 			err = ErrRecoveryWaiting
 		}
-		if current.recoveryControl != nil && current.recoveryControl.Mode == "waiting" {
+		if err == nil && current.recoveryControl != nil && current.recoveryControl.Mode == "waiting" {
 			err = ErrRecoveryWaiting
 		}
 	}
@@ -1206,6 +1216,7 @@ func (b *Broker) input(owner, id, data string, requireConnected bool, expected *
 }
 
 var ErrInputBusy = errors.New("terminal input queue is full")
+var ErrInputTargetChanged = errors.New("File delivered, but the terminal changed. Paste the displayed path manually.")
 var ErrWindowKeepsSession = errors.New("Close this window and keep its local terminal in Sessions.")
 var ErrRecoveryWaiting = errors.New("This terminal is waiting for recovery. Click Recover.")
 
@@ -1481,7 +1492,7 @@ func (b *Broker) markConnectedLocked(id string, e *entry, r *run) {
 		e.value.State = "connected"
 		e.value.UpdatedAt = now()
 		b.emitLocked(e, "session.connected", map[string]any{"state": "connected"})
-		status := Event{"type": "status", "session_id": id, "state": "connected"}
+		status := Event{"type": "status", "session_id": id, "state": "connected", "input_target": inputTarget(e.generation, r.inputEpoch.Load())}
 		e.snapshotMetadata(status)
 		b.broadcastLocked(e, status)
 		if r.initial != "" {

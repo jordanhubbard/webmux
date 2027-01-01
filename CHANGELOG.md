@@ -14,7 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - Preserve pane sizes and empty source positions when extending the workspace, including after reload; reveal newly created terminals from zoom and keep toolbar controls visible when wrapping (#1663).
 - Retain every requested terminal placement when inventory replies overlap, and keep live navigation working when browser session storage is unavailable (#1663).
-- Prevent a late file-upload completion from inserting paths into a replacement terminal or unlocking its active upload (#1666).
+- Keep delayed file uploads bound to the original session, provider run and pane; retain delivered paths for manual paste when that target changes, and preserve focus when users switch terminals during upload or clipboard decoding (#1666, #1682).
 
 ### Changed
 - Share desktop clipboard decoding and terminal file-transfer handling across renderers while preserving paste encoding, focus and broadcast isolation (#1666).

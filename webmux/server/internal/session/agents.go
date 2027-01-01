@@ -73,7 +73,7 @@ func (b *Broker) markAttachReadyLocked(e *entry) {
 		if changed {
 			e.value.UpdatedAt = now()
 		}
-		b.broadcastLocked(e, Event{"type": "status", "session_id": e.value.ID, "state": "connected"})
+		b.broadcastLocked(e, Event{"type": "status", "session_id": e.value.ID, "state": "connected", "input_target": inputTarget(e.generation, e.run.inputEpoch.Load())})
 	}
 }
 
