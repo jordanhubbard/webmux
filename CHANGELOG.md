@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Pan with arrow buttons and use a full extra row and column of empty slots to open or move terminal panes (#1663).
 
 ### Fixed
+- Retry timed-out build-source Git observations once at the existing five-second deadline; refuse unavailable metadata for tracked sources while preserving unknown Git identity for source archives (#1693).
 - Keep the touch overview at a stable height so terminal panes stop resizing and their scroll controls remain tappable (#1688).
 - Preserve pane sizes and empty source positions when extending the workspace, including after reload; reveal newly created terminals from zoom and keep toolbar controls visible when wrapping (#1663).
 - Retain every requested terminal placement when inventory replies overlap, and keep live navigation working when browser session storage is unavailable (#1663).
