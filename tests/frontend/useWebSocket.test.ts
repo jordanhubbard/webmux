@@ -79,6 +79,42 @@ describe('useWebSocket', () => {
     expect(MockWebSocket.instances[0].url).toBe('ws://localhost/api/term/abc?viewer_heartbeat=1');
   });
 
+  it('tracks broker input targets across replacement and reconnect without changing legacy input messages', async () => {
+    const useWebSocket = await importHook();
+    const { result } = renderHook(() => useWebSocket({ sessionId: 's1', onMessage: vi.fn() }));
+    const first = MockWebSocket.instances[0];
+    expect(result.current.getInputTarget()).toBeUndefined();
+    act(() => first.simulateOpen());
+    expect(result.current.getInputTarget()).toBeUndefined();
+    act(() => first.simulateMessage({ type: 'status', state: 'connected', input_target: '1:0' }));
+    expect(result.current.getInputTarget()).toBe('1:0');
+    act(() => {
+      result.current.send({ type: 'input', data: 'legacy' });
+      result.current.send({ type: 'input', data: 'path', input_target: '1:0' });
+    });
+    expect(first.sentMessages.map(message => JSON.parse(message))).toEqual([
+      { type: 'input', data: 'legacy' },
+      { type: 'input', data: 'path', input_target: '1:0' },
+    ]);
+    act(() => first.simulateMessage({ type: 'input_target', input_target: '' }));
+    expect(result.current.getInputTarget()).toBeUndefined();
+    act(() => first.simulateMessage({ type: 'input_target', input_target: '1:1' }));
+    expect(result.current.getInputTarget()).toBe('1:1');
+    act(() => first.simulateMessage({ type: 'status', state: 'disconnected' }));
+    expect(result.current.getInputTarget()).toBeUndefined();
+    act(() => first.simulateMessage({ type: 'status', state: 'connected', input_target: '2:0' }));
+    act(() => first.simulateClose());
+    expect(result.current.getInputTarget()).toBeUndefined();
+    act(() => vi.advanceTimersByTime(1_000));
+    const second = MockWebSocket.instances[1];
+    act(() => second.simulateOpen());
+    expect(result.current.getInputTarget()).toBeUndefined();
+    act(() => first.simulateMessage({ type: 'input_target', input_target: 'stale-socket' }));
+    expect(result.current.getInputTarget()).toBeUndefined();
+    act(() => second.simulateMessage({ type: 'status', state: 'connected', input_target: '3:0' }));
+    expect(result.current.getInputTarget()).toBe('3:0');
+  });
+
   it('calls onOpen when connection opens', async () => {
     const useWebSocket = await importHook();
     const onOpen = vi.fn();

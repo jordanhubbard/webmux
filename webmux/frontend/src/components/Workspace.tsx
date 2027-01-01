@@ -74,6 +74,11 @@ const CHAR_H_RATIO = 1.2;
 const CHROME_H = 30;
 const TILE_PADDING = 24;
 
+function readRememberedSessionId(): string | null {
+  try { return sessionStorage.getItem('webmux-focused-session'); }
+  catch { return null; }
+}
+
 function minPaneDimensions(cols: number, rows: number, fontSize: number) {
   const desiredW = Math.ceil(cols * fontSize * CHAR_W_RATIO) + TILE_PADDING;
   const desiredH = Math.ceil(rows * fontSize * CHAR_H_RATIO) + CHROME_H + TILE_PADDING;
@@ -153,6 +158,8 @@ export function Workspace({
   const [layoutTree, setLayoutTree] = useState<LayoutNode | null>(() => loadSavedTilingTree());
 
   const sessionRequestRef = useRef(0);
+  const pendingRequestedSessionsRef = useRef(new Set<string>());
+  const latestRequestedSessionRef = useRef<string | undefined>(undefined);
   const hasSessionInventory = useRef(false);
   const suppressSlotClick = useRef(false);
   const focusSeqRef = useRef(0);
@@ -231,7 +238,7 @@ export function Workspace({
     const identity = sessionIdentity(session);
     document.title = `${identity.project ? identity.label : `Project not set / ${identity.name}`} · ${identity.host} — ${appName}`;
     if (focusedSessionId === session.id) {
-      sessionStorage.setItem('webmux-focused-session', session.id);
+      try { sessionStorage.setItem('webmux-focused-session', session.id); } catch { /* Live focus does not require storage. */ }
     }
   }, [activePane, appName, focusedSessionId, sessions]);
 
@@ -251,6 +258,15 @@ export function Workspace({
 
   const loadSessions = useCallback(
     (requestedSessionId?: string) => {
+      const remembered = readRememberedSessionId();
+      if (requestedSessionId) {
+        pendingRequestedSessionsRef.current.add(requestedSessionId);
+        latestRequestedSessionRef.current = requestedSessionId;
+      } else if (!hasSessionInventory.current && !latestRequestedSessionRef.current && remembered) {
+        // A toolbar click can mount the local workspace after its live event.
+        pendingRequestedSessionsRef.current.add(remembered);
+        latestRequestedSessionRef.current = remembered;
+      }
       const request = ++sessionRequestRef.current;
       api
         .getSessions()
@@ -259,21 +275,24 @@ export function Workspace({
           hasSessionInventory.current = true;
           setSessions(loaded);
           setCollapsedSessions(new Set(loaded.filter(s => s.minimized).map(s => s.id)));
-          const remembered = sessionStorage.getItem('webmux-focused-session');
-          const targetId = requestedSessionId || remembered;
+          // A newer inventory supersedes the old reply, not its placement requests.
+          const requestedIds = [...pendingRequestedSessionsRef.current];
+          const targetId = requestedIds.length ? latestRequestedSessionRef.current
+            : requestedSessionId || readRememberedSessionId();
           const target = loaded.find(session => session.id === targetId);
+          const observed = requestedIds.flatMap(id => loaded.find(session => session.id === id) ?? []);
+          const placements = observed.length ? observed : target ? [target] : [];
+          setLayoutTree(previous => placements.reduce((tree, session) => {
+            if (session.minimized || containsSession(tree, session.id)) return tree;
+            const empty = firstEmptySlot(tree);
+            if (tree && empty) return fillEmptySlot(tree, empty, session.id);
+            return appendInExtension(tree, 'vertical', 0, session.id);
+          }, previous));
+          for (const session of observed) pendingRequestedSessionsRef.current.delete(session.id);
           if (target) {
-            if (!target.minimized) {
-              setLayoutTree(previous => {
-                if (containsSession(previous, target.id)) return previous;
-                const empty = firstEmptySlot(previous);
-                if (previous && empty) return fillEmptySlot(previous, empty, target.id);
-                return appendInExtension(previous, 'vertical', 0, target.id);
-              });
-            }
             setFocusedSessionId(target.id);
             if (!target.minimized) {
-              if (requestedSessionId) {
+              if (requestedSessionId || requestedIds.length) {
                 setZoomedSessionId(previous => previous === target.id ? previous : null);
               }
               const seq = ++focusSeqRef.current;

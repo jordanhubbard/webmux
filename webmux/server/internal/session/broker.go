@@ -48,6 +48,7 @@ type run struct {
 	inputDisplaySeen   bool
 	awaitInitialShell  bool
 	restartOldInstance string
+	inputNonce         string
 	inputEpoch         atomic.Uint64
 	restarting         atomic.Bool
 	inputGate          chan struct{}
@@ -737,7 +738,7 @@ func (b *Broker) installProcessLocked(e *entry, p process, request terminal.Laun
 	if source, ok := p.(interface{ BrowserOnServer() bool }); ok {
 		e.value.BrowserLocal = source.BrowserOnServer()
 	}
-	r := &run{process: p, log: transcript, initial: initial, first: true, input: make(chan terminalInput, 256), inputGate: make(chan struct{}, 1), stopped: make(chan struct{}), generation: e.generation, replayUntil: time.Now().Add(1500 * time.Millisecond)}
+	r := &run{inputNonce: rand.Text(), process: p, log: transcript, initial: initial, first: true, input: make(chan terminalInput, 256), inputGate: make(chan struct{}, 1), stopped: make(chan struct{}), generation: e.generation, replayUntil: time.Now().Add(1500 * time.Millisecond)}
 	inputProvider, _ := p.(interface{ InputAfterOutput() bool })
 	if e.value.HasSavedFields() || inputProvider != nil && inputProvider.InputAfterOutput() {
 		// Local and validated external tmux attach can discard input while
@@ -1168,7 +1169,7 @@ func (b *Broker) input(owner, id, data string, requireConnected bool, expected *
 	if err == nil && e.run != nil {
 		current = e.run
 		epoch = current.inputEpoch.Load()
-		if target != "" && target != inputTarget(e.generation, epoch) {
+		if target != "" && target != inputTarget(current.inputNonce, epoch) {
 			err = ErrInputTargetChanged
 		}
 		if err == nil && current.restarting.Load() {
@@ -1492,7 +1493,7 @@ func (b *Broker) markConnectedLocked(id string, e *entry, r *run) {
 		e.value.State = "connected"
 		e.value.UpdatedAt = now()
 		b.emitLocked(e, "session.connected", map[string]any{"state": "connected"})
-		status := Event{"type": "status", "session_id": id, "state": "connected", "input_target": inputTarget(e.generation, r.inputEpoch.Load())}
+		status := Event{"type": "status", "session_id": id, "state": "connected", "input_target": inputTarget(r.inputNonce, r.inputEpoch.Load())}
 		e.snapshotMetadata(status)
 		b.broadcastLocked(e, status)
 		if r.initial != "" {

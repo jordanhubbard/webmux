@@ -40,7 +40,7 @@ func TestLiveTerminalRestartRejectsStaleTargetsAndDropsQueuedInput(t *testing.T)
 	b.mu.Lock()
 	e := b.entries[s.ID]
 	r := e.run
-	oldTarget := inputTarget(e.generation, r.inputEpoch.Load())
+	oldTarget := inputTarget(r.inputNonce, r.inputEpoch.Load())
 	b.mu.Unlock()
 	r.inputGate <- struct{}{}
 	if err := b.Input("owner", s.ID, "old pending command\n"); err != nil {
@@ -76,7 +76,7 @@ func TestLiveTerminalRestartRejectsStaleTargetsAndDropsQueuedInput(t *testing.T)
 	if err := b.InputAtTarget("owner", s.ID, "delayed file path", oldTarget, nil); !errors.Is(err, ErrInputTargetChanged) {
 		t.Fatal("delayed file path was admitted to the replacement pane", err)
 	}
-	if err := b.InputAtTarget("owner", s.ID, "fresh", inputTarget(e.generation, r.inputEpoch.Load()), nil); err != nil {
+	if err := b.InputAtTarget("owner", s.ID, "fresh", inputTarget(r.inputNonce, r.inputEpoch.Load()), nil); err != nil {
 		t.Fatal(err)
 	}
 	select {
