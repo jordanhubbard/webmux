@@ -2,9 +2,7 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"os"
 
@@ -69,9 +67,7 @@ func (s *Server) putEvaluatorGuidance(w http.ResponseWriter, r *http.Request, ow
 		Content  *string `json:"content"`
 		Revision *string `json:"revision"`
 	}
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*evaluator.MaxGuidanceBytes+1024))
-	d.DisallowUnknownFields()
-	if d.Decode(&input) != nil || d.Decode(new(any)) != io.EOF || input.Content == nil {
+	if readRequestJSON(w, r, &input, 4*evaluator.MaxGuidanceBytes+1024, true) != nil || input.Content == nil {
 		writeError(w, 400, "Expected guidance content and optional current revision")
 		return
 	}
