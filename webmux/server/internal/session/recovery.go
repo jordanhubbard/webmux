@@ -270,7 +270,7 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 			copy := *r.recoveryControl
 			copy.Mode = "active"
 			copy.Ready = true
-			r.recoveryControl = &copy
+			b.setRecoveryControlLocked(e, r, &copy)
 		}
 		e.shellInstance, e.shellReady = event.Instance, true
 		if r.awaitInitialShell {
@@ -321,7 +321,7 @@ func (b *Broker) recoveryEventLocked(e *entry, r *run, event recovery.Event) {
 			r.recoveryReady = false
 		}
 		copy := event
-		r.recoveryControl = &copy
+		b.setRecoveryControlLocked(e, r, &copy)
 		if event.Mode == "waiting" {
 			e.shellReady = false
 			b.restoreRecoveryHistoryLocked(e, r)
