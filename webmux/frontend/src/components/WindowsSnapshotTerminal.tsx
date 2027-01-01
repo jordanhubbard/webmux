@@ -1,5 +1,5 @@
-import { copyDesktopText, clipboardFiles, installTerminalPaste, MAX_TERMINAL_FILE_BYTES, MAX_TERMINAL_PASTE_BYTES, quoteTerminalPath, terminalKeyHandler } from '../utils/terminalClipboard';
-import { api } from '../utils/api';
+import { copyDesktopText, clipboardFiles, installTerminalPaste, readDesktopClipboard, MAX_TERMINAL_PASTE_BYTES, terminalKeyHandler } from '../utils/terminalClipboard';
+import { useTerminalFileTransfer } from '../hooks/useTerminalFileTransfer';
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useImperativeHandle, forwardRef } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -82,71 +82,31 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
 
   const { registerSend, unregisterSend, routeInput, setFocusedSessionId, broadcastMode, focusedSessionId } = useInputBroadcast();
 
-  const [uploadNotice, setUploadNotice] = useState('');
-  const [uploadedPaths, setUploadedPaths] = useState<string[]>([]);
-  const uploadingRef = useRef(false);
-  const uploadAbortRef = useRef<AbortController | null>(null);
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; uploadAbortRef.current?.abort(); };
-  }, [sessionId]);
   const pasteLocalInput = (data: string) => {
     if (stateRef.current !== 'connected' || !termRef.current) throw new Error('File delivered, but the terminal disconnected. Reconnect and paste the displayed path.');
     localPasteRef.current = true;
     try { termRef.current.paste(data); } finally { localPasteRef.current = false; }
   };
-  const transferFiles = async (files: File[]) => {
-    if (!files.length) return;
-    if (sessionId.startsWith('@')) { setInputError('File transfer is available in the owning server’s focused workspace.'); return; }
-    if (uploadingRef.current) { setInputError('A file transfer is already running. Wait for it to finish, then retry.'); return; }
-    if (stateRef.current !== 'connected') { setInputError('Reconnect the terminal before transferring files.'); return; }
-    if (files.length > 16) { setInputError('Drop or paste at most 16 files at a time.'); return; }
-    if (files.some(file => file.size > MAX_TERMINAL_FILE_BYTES)) { setInputError('Each file must be at most 10 MiB.'); return; }
-    uploadingRef.current = true;
-    const controller = new AbortController(); uploadAbortRef.current = controller;
-    setInputError(''); setUploadedPaths([]);
-    try {
-      for (const [index, file] of files.entries()) {
-        if (!mountedRef.current) break;
-        setUploadNotice(`Transferring ${index + 1}/${files.length}: ${file.name || 'clipboard image'}…`);
-        const result = await api.uploadTerminalFile(sessionId, file, controller.signal);
-        if (!mountedRef.current) break;
-        setUploadedPaths(previous => [...previous, result.path]);
-        pasteLocalInput(quoteTerminalPath(result.path) + ' ');
-        termRef.current?.focus();
-        setUploadNotice(`Delivered ${index + 1}/${files.length} to this terminal’s host.`);
-      }
-    } catch (err) {
-      if (mountedRef.current) { setUploadNotice(''); setInputError(err instanceof Error ? err.message : String(err)); }
-    } finally { uploadingRef.current = false; }
-  };
+  const { transferFiles, uploadNotice, uploadedPaths, dismissTransfers } = useTerminalFileTransfer({
+    sessionId,
+    connected: () => stateRef.current === 'connected',
+    pasteLocal: text => {
+      pasteLocalInput(text);
+      termRef.current?.focus();
+    },
+    onError: setInputError,
+  });
   const transferRef = useRef(transferFiles); transferRef.current = transferFiles;
 
   const pasteFromDesktop = async () => {
     if (stateRef.current !== 'connected') { setInputError('Reconnect the terminal before pasting.'); return; }
     try {
-      if (navigator.clipboard?.read) {
-        const items = await navigator.clipboard.read();
-        const files: File[] = [];
-        let text = '';
-        for (const item of items) {
-          const imageType = item.types.find(type => type.startsWith('image/'));
-          if (imageType) {
-            const blob = await item.getType(imageType);
-            files.push(new File([blob], `clipboard-${Date.now()}.${imageType === 'image/jpeg' ? 'jpg' : imageType.split('/')[1]}`, { type: imageType }));
-          } else if (item.types.includes('text/plain')) text += await (await item.getType('text/plain')).text();
-        }
-        if (files.length) await transferRef.current(files);
-        else {
-          if (new TextEncoder().encode(text).length > 128 * 1024) throw new Error('Paste at most 128 KiB of text at a time.');
-          termRef.current?.paste(text);
-        }
-      } else if (navigator.clipboard?.readText) {
-        const text = await navigator.clipboard.readText();
-        if (new TextEncoder().encode(text).length > 128 * 1024) throw new Error('Paste at most 128 KiB of text at a time.');
-        termRef.current?.paste(text);
-      } else throw new Error('Clipboard API unavailable');
+      const content = await readDesktopClipboard();
+      if (content.kind === 'files') await transferRef.current(content.files);
+      else {
+        if (new TextEncoder().encode(content.text).length > MAX_TERMINAL_PASTE_BYTES) throw new Error('Paste at most 128 KiB of text at a time.');
+        termRef.current?.paste(content.text);
+      }
     } catch {
       setInputError('Browser clipboard access is unavailable or denied. Focus this terminal and use Cmd+V (Mac) or Ctrl+V / Ctrl+Shift+V to paste text or images directly.');
     }
@@ -643,7 +603,7 @@ export const WindowsSnapshotTerminal = forwardRef<TerminalHandle, TerminalProps 
       onDrop={event => { if (Array.from(event.dataTransfer.types).includes('Files')) { event.preventDefault(); event.stopPropagation(); void transferRef.current(clipboardFiles(event.dataTransfer)); } }}>
       {(uploadNotice || inputError || uploadedPaths.length > 0) && <div style={{ position: 'absolute', top: 0, left: 0, zIndex: 20, padding: '6px 10px', background: '#242442', color: '#eee', fontSize: 12, maxWidth: '100%', overflowWrap: 'anywhere' }}>
         <span role={inputError ? 'alert' : 'status'}>{inputError || uploadNotice}</span>{' '}
-        <button onClick={() => { setUploadNotice(''); setInputError(''); setUploadedPaths([]); }}>Dismiss</button>
+        <button onClick={() => { dismissTransfers(); setInputError(''); }}>Dismiss</button>
         {uploadedPaths.length > 0 && <details><summary>Delivered file paths</summary><div style={{ whiteSpace: 'pre-wrap', userSelect: 'all' }}>{uploadedPaths.join('\n')}</div></details>}
       </div>}
       <div
