@@ -115,8 +115,13 @@ describe('GraphicsWorkspace lifecycle', () => {
     expect(cell('v1')).toHaveAttribute('data-selected', 'false');
   });
 
-  it.each(['vnc', 'rdp'] as const)('can cancel the %s dialog without creating a desktop', async kind => {
+  it.each(['vnc', 'rdp'] as const)('can dismiss the picker and cancel the %s dialog without creating a desktop', async kind => {
     render(<GraphicsWorkspace />);
+    fireEvent.click(await screen.findByTestId('add-cell-0-0'));
+    const picker = screen.getByRole('dialog', { name: 'Add Graphics Session' });
+    fireEvent.click(within(picker).getByRole('button', { name: 'Close add graphics session' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
     const dialog = await chooseProtocol(kind);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
