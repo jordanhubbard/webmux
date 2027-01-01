@@ -187,6 +187,7 @@ test('Settings gear stays directly available in the toolbar on desktop and narro
     for (const pane of ['Terminals', 'Desktops']) {
       await page.getByRole('button', { name: pane, exact: true }).click();
       const gear = page.locator('.webmux-topbar').getByRole('button', { name: 'Settings', exact: true });
+      await expect(page.getByRole('button', { name: '+ New Terminal', exact: true })).toBeInViewport();
       await expect(gear).toBeInViewport();
       await gear.click();
       const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });

@@ -102,7 +102,8 @@ test('desktop shortcuts paste bracketed text, copy selection and handle immediat
  } finally { expect((await request.delete(`/api/sessions/${id}`)).ok()).toBe(true); }
 });
 
-test('image drop and clipboard paste deliver exact bytes into the local tmux host and never broadcast paths', async ({ page, request }) => {
+for (const renderer of ['ghostty', 'snapshot'] as const) {
+test(`${renderer}: image drop and clipboard paste deliver exact bytes into the local tmux host and never broadcast paths`, async ({ page, request }) => {
  test.skip(process.platform === 'win32', 'Local tmux requires Unix');
  test.setTimeout(60000);
  const created = await request.post('/api/sessions', { data: { transport: 'local', cols: 100, rows: 30 } });
@@ -111,6 +112,16 @@ test('image drop and clipboard paste deliver exact bytes into the local tmux hos
  expect(peerCreated.ok()).toBe(true); const peer = await peerCreated.json();
  const inputs = new Map<string, string[]>([[id, []], [peer.id, []]]); const paths: string[] = [];
  page.on('websocket', socket => { const key = [id, peer.id].find(key => socket.url().includes(key)); if (key) socket.on('framesent', frame => { const msg = JSON.parse(frame.payload.toString()); if (msg.type === 'input') inputs.get(key)!.push(msg.data); }); });
+ if (renderer === 'snapshot') {
+  await page.routeWebSocket(new RegExp(`/api/term/${id}`), socket => {
+   if (new URL(socket.url()).searchParams.get('snapshot_profile')) socket.connectToServer();
+   else {
+    const reason = 'Reload WebMux to restore this terminal; the existing job is still running';
+    socket.send(JSON.stringify({ type: 'error', message: reason }));
+    socket.close({ code: 1008, reason });
+   }
+  });
+ }
  try {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']); await page.goto('/');
   const tile = page.getByTestId(`tile-cell-${id}`); const input = tile.locator('.xterm-helper-textarea');
@@ -143,11 +154,24 @@ test('image drop and clipboard paste deliver exact bytes into the local tmux hos
   expect(readFileSync(image.path)).toEqual(Buffer.from(clipboardBytes));
   await expect.poll(() => inputs.get(id)!.join('')).toContain(quote(image.path));
   await expect(tile.getByRole('status')).toContainText('Delivered');
+  // Toolbar paste exercises asynchronous desktop clipboard decoding too.
+  await page.getByRole('button', { name: /^Type to All/ }).click();
+  inputs.get(peer.id)!.length = 0;
+  const toolbarUpload = page.waitForResponse(reply => reply.url().endsWith(`/api/sessions/${id}/files`) && reply.request().method() === 'POST');
+  await tile.getByRole('button', { name: 'Paste into terminal' }).click();
+  const toolbarResponse = await toolbarUpload; expect(toolbarResponse.ok()).toBe(true);
+  const toolbarImage = await toolbarResponse.json(); paths.push(toolbarImage.path);
+  expect(readFileSync(toolbarImage.path)).toEqual(Buffer.from(clipboardBytes));
+  await expect.poll(() => inputs.get(id)!.join('')).toContain(quote(toolbarImage.path));
+  expect(inputs.get(peer.id)).toEqual([]);
+
  } finally {
   await request.delete(`/api/sessions/${id}`); await request.delete(`/api/sessions/${peer.id}`);
   for (const file of paths) rmSync(file, { force: true });
  }
 });
+
+}
 
 test('application pasteboard replies stay with the focused session under Type to All', async ({ page, request }) => {
  const ids: string[] = [];

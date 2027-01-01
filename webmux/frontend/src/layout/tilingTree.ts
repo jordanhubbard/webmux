@@ -15,12 +15,18 @@ export interface SplitNode {
   kind: 'split';
   id: string;
   direction: SplitDirection; // 'horizontal' = side-by-side (left | right), 'vertical' = stacked (top / bottom)
-  ratio: number; // fraction in [0.12, 0.88] allocated to `first`
+  ratio: number; // fraction allocated to `first`
+  minSize?: { width: number; height: number }; // inner canvas size reserved by a workspace extension
   first: LayoutNode;
   second: LayoutNode;
 }
 
-export type LayoutNode = LeafNode | SplitNode;
+export interface EmptyNode {
+  kind: 'empty';
+  id: string;
+}
+
+export type LayoutNode = LeafNode | EmptyNode | SplitNode;
 
 export interface NormalizedRect {
   x: number;
@@ -32,25 +38,30 @@ export interface NormalizedRect {
 const MIN_RATIO = 0.12;
 const MAX_RATIO = 0.88;
 const STORAGE_KEY = 'webmux-tiling-layout-v1';
+export const TILING_DIVIDER_SIZE = 6;
 
 let nextSplitSeq = 1;
 function makeSplitId(): string {
   return `split-${Date.now().toString(36)}-${(nextSplitSeq++).toString(36)}`;
 }
 
-export function clampRatio(ratio: number): number {
+function clampRatio(ratio: number, extended = false): number {
   if (!Number.isFinite(ratio)) return 0.5;
-  return Math.max(MIN_RATIO, Math.min(MAX_RATIO, ratio));
+  return Math.max(extended ? 0 : MIN_RATIO, Math.min(extended ? 1 : MAX_RATIO, ratio));
+}
+
+export function splitRatio(node: SplitNode): number {
+  return clampRatio(node.ratio, node.minSize !== undefined);
 }
 
 export function listSessionIds(node: LayoutNode | null): string[] {
-  if (!node) return [];
+  if (!node || node.kind === 'empty') return [];
   if (node.kind === 'leaf') return [node.sessionId];
   return [...listSessionIds(node.first), ...listSessionIds(node.second)];
 }
 
 export function containsSession(node: LayoutNode | null, sessionId: string): boolean {
-  if (!node) return false;
+  if (!node || node.kind === 'empty') return false;
   if (node.kind === 'leaf') return node.sessionId === sessionId;
   return containsSession(node.first, sessionId) || containsSession(node.second, sessionId);
 }
@@ -59,21 +70,26 @@ export function computeNormalizedRects(
   node: LayoutNode | null,
   bounds: NormalizedRect = { x: 0, y: 0, w: 1, h: 1 },
   out = new Map<string, NormalizedRect>(),
+  includeEmpty = false,
 ): Map<string, NormalizedRect> {
   if (!node) return out;
+  if (node.kind === 'empty') {
+    if (includeEmpty) out.set(node.id, bounds);
+    return out;
+  }
   if (node.kind === 'leaf') {
     out.set(node.sessionId, bounds);
     return out;
   }
-  const r = clampRatio(node.ratio);
+  const r = splitRatio(node);
   if (node.direction === 'horizontal') {
     const w1 = bounds.w * r;
-    computeNormalizedRects(node.first, { x: bounds.x, y: bounds.y, w: w1, h: bounds.h }, out);
-    computeNormalizedRects(node.second, { x: bounds.x + w1, y: bounds.y, w: bounds.w - w1, h: bounds.h }, out);
+    computeNormalizedRects(node.first, { x: bounds.x, y: bounds.y, w: w1, h: bounds.h }, out, includeEmpty);
+    computeNormalizedRects(node.second, { x: bounds.x + w1, y: bounds.y, w: bounds.w - w1, h: bounds.h }, out, includeEmpty);
   } else {
     const h1 = bounds.h * r;
-    computeNormalizedRects(node.first, { x: bounds.x, y: bounds.y, w: bounds.w, h: h1 }, out);
-    computeNormalizedRects(node.second, { x: bounds.x, y: bounds.y + h1, w: bounds.w, h: bounds.h - h1 }, out);
+    computeNormalizedRects(node.first, { x: bounds.x, y: bounds.y, w: bounds.w, h: h1 }, out, includeEmpty);
+    computeNormalizedRects(node.second, { x: bounds.x, y: bounds.y + h1, w: bounds.w, h: bounds.h - h1 }, out, includeEmpty);
   }
   return out;
 }
@@ -105,23 +121,25 @@ export function computeMinTreeSize(
   node: LayoutNode | null,
   minPaneWidth: number,
   minPaneHeight: number,
-  dividerSize = 6,
+  dividerSize = TILING_DIVIDER_SIZE,
+  includeWorkspaceExtent = true,
 ): { width: number; height: number } {
   if (!node) return { width: 0, height: 0 };
-  if (node.kind === 'leaf') {
+  if (node.kind !== 'split') {
     return { width: minPaneWidth, height: minPaneHeight };
   }
-  const a = computeMinTreeSize(node.first, minPaneWidth, minPaneHeight, dividerSize);
-  const b = computeMinTreeSize(node.second, minPaneWidth, minPaneHeight, dividerSize);
+  const a = computeMinTreeSize(node.first, minPaneWidth, minPaneHeight, dividerSize, includeWorkspaceExtent);
+  const b = computeMinTreeSize(node.second, minPaneWidth, minPaneHeight, dividerSize, includeWorkspaceExtent);
+  const minSize = includeWorkspaceExtent ? node.minSize : undefined;
   if (node.direction === 'horizontal') {
     return {
-      width: a.width + b.width + dividerSize,
-      height: Math.max(a.height, b.height),
+      width: Math.max(minSize?.width ?? 0, a.width + b.width + dividerSize),
+      height: Math.max(minSize?.height ?? 0, a.height, b.height),
     };
   }
   return {
-    width: Math.max(a.width, b.width),
-    height: a.height + b.height + dividerSize,
+    width: Math.max(minSize?.width ?? 0, a.width, b.width),
+    height: Math.max(minSize?.height ?? 0, a.height + b.height + dividerSize),
   };
 }
 
@@ -134,6 +152,7 @@ export function splitSession(
   ratio = 0.5,
 ): LayoutNode {
   if (!tree) return { kind: 'leaf', sessionId: newSessionId };
+  if (tree.kind === 'empty') return tree;
   if (tree.kind === 'leaf') {
     if (tree.sessionId !== targetSessionId) return tree;
     const newLeaf: LeafNode = { kind: 'leaf', sessionId: newSessionId };
@@ -155,6 +174,7 @@ export function splitSession(
 
 export function removeSession(tree: LayoutNode | null, sessionId: string): LayoutNode | null {
   if (!tree) return null;
+  if (tree.kind === 'empty') return tree;
   if (tree.kind === 'leaf') {
     return tree.sessionId === sessionId ? null : tree;
   }
@@ -168,9 +188,9 @@ export function removeSession(tree: LayoutNode | null, sessionId: string): Layou
 }
 
 export function setSplitRatio(tree: LayoutNode | null, splitId: string, ratio: number): LayoutNode | null {
-  if (!tree || tree.kind === 'leaf') return tree;
+  if (!tree || tree.kind !== 'split') return tree;
   if (tree.id === splitId) {
-    const clamped = clampRatio(ratio);
+    const clamped = clampRatio(ratio, tree.minSize !== undefined);
     return clamped === tree.ratio ? tree : { ...tree, ratio: clamped };
   }
   const nextFirst = setSplitRatio(tree.first, splitId, ratio)!;
@@ -181,7 +201,7 @@ export function setSplitRatio(tree: LayoutNode | null, splitId: string, ratio: n
 }
 
 function axisWeight(node: LayoutNode, direction: SplitDirection): number {
-  if (node.kind === 'leaf') return 1;
+  if (node.kind !== 'split') return 1;
   if (node.direction === direction) {
     return axisWeight(node.first, direction) + axisWeight(node.second, direction);
   }
@@ -190,17 +210,17 @@ function axisWeight(node: LayoutNode, direction: SplitDirection): number {
 
 /** Balance all split ratios proportionally to pane counts along each split axis. */
 export function equalizeSplits(tree: LayoutNode | null): LayoutNode | null {
-  if (!tree || tree.kind === 'leaf') return tree;
+  if (!tree || tree.kind !== 'split') return tree;
   const first = equalizeSplits(tree.first)!;
   const second = equalizeSplits(tree.second)!;
   const w1 = axisWeight(first, tree.direction);
   const w2 = axisWeight(second, tree.direction);
-  const ratio = clampRatio(w1 / (w1 + w2));
+  const ratio = clampRatio(w1 / (w1 + w2), tree.minSize !== undefined);
   return { ...tree, ratio, first, second };
 }
 
 export function swapSessions(tree: LayoutNode | null, a: string, b: string): LayoutNode | null {
-  if (!tree || a === b) return tree;
+  if (!tree || a === b || tree.kind === 'empty') return tree;
   if (tree.kind === 'leaf') {
     if (tree.sessionId === a) return { kind: 'leaf', sessionId: b };
     if (tree.sessionId === b) return { kind: 'leaf', sessionId: a };
@@ -231,6 +251,67 @@ export function moveSessionToZone(
   return splitSession(withoutSource, targetSessionId, direction, sourceSessionId, place, 0.5);
 }
 
+function replaceSlot(tree: LayoutNode, id: string, replacement: LayoutNode): LayoutNode {
+  if (tree.kind === 'empty') return tree.id === id ? replacement : tree;
+  if (tree.kind === 'leaf') return tree.sessionId === id ? replacement : tree;
+  const first = replaceSlot(tree.first, id, replacement);
+  const second = replaceSlot(tree.second, id, replacement);
+  return first === tree.first && second === tree.second ? tree : { ...tree, first, second };
+}
+
+export function firstEmptySlot(tree: LayoutNode | null): string | null {
+  const sessions = new Set(listSessionIds(tree));
+  const slots = [...computeNormalizedRects(tree, undefined, undefined, true)]
+    .filter(([id]) => !sessions.has(id))
+    .sort(([, a], [, b]) => a.y - b.y || a.x - b.x);
+  return slots[0]?.[0] ?? null;
+}
+
+export function fillEmptySlot(tree: LayoutNode, slotId: string, sessionId: string): LayoutNode {
+  return replaceSlot(tree, slotId, { kind: 'leaf', sessionId });
+}
+
+/** Keep the source slot empty so moving a pane does not collapse its old row. */
+export function vacateSession(tree: LayoutNode, sessionId: string): LayoutNode {
+  return replaceSlot(tree, sessionId, { kind: 'empty', id: makeSplitId() });
+}
+
+/** Append a row/column of addressable slots without splitting existing panes. */
+export function appendWorkspaceSlot(
+  tree: LayoutNode | null,
+  direction: SplitDirection,
+  index: number,
+  count: number,
+  sessionId: string,
+  lengths: { current: number; extra: number; slotLength: number },
+): LayoutNode {
+  if (!tree) return { kind: 'leaf', sessionId };
+  const slots = Math.max(1, Math.floor(count));
+  const selected = Math.max(0, Math.min(slots - 1, index));
+  const stripLength = (size: number) => size * lengths.slotLength + (size - 1) * TILING_DIVIDER_SIZE;
+  const strip = (start: number, end: number): LayoutNode => {
+    if (end - start === 1) return start === selected
+      ? { kind: 'leaf', sessionId }
+      : { kind: 'empty', id: makeSplitId() };
+    const middle = start + Math.floor((end - start) / 2);
+    return {
+      kind: 'split', id: makeSplitId(),
+      direction: direction === 'horizontal' ? 'vertical' : 'horizontal',
+      ratio: (stripLength(middle - start) + TILING_DIVIDER_SIZE / 2) / stripLength(end - start),
+      first: strip(start, middle), second: strip(middle, end),
+    };
+  };
+  // The divider sits between the original canvas and the new slot.
+  const length = lengths.current + TILING_DIVIDER_SIZE + lengths.extra;
+  const span = stripLength(slots);
+  const minSize = direction === 'horizontal' ? { width: length, height: span } : { width: span, height: length };
+  return {
+    kind: 'split', id: makeSplitId(), direction, minSize,
+    ratio: (lengths.current + TILING_DIVIDER_SIZE / 2) / length,
+    first: tree, second: strip(0, slots),
+  };
+}
+
 /**
  * Reconcile persisted tree with the current list of visible session IDs:
  * - Drops sessions that were closed or minimized.
@@ -249,6 +330,7 @@ export function reconcileTree(
   const seen = new Set<string>();
   const prune = (node: LayoutNode | null): LayoutNode | null => {
     if (!node) return null;
+    if (node.kind === 'empty') return node;
     if (node.kind === 'leaf') {
       if (!validSet.has(node.sessionId) || seen.has(node.sessionId)) return null;
       seen.add(node.sessionId);
@@ -263,13 +345,18 @@ export function reconcileTree(
     return { ...node, first: f, second: s };
   };
 
-  let current = prune(tree);
+  let current = visibleSessionIds.length ? prune(tree) : null;
 
   for (const id of visibleSessionIds) {
     if (seen.has(id)) continue;
     seen.add(id);
     if (!current) {
       current = { kind: 'leaf', sessionId: id };
+      continue;
+    }
+    const empty = firstEmptySlot(current);
+    if (empty) {
+      current = fillEmptySlot(current, empty, id);
       continue;
     }
     const rects = computeNormalizedRects(current);
@@ -346,23 +433,39 @@ export function findDirectionalNeighbor(
 
 // --- Persistence (localStorage, strictly validated) ---
 
-function isValidNode(value: unknown, depth = 0): value is LayoutNode {
-  if (depth > 32 || !value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  if (v.kind === 'leaf') {
-    return typeof v.sessionId === 'string' && v.sessionId.length > 0;
+function isValidWorkspaceSize(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const { width, height } = value as Record<string, unknown>;
+  return typeof width === 'number' && Number.isFinite(width) && width > 0 &&
+    typeof height === 'number' && Number.isFinite(height) && height > 0;
+}
+
+function isValidNode(value: unknown): value is LayoutNode {
+  // Each workspace extension can add another root split.
+  const pending = [value];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (!node || typeof node !== 'object') return false;
+    const v = node as Record<string, unknown>;
+    switch (v.kind) {
+      case 'empty':
+        if (typeof v.id !== 'string' || !v.id) return false;
+        break;
+      case 'leaf':
+        if (typeof v.sessionId !== 'string' || !v.sessionId) return false;
+        break;
+      case 'split':
+        if (typeof v.id !== 'string' ||
+            (v.direction !== 'horizontal' && v.direction !== 'vertical') ||
+            typeof v.ratio !== 'number' || !Number.isFinite(v.ratio) ||
+            (v.minSize !== undefined && !isValidWorkspaceSize(v.minSize))) return false;
+        pending.push(v.second, v.first);
+        break;
+      default:
+        return false;
+    }
   }
-  if (v.kind === 'split') {
-    return (
-      typeof v.id === 'string' &&
-      (v.direction === 'horizontal' || v.direction === 'vertical') &&
-      typeof v.ratio === 'number' &&
-      Number.isFinite(v.ratio) &&
-      isValidNode(v.first, depth + 1) &&
-      isValidNode(v.second, depth + 1)
-    );
-  }
-  return false;
+  return true;
 }
 
 export function loadSavedTilingTree(): LayoutNode | null {
