@@ -1487,3 +1487,4 @@ Supported migration requires Linux managed execution and self-contained workspac
 - [2027-01-01T08:01:41Z] Preserve terminal focus when toolbar image decoding finishes after a terminal switch (#1666) (task:01a2d02a, by:Software Engineer/software_engineer)
 - [2027-01-01T07:37:44Z] Retire the unused VNC workspace and test desktop lifecycle, browser-held VNC passwords, and layout recovery in GraphicsWorkspace (#1667) (task:01a2d02a, by:Software Engineer/software_engineer)
 - [2027-01-01T07:46:11Z] Fix strict TypeScript compatibility in the desktop workspace tests (#1667) (task:01a2d02a, by:Software Engineer/software_engineer)
+- [2027-01-01T08:38:30Z] Wait for the tmux client before testing detach and report command failures on the active subtest (#1677) (task:01a2d064, by:Software Engineer/software_engineer)
