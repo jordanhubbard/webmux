@@ -1,8 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 
 	plane "github.com/jordanhubbard/webmux/server/internal/coordination"
@@ -12,15 +10,12 @@ import (
 // The small report schema is strict: ignored target/scope/capacity fields must
 // never make a rejected delegation look like a successful progress update.
 func decodeWorkerReport(w http.ResponseWriter, r *http.Request, report *plane.WorkerReport) bool {
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
-	if err := d.Decode(report); err != nil {
-		jsonError(w, err)
-		return false
-	}
-	var extra any
-	if err := d.Decode(&extra); err != io.EOF {
-		writeError(w, 400, "Expected one local work report")
+	if err := readRequestJSON(w, r, report, 16<<10, true); err != nil {
+		if err.trailing {
+			writeError(w, 400, "Expected one local work report")
+		} else {
+			jsonError(w, err)
+		}
 		return false
 	}
 	return true
