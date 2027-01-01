@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Tile } from './Tile';
-import { TilingLayout, TILING_DIVIDER_SIZE, TILING_PADDING } from './TilingLayout';
+import { TilingLayout, TILING_PADDING } from './TilingLayout';
 import { SessionNavigator } from './SessionNavigator';
 import { WorkspaceOverview, type WorkspaceOverviewTile } from './WorkspaceMinimap';
 import { LocalTerminalCloseDialog } from './LocalTerminalCloseDialog';
@@ -33,6 +33,7 @@ import {
   setSplitRatio,
   splitRoot,
   splitSession,
+  TILING_DIVIDER_SIZE,
   type DropZone,
   type LayoutNode,
   type NavDirection,
@@ -66,8 +67,6 @@ interface PendingSplitRequest {
   atRoot?: boolean;
   slotId?: string;
   index?: number;
-  count?: number;
-  ratio?: number;
 }
 
 const CHAR_W_RATIO = 0.602;
@@ -81,6 +80,36 @@ function minPaneDimensions(cols: number, rows: number, fontSize: number) {
   return {
     w: Math.max(460, Math.min(desiredW, 600)),
     h: Math.max(320, Math.min(desiredH, 420)),
+  };
+}
+
+function workspaceGeometry(
+  tree: LayoutNode | null,
+  pane: { w: number; h: number },
+  viewport?: { width: number; height: number },
+) {
+  const minimum = computeMinTreeSize(tree, pane.w, pane.h);
+  const width = Math.max(Math.floor(viewport?.width ?? 0) - TILING_PADDING * 2, minimum.width);
+  const height = Math.max(Math.floor(viewport?.height ?? 0) - TILING_PADDING * 2, minimum.height);
+  let extraWidth = pane.w;
+  let extraHeight = pane.h;
+  for (const rect of computeNormalizedRects(tree, undefined, undefined, true).values()) {
+    extraWidth = Math.max(extraWidth, rect.w * width);
+    extraHeight = Math.max(extraHeight, rect.h * height);
+  }
+  const extension = (current: number, span: number, extra: number, crossExtra: number, crossMinimum: number) => {
+    const count = Math.max(1, Math.min(
+      Math.round(span / crossExtra),
+      Math.floor((span + TILING_DIVIDER_SIZE) / (crossMinimum + TILING_DIVIDER_SIZE)),
+    ));
+    const slotLength = (span - (count - 1) * TILING_DIVIDER_SIZE) / count;
+    return { current, extra, count, slotLength };
+  };
+  return {
+    canvasWidth: width + TILING_PADDING * 2,
+    canvasHeight: height + TILING_PADDING * 2,
+    horizontal: extension(width, height, extraWidth, extraHeight, pane.h),
+    vertical: extension(height, width, extraHeight, extraWidth, pane.w),
   };
 }
 
@@ -134,6 +163,11 @@ export function Workspace({
   const tileElementRefs = useRef(new Map<string, HTMLDivElement>());
   const outerSize = useElementSize(outerRef, !loading);
   const touchLike = useTouchLikeViewport();
+  const minPane = useMemo(() => minPaneDimensions(termCols, termRows, fontSize), [termCols, termRows, fontSize]);
+  const appendInExtension = useCallback((tree: LayoutNode | null, direction: SplitDirection, index: number, id: string) => {
+    const extension = workspaceGeometry(tree, minPane, outerRef.current?.getBoundingClientRect())[direction];
+    return appendWorkspaceSlot(tree, direction, index, extension.count, id, extension);
+  }, [minPane]);
 
   useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
   useEffect(() => { collapsedSessionsRef.current = collapsedSessions; }, [collapsedSessions]);
@@ -234,16 +268,14 @@ export function Workspace({
                 if (containsSession(previous, target.id)) return previous;
                 const empty = firstEmptySlot(previous);
                 if (previous && empty) return fillEmptySlot(previous, empty, target.id);
-                const pane = minPaneDimensions(termCols, termRows, fontSize);
-                const size = computeMinTreeSize(previous, pane.w, pane.h, TILING_DIVIDER_SIZE);
-                const width = Math.max(outerRef.current?.clientWidth || 0, size.width);
-                const height = Math.max(outerRef.current?.clientHeight || 0, size.height);
-                return appendWorkspaceSlot(previous, 'vertical', 0, Math.max(1, Math.round(width / pane.w)),
-                  target.id, height / (height + pane.h + TILING_DIVIDER_SIZE));
+                return appendInExtension(previous, 'vertical', 0, target.id);
               });
             }
             setFocusedSessionId(target.id);
             if (!target.minimized) {
+              if (requestedSessionId) {
+                setZoomedSessionId(previous => previous === target.id ? previous : null);
+              }
               const seq = ++focusSeqRef.current;
               setFocusRequest({ id: target.id, seq });
               setSessionToReveal({ id: target.id, seq });
@@ -259,7 +291,7 @@ export function Workspace({
           if (request === sessionRequestRef.current) setLoading(false);
         });
     },
-    [setFocusedSessionId, termCols, termRows, fontSize],
+    [appendInExtension, setFocusedSessionId],
   );
 
   useEffect(() => { loadSessions(); }, [loadSessions]);
@@ -343,17 +375,7 @@ export function Workspace({
       if (splitReq?.slotId) {
         setLayoutTree(prev => prev ? fillEmptySlot(prev, splitReq.slotId!, session.id) : splitRoot(null, 'horizontal', session.id));
       } else if (splitReq?.atRoot) {
-        setLayoutTree(prev => {
-          const pane = minPaneDimensions(termCols, termRows, fontSize);
-          const size = computeMinTreeSize(prev, pane.w, pane.h, TILING_DIVIDER_SIZE);
-          const horizontal = splitReq.direction === 'horizontal';
-          const length = horizontal
-            ? Math.max(outerRef.current?.clientWidth || 0, size.width)
-            : Math.max(outerRef.current?.clientHeight || 0, size.height);
-          const extra = horizontal ? pane.w : pane.h;
-          return appendWorkspaceSlot(prev, splitReq.direction, splitReq.index ?? 0, splitReq.count ?? 1,
-            session.id, splitReq.ratio ?? length / (length + extra + TILING_DIVIDER_SIZE));
-        });
+        setLayoutTree(prev => appendInExtension(prev, splitReq.direction, splitReq.index ?? 0, session.id));
       } else if (splitReq?.targetSessionId) {
         setLayoutTree(prev => splitSession(prev, splitReq.targetSessionId!, splitReq.direction, session.id, 'after', 0.5));
       }
@@ -364,7 +386,7 @@ export function Workspace({
       setFocusRequest({ id: session.id, seq });
       setSessionToReveal({ id: session.id, seq });
     },
-    [pendingSplit, setFocusedSessionId, termCols, termRows, fontSize],
+    [appendInExtension, pendingSplit, setFocusedSessionId],
   );
 
   const handleToggleCollapse = useCallback((sessionId: string, nextMinimized?: boolean) => {
@@ -582,30 +604,23 @@ export function Workspace({
 
   // Compute 2D virtual canvas dimensions so adding panes horizontally OR vertically
   // expands the scrollable canvas instead of crushing panes below readable size.
-  const minPane = useMemo(() => minPaneDimensions(termCols, termRows, fontSize), [termCols, termRows, fontSize]);
-  const minTree = useMemo(
-    () => computeMinTreeSize(layoutTree, minPane.w, minPane.h, TILING_DIVIDER_SIZE),
-    [layoutTree, minPane.w, minPane.h],
+  const { canvasWidth, canvasHeight, horizontal: right, vertical: below } = useMemo(
+    () => workspaceGeometry(layoutTree, minPane, outerSize),
+    [layoutTree, minPane, outerSize],
   );
-  const canvasWidth = Math.max(outerSize.width, minTree.width + TILING_PADDING * 2);
-  const canvasHeight = Math.max(outerSize.height, minTree.height + TILING_PADDING * 2);
+  const workspaceWidth = canvasWidth + right.extra + TILING_PADDING;
+  const workspaceHeight = canvasHeight + below.extra + TILING_PADDING;
 
-  const paneRects = computeNormalizedRects(layoutTree);
-  const extraWidth = Math.max(minPane.w, ...[...paneRects.values()].map(rect => rect.w * (canvasWidth - TILING_PADDING * 2)));
-  const extraHeight = Math.max(minPane.h, ...[...paneRects.values()].map(rect => rect.h * (canvasHeight - TILING_PADDING * 2)));
-  const rightSlotCount = Math.max(1, Math.round(canvasHeight / extraHeight));
-  const belowSlotCount = Math.max(1, Math.round(canvasWidth / extraWidth));
-  const workspaceWidth = canvasWidth + extraWidth + TILING_PADDING;
-  const workspaceHeight = canvasHeight + extraHeight + TILING_PADDING;
-
-  const handleDropInExtension = (direction: SplitDirection, index: number, count: number) => {
+  const handleDropInExtension = (direction: SplitDirection, index: number) => {
     if (!draggingId) return;
     const id = draggingId;
     suppressSlotClick.current = true;
     window.setTimeout(() => { suppressSlotClick.current = false; }, 0);
     setDraggingId(null);
-    setLayoutTree(prev => prev ? appendWorkspaceSlot(vacateSession(prev, id), direction, index, count, id,
-      direction === 'horizontal' ? canvasWidth / (canvasWidth + extraWidth) : canvasHeight / (canvasHeight + extraHeight)) : prev);
+    const extension = direction === 'horizontal' ? right : below;
+    setLayoutTree(prev => prev && containsSession(prev, id)
+      ? appendWorkspaceSlot(vacateSession(prev, id), direction, index, extension.count, id, extension)
+      : prev);
     const seq = ++focusSeqRef.current;
     setSessionToReveal({ id, seq });
   };
@@ -873,23 +888,23 @@ export function Workspace({
               />
             </div>
             {!zoomedSessionId && <>
-              {Array.from({ length: rightSlotCount }, (_, index) => (
+              {Array.from({ length: right.count }, (_, index) => (
                 <button key={`right-${index}`} type="button" data-testid={index === 0 ? 'add-cell-right' : `add-cell-right-${index}`}
                   aria-label={index === 0 ? 'Open terminal to the right' : `Open terminal to the right, slot ${index + 1}`}
-                  style={{ ...styles.addCell, left: canvasWidth, top: TILING_PADDING + index * (canvasHeight - TILING_PADDING * 2) / rightSlotCount,
-                    width: extraWidth, height: (canvasHeight - TILING_PADDING * 2) / rightSlotCount }}
-                  onMouseUp={() => handleDropInExtension('horizontal', index, rightSlotCount)}
-                  onClick={() => openSlot({ direction: 'horizontal', atRoot: true, index, count: rightSlotCount, ratio: canvasWidth / (canvasWidth + extraWidth) })}>
+                  style={{ ...styles.addCell, left: canvasWidth, top: TILING_PADDING + index * (right.slotLength + TILING_DIVIDER_SIZE),
+                    width: right.extra, height: right.slotLength }}
+                  onMouseUp={() => handleDropInExtension('horizontal', index)}
+                  onClick={() => openSlot({ direction: 'horizontal', atRoot: true, index })}>
                   {draggingId ? 'Drop terminal here' : '+ Open Terminal'}
                 </button>
               ))}
-              {Array.from({ length: belowSlotCount }, (_, index) => (
+              {Array.from({ length: below.count }, (_, index) => (
                 <button key={`below-${index}`} type="button" data-testid={index === 0 ? 'add-cell-below' : `add-cell-below-${index}`}
                   aria-label={index === 0 ? 'Open terminal below' : `Open terminal below, slot ${index + 1}`}
-                  style={{ ...styles.addCell, left: TILING_PADDING + index * (canvasWidth - TILING_PADDING * 2) / belowSlotCount, top: canvasHeight,
-                    width: (canvasWidth - TILING_PADDING * 2) / belowSlotCount, height: extraHeight }}
-                  onMouseUp={() => handleDropInExtension('vertical', index, belowSlotCount)}
-                  onClick={() => openSlot({ direction: 'vertical', atRoot: true, index, count: belowSlotCount, ratio: canvasHeight / (canvasHeight + extraHeight) })}>
+                  style={{ ...styles.addCell, left: TILING_PADDING + index * (below.slotLength + TILING_DIVIDER_SIZE), top: canvasHeight,
+                    width: below.slotLength, height: below.extra }}
+                  onMouseUp={() => handleDropInExtension('vertical', index)}
+                  onClick={() => openSlot({ direction: 'vertical', atRoot: true, index })}>
                   {draggingId ? 'Drop terminal here' : '+ Open Terminal'}
                 </button>
               ))}

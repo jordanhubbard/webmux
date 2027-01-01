@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback, type ReactNode } from 'react';
 import {
-  clampRatio,
   computeMinTreeSize,
+  splitRatio,
+  TILING_DIVIDER_SIZE,
   type DropZone,
   type LayoutNode,
   type SplitNode,
@@ -19,7 +20,6 @@ interface TilingLayoutProps {
   renderPane: (sessionId: string) => ReactNode;
 }
 
-export const TILING_DIVIDER_SIZE = 6;
 export const TILING_PADDING = 6;
 const DIVIDER_SIZE = TILING_DIVIDER_SIZE;
 // Keep the title bar and its close target inside even a deeply nested split.
@@ -62,10 +62,10 @@ function SplitContainer({
   const [resizing, setResizing] = useState(false);
 
   const isHorizontal = node.direction === 'horizontal';
-  const ratioPct = clampRatio(node.ratio) * 100;
+  const ratioPct = splitRatio(node) * 100;
   const axis = isHorizontal ? 'width' : 'height';
-  const firstMin = computeMinTreeSize(node.first, MIN_PANE_CHROME_WIDTH, MIN_PANE_CHROME_HEIGHT, DIVIDER_SIZE)[axis];
-  const secondMin = computeMinTreeSize(node.second, MIN_PANE_CHROME_WIDTH, MIN_PANE_CHROME_HEIGHT, DIVIDER_SIZE)[axis];
+  const firstMin = computeMinTreeSize(node.first, MIN_PANE_CHROME_WIDTH, MIN_PANE_CHROME_HEIGHT, DIVIDER_SIZE, false)[axis];
+  const secondMin = computeMinTreeSize(node.second, MIN_PANE_CHROME_WIDTH, MIN_PANE_CHROME_HEIGHT, DIVIDER_SIZE, false)[axis];
 
   const startResize = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
@@ -80,7 +80,7 @@ function SplitContainer({
         const nextRatio = isHorizontal
           ? (clientX - rect.left) / Math.max(1, rect.width)
           : (clientY - rect.top) / Math.max(1, rect.height);
-        onResizeSplit(node.id, clampRatio(nextRatio));
+        onResizeSplit(node.id, nextRatio);
       };
 
       const onMove = (e: MouseEvent) => updateFromClient(e.clientX, e.clientY);

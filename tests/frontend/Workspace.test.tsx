@@ -131,17 +131,21 @@ describe('Workspace (Ghostty + BSP Tiling Window Manager)', () => {
     vi.mocked(api.getSessions).mockResolvedValue([]);
   });
 
-  it('places a toolbar-created terminal into the next empty position without splitting an occupied pane', async () => {
+  it('exits zoom and focuses a toolbar-created terminal in the next empty position', async () => {
     localStorage.setItem('webmux-tiling-layout-v1', JSON.stringify({
       kind: 'split', id: 'row', direction: 'horizontal', ratio: 0.5,
       first: { kind: 'leaf', sessionId: 's1' }, second: { kind: 'empty', id: 'free' },
     }));
     vi.mocked(api.getSessions).mockResolvedValue([makeSession()]);
     renderWorkspace();
-    await screen.findByTestId('mock-terminal-s1');
+    const first = await screen.findByTestId('tile-cell-s1');
+    fireEvent.click(within(first).getByRole('button', { name: 'Zoom pane' }));
+    expect(screen.getByRole('button', { name: 'Exit zoom' })).toBeInTheDocument();
     vi.mocked(api.getSessions).mockResolvedValue([makeSession(), makeSession({ id: 'new' })]);
     window.dispatchEvent(new CustomEvent('webmux-sessions-changed', { detail: { sessionId: 'new' } }));
     await screen.findByTestId('mock-terminal-new');
+    expect(screen.queryByRole('button', { name: 'Exit zoom' })).not.toBeInTheDocument();
+    expect(terminalFocus).toHaveBeenLastCalledWith('new');
     const saved = JSON.parse(localStorage.getItem('webmux-tiling-layout-v1')!);
     expect(saved.first.sessionId).toBe('s1');
     expect(saved.second.sessionId).toBe('new');
