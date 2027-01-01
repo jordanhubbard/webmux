@@ -7,29 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.9.24] - 2027-01-01
 
-### Changed
-- isolate evaluator review preparation (refs #1668)
+### Added
+- Open a localhost tmux terminal with the top-bar **New Terminal** button and place it in the next available workspace slot (#1663).
+- Pan with arrow buttons and use a full extra row and column of empty slots to open or move terminal panes (#1663).
 
 ### Fixed
-- point stable Homebrew formula at v1.9.23 (#1661)
+- Preserve pane sizes and empty source positions when extending the workspace, including after reload; reveal newly created terminals from zoom and keep toolbar controls visible when wrapping (#1663).
+- Retain every requested terminal placement when inventory replies overlap, and keep live navigation working when browser session storage is unavailable (#1663).
+- Prevent a late file-upload completion from inserting paths into a replacement terminal or unlocking its active upload (#1666).
 
-### Other
-- Keep the CLI cancellation fixture pending until the client returns (#1669, #1673)
-- Keep desktop workspace tests compatible with maintained TS target (refs #1667)
-- Retain terminal placement across overlapping inventories (refs #1663)
-- Reuse the CLI JSON request executor (refs #1669)
-- Share bounded request JSON parsing with explicit endpoint policies (refs #1670)
-- Retire unused VNC workspace and cover active desktops (refs #1667)
-- Share terminal file transfer lifecycle across renderers (refs #1666)
-- Share desktop clipboard image and text decoding (refs #1666)
-- Preserve terminal workspace positions and reveal new terminals (#1663)
-- Keep workspace toolbar controls visible when wrapping (#1663)
-- Verify terminal workspace slots and document one-click creation (refs #1663)
-- WIP: add local terminal shortcut and workspace slots (refs #1663)
-
-### Added
-- Open a localhost terminal in the next available workspace slot with the top-bar **New Terminal** button (#1663).
-- Pan the terminal workspace with arrow buttons, and use a full extra row and column of empty slots to open or move panes. Moving a pane preserves its empty source position across reloads (#1663).
+### Changed
+- Share desktop clipboard decoding and terminal file-transfer handling across renderers while preserving paste encoding, focus and broadcast isolation (#1666).
+- Retire the unused standalone VNC workspace and move its useful coverage to the active desktop workspace (#1667).
+- Reuse the CLI JSON request executor and share bounded HTTP request parsing while preserving endpoint-specific schemas, limits and errors (#1669, #1670).
+- Separate pure evaluator review parsing and intervention preparation from budget, persistence and dispatch orchestration (#1668).
 
 ## [1.9.23] - 2026-12-31
 
